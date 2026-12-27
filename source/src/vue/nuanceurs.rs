@@ -279,12 +279,11 @@ vec4 peint(vec2 p, vec2 q, vec4 r, vec4 a, vec4 b, vec4 c0, vec4 d) {
     om = max(om, 0.8 * (1.0 - smoothstep(0.0, 1.0, (1.0 - p.y) / max(u[13].z, 0.001))));
     /* un peu plus sous les boutons du haut, meme quand le ciel est blanc */
     om = max(om, 0.92 * (1.0 - smoothstep(0.02, 0.24, p.y + (o.r - 0.5) * 0.05)) * smoothstep(0.52, 0.74, p.x + (o.g - 0.5) * 0.05));
-    /* derriere les reglages de droite, l'ombre est pleine si le paysage est clair, puis elle fond doucement tout autour */
-    vec2 bd = max(vec2(1.0 - p.x - u[13].y, p.y - u[15].w), v2(0.0)) * vec2(asp, 1.0) * (2.5 + 1.8 * (o.g - 0.5));
-    float clair = lum(flou) * u[1].y * 0.7;
-    om = max(om * u[13].w, exp(-dot(bd, bd) * 3.3) * min(u[13].w * 1.2, 1.0) * mix(0.55, 1.0, smoothstep(0.05, 0.40, clair / (1.0 + clair))));
+    /* derriere les reglages de droite, l'ombre est pleine, puis elle fond doucement tout autour */
+    vec2 bd = max(vec2(1.0 - p.x - u[13].y, p.y - u[15].w), v2(0.0)) * vec2(asp, 1.0) * (2.5 + 0.7 * (o.g - 0.5));
+    om = max(om * u[13].w, exp(-dot(bd, bd) * 2.1) * min(u[13].w * 1.2, 1.0));
     /* elle retient surtout ce qui est clair, et prend la couleur de l'air du lieu */
-    c = mix(c, c / (1.0 + 3.1 * lum(c)) * mix(v3(1.0), u[9].rgb / lum(u[9].rgb), 0.55), om);
+    c = mix(c, c / (1.0 + 2.8 * lum(c)) * mix(v3(1.0), u[9].rgb / lum(u[9].rgb), 0.55), om);
 
     vec2 k = p - v2(0.5);
     c *= 1.0 - 0.55 * dot(k, k);
