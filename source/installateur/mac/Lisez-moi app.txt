@@ -1,5 +1,5 @@
 PEACE MELODY, L'APP POUR MAC
-Pure Art Maker
+Pure Art Maker, version @VERSION@
 
 (English version at the bottom)
 
@@ -55,7 +55,7 @@ macOS 11 ou plus récent, Mac Apple (M1 et suivants) ou Intel. Rien d'autre
 ----------------------------------------------------------------------------
 
 PEACE MELODY, THE APP FOR MAC
-Pure Art Maker
+Pure Art Maker, version @VERSION@
 
 A synth in the forest: 8 places, 8 sounds, and birds that sing in tune.
 

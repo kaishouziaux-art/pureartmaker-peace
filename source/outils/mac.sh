@@ -37,14 +37,14 @@ A="$P/app/Peace Melody"
 paquet "$A/Peace Melody.app" PeaceMelody app.plist PeaceMelody APPL
 mkdir -p "$A/Peace Melody.app/Contents/Resources"; cp assets/icone.icns "$A/Peace Melody.app/Contents/Resources/"
 signe "$A/Peace Melody.app"
-cp "installateur/mac/Lisez-moi app.txt" "$A/Lisez-moi.txt"; cp installateur/Licences.txt "$A/"
+sed "s/@VERSION@/$V/g" "installateur/mac/Lisez-moi app.txt" > "$A/Lisez-moi.txt"; cp installateur/Licences.txt "$A/"
 chmod 644 "$A"/*.txt
 
 D="$P/plugin/Peace Melody plugin"; B="$D/VST3/Peace Melody.vst3"
 paquet "$B" "Peace Melody" plugin.plist libpeace_melody.dylib BNDL
 install_name_tool -id "@rpath/Peace Melody" "$B/Contents/MacOS/Peace Melody"
 signe "$B"
-cp installateur/mac/*.command installateur/mac/Lisez-moi.txt installateur/Licences.txt "$D/"
+sed "s/@VERSION@/$V/g" installateur/mac/Lisez-moi.txt > "$D/Lisez-moi.txt"; cp installateur/mac/*.command installateur/Licences.txt "$D/"
 chmod 755 "$D"/*.command; chmod 644 "$D"/*.txt
 
 zippe "$P/app" "$S/PeaceMelody_Mac.zip"

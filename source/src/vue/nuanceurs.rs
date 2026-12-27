@@ -283,8 +283,8 @@ vec4 peint(vec2 p, vec2 q, vec4 r, vec4 a, vec4 b, vec4 c0, vec4 d) {
     vec2 bd = max(vec2(1.0 - p.x - u[13].y, p.y - u[15].w), v2(0.0)) * vec2(asp, 1.0) * (2.5 + 1.8 * (o.g - 0.5));
     float clair = lum(flou) * u[1].y * 0.7;
     om = max(om * u[13].w, exp(-dot(bd, bd) * 3.3) * min(u[13].w * 1.2, 1.0) * mix(0.55, 1.0, smoothstep(0.05, 0.40, clair / (1.0 + clair))));
-    /* elle prend la couleur de l'air du lieu */
-    c = mix(c, (c * c * 0.215 + c * 0.108) * mix(v3(1.0), u[9].rgb / lum(u[9].rgb), 0.55), om);
+    /* elle retient surtout ce qui est clair, et prend la couleur de l'air du lieu */
+    c = mix(c, c / (1.0 + 3.1 * lum(c)) * mix(v3(1.0), u[9].rgb / lum(u[9].rgb), 0.55), om);
 
     vec2 k = p - v2(0.5);
     c *= 1.0 - 0.55 * dot(k, k);

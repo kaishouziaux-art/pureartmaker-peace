@@ -1,5 +1,5 @@
 PEACE MELODY, LE PLUGIN
-Pure Art Maker
+Pure Art Maker, version @VERSION@
 
 (English version at the bottom)
 
@@ -79,7 +79,7 @@ Windows 10 ou 11, 64 bits, avec une carte graphique récente. Rien d'autre
 ----------------------------------------------------------------------------
 
 PEACE MELODY, THE PLUGIN
-Pure Art Maker
+Pure Art Maker, version @VERSION@
 
 A synth in the forest: 8 places, 8 sounds, and birds that sing in tune.
 

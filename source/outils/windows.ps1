@@ -11,6 +11,7 @@ Push-Location $source
 try { cargo build --release --locked --lib --bin PeaceMelody; if ($LASTEXITCODE) { throw 'La fabrication a échoué.' } } finally { Pop-Location }
 Copy-Item "$cible\release\PeaceMelody.exe" "$Sortie\PeaceMelody.exe" -Force
 
+$version = [regex]::Match([IO.File]::ReadAllText("$source\Cargo.toml"), '(?m)^version = "(.*)"').Groups[1].Value
 $racine = 'Peace Melody plugin'
 $fichiers = [ordered]@{}
 foreach ($f in Get-ChildItem "$source\installateur\windows" -File) { $fichiers["$racine/$($f.Name)"] = $f.FullName }
@@ -27,7 +28,7 @@ foreach ($n in $fichiers.Keys) {
     $e.LastWriteTime = (Get-Item -LiteralPath $fichiers[$n]).LastWriteTime
     # les textes de Windows veulent des retours à la ligne de Windows
     $o = [IO.File]::ReadAllBytes($fichiers[$n])
-    if ($n -like '*.txt' -or $n -like '*.cmd') { $o = [Text.Encoding]::UTF8.GetBytes([Text.Encoding]::UTF8.GetString($o).Replace("`r", '').Replace("`n", "`r`n")) }
+    if ($n -like '*.txt' -or $n -like '*.cmd') { $o = [Text.Encoding]::UTF8.GetBytes([Text.Encoding]::UTF8.GetString($o).Replace('@VERSION@', $version).Replace("`r", '').Replace("`n", "`r`n")) }
     $s = $e.Open(); $s.Write($o, 0, $o.Length); $s.Close()
 }
 $z.Dispose(); $flux.Dispose()

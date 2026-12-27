@@ -22,7 +22,7 @@ L'app joue toute seule les actions du fichier, sans fenêtre à l'écran, puis s
 | `attends 800` | laisse passer 800 ms |
 | `bouge 800 450 300` | amène la souris là, en 300 ms (la durée est facultative) |
 | `clic 1143 62` | clic |
-| `double 392 546` | double clic : le brin d'herbe revient au réglage du lieu |
+| `double 392 546` | double clic : le brin d'herbe revient au réglage du lieu ; sur le nom d'un lieu, tous ses réglages du début reviennent |
 | `droit 392 546` | clic droit : le brin d'herbe attend un bouton du clavier MIDI |
 | `glisse 392 662 392 480 600` | glisse d'un point à l'autre, en 600 ms |
 | `molette 392 546 3` | trois crans de molette vers le haut (négatif : vers le bas) |
@@ -68,7 +68,7 @@ taille, demande la liste avec `boutons`.
 |---|---|---|---|---|---|---|---|---|
 | x 392 | x 494 | x 596 | x 698 | x 800 | x 902 | x 1004 | x 1106 | x 1208 |
 
-**Panneau Export** : Video 16:9 695,298. Video 9:16 695,360. Video 1:1 695,422. Sound 695,484. Notes 695,546. Show in folder (à la fin) 800,646. Back to the forest 800,840.
+**Panneau Export** : Video 16:9 850,299. Video 9:16 850,361. Video 1:1 850,423. Sound 850,485. Notes 850,547. Save to 850,613. Show in folder (à la fin) 800,699. Back to the forest 800,840.
 
 **Panneau Settings** : English 750,431. Français 755,471. Licenses 755,571. Back to the forest 800,840.
 
