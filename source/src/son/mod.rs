@@ -650,11 +650,14 @@ mod essais {
         g[n * 3 / 4..].iter().fold(0.0, |a, v| a.max(v.abs()))
     }
 
+    /// Les huit lieux en même temps, chacun sur son fil.
+    fn chaque_lieu(essai: impl Fn(usize) + Sync) { std::thread::scope(|s| for l in 0..8 { let essai = &essai; s.spawn(move || essai(l)); }) }
+
     /// Chaque lieu sonne, à toutes les fréquences, puis se tait complètement.
     #[test]
     fn sonne_puis_se_tait() {
-        for sr in [44_100.0, 48_000.0, 96_000.0, 192_000.0] {
-            for l in 0..8 {
+        chaque_lieu(|l| {
+            for sr in [44_100.0, 48_000.0, 96_000.0, 192_000.0] {
                 if sr > 48_000.0 && l % 3 != 0 { continue; }
                 let (c, mut m) = Moteur::nouveau(sr);
                 for (p, v) in c.p.va(l, true, true) { if p != ARPEGE { c.p.ecrit(p, v); } }
@@ -664,14 +667,14 @@ mod essais {
                 tourne(&mut m, 40.0, &[(0, fin(60)), (900, fin(64))]);
                 assert_eq!(tourne(&mut m, 0.5, &[]), 0.0, "{} ne s'arrête pas", LIEUX[l].nom.0);
             }
-        }
+        });
     }
 
     /// Une feuille à la fois à zéro puis à fond, puis tout au hasard : le son reste sain, et finit par se taire.
     #[test]
     fn branche_a_fond() {
-        let mut h = 7u32;
-        for l in 0..8 {
+        chaque_lieu(|l| {
+            let mut h = 7 + l as u32;
             let (c, mut m) = Moteur::nouveau(48_000.0);
             for k in 0..60 {
                 for (p, v) in c.p.va(l, true, true) { if p != ARPEGE { c.p.ecrit(p, v); } }
@@ -684,7 +687,7 @@ mod essais {
             c.p.ecrit(RELACHE, 0.0);
             tourne(&mut m, 40.0, &[]);
             assert_eq!(tourne(&mut m, 0.5, &[]), 0.0, "{} ne s'arrête pas", LIEUX[l].nom.0);
-        }
+        });
     }
 
     #[test]
