@@ -8,7 +8,7 @@ on:
     inputs:
       machines:
         description: Les Mac à utiliser
-        default: '["macos-15", "macos-26", "macos-15-intel"]'
+        default: '["macos-15-intel", "macos-26-intel", "macos-26", "macos-15", "xcode-27"]'
       essai:
         description: Compteur, à laisser à 1. S'arrête à 60.
         type: number
@@ -38,7 +38,7 @@ jobs:
       - name: Tests du code
         run: |
           mkdir -p "$RUNNER_TEMP/mac/essais"
-          { sw_vers; rustc --version; system_profiler SPDisplaysDataType; cd source; cargo test --profile rapide --lib -- --nocapture; } 2>&1 | tee "$RUNNER_TEMP/mac/essais/tests.txt"
+          { rustup update stable --no-self-update; sw_vers; rustc --version; system_profiler SPDisplaysDataType; cd source; cargo test --profile rapide --lib -- --nocapture; } 2>&1 | tee "$RUNNER_TEMP/mac/essais/tests.txt"
       - name: Fabrication
         if: always()
         run: bash source/outils/mac.sh "$RUNNER_TEMP/mac/livraison" 2>&1 | tee "$RUNNER_TEMP/mac/essais/fabrication.txt"
@@ -53,7 +53,7 @@ jobs:
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ${{ matrix.machine }}
   encore:
     needs: mac
-    if: always() && needs.mac.result != 'success' && inputs.essai < 60
+    if: ${{ !cancelled() && needs.mac.result != 'success' && inputs.essai < 60 }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
