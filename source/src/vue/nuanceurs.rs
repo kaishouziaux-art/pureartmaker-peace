@@ -335,7 +335,7 @@ vec4 peint(vec2 p, vec2 q, vec4 r, vec4 a, vec4 b, vec4 c, vec4 d) {
         alb = mix(alb, vec3(0.150, 0.235, 0.030) * (0.35 + 2.1 * l0), vert * 0.80);
         float dif = max(dot(N, L), 0.0);
         vec3 o = alb * (ciel * (0.50 + 0.55 * dessus) * 1.25 + soleil * dif * 1.55 + v3(0.05));
-        o += alb * soleil * pow(1.0 - N.z, 2.5) * max(dessus, 0.0) * 2.4;
+        o += alb * soleil * pow(max(1.0 - N.z, 0.0), 2.5) * max(dessus, 0.0) * 2.4;
         o *= 0.55 + 0.45 * smoothstep(0.10, 0.34, l0);
         /* la lumiere des notes court sous l'ecorce et sort par les fentes */
         float fente = 1.0 - smoothstep(0.10, 0.42, l0);
@@ -420,7 +420,7 @@ vec4 peint(vec2 p, vec2 q, vec4 r, vec4 a, vec4 b, vec4 c, vec4 d) {
         /* la nuit, la lune dessine le bord de chaque brin */
         t += vec3(0.20, 0.29, 0.36) * u[4].x * smoothstep(0.10, 0.95, cote) * (0.45 + 0.55 * h);
         f *= smoothstep(0.0, 0.10, h) * b.a;
-        return vec4(pow(t, v3(0.80)) * f, f);
+        return vec4(pow(max(t, v3(0.0)), v3(0.80)) * f, f);
     }
     if (g < 3.5) {                /* goutte de rosee : la foret a l'envers dedans. c = rayon, survol, tremblement */
         vec2 y = x / c.x;

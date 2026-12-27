@@ -37,8 +37,12 @@ impl Oreille {
     fn doigt(&self, k: usize, canal: u8, e: Ev) -> bool {
         let Ok(mut l) = self.canaux.lock() else { return false };
         let i = l.iter().position(|x| x.0 == k).unwrap_or_else(|| { l.push((k, 0)); l.len() - 1 });
+        let mpe = |c: u16| c & 1 == 0 && c.count_ones() > 2;
+        let avant = mpe(l[i].1);
         if let Ev::Note { .. } = e { l[i].1 |= 1 << canal; }
-        canal > 0 && l[i].1 & 1 == 0 && l[i].1.count_ones() > 2 && matches!(e, Ev::Bouton(74, _) | Ev::Inflexion(_) | Ev::Pression(_))
+        // on ne le sait qu'au troisième doigt : ce que les deux premiers ont plié ou appuyé se redresse, leur retour à zéro ne passera plus
+        if mpe(l[i].1) && !avant { for e in [Ev::Inflexion(0.0), Ev::Pression(0.0)] { self.commun.envoie(e); } }
+        canal > 0 && mpe(l[i].1) && matches!(e, Ev::Bouton(74, _) | Ev::Inflexion(_) | Ev::Pression(_))
     }
 
     /// Un clavier à deux entrées, ou relié à la fois par un fil et sans fil, envoie chaque note deux fois : la première seule compte, avec sa fin à elle.
@@ -131,8 +135,10 @@ fn clavier_mpe() {
     // un clavier ordinaire garde sa molette, quel que soit son canal
     assert_eq!(recu(1, &[[0x94, 60, 90], [0x94, 64, 90], [0x94, 67, 90], [0xE4, 127, 127]]).last(), Some(&Ev::Inflexion(1.0)));
     // un canal par doigt : seul le premier canal plie toutes les notes
-    let l = recu(2, &[[0x91, 60, 80], [0x92, 64, 80], [0x93, 67, 80], [0xE2, 0, 0], [0xD3, 90, 0], [0xB1, 74, 10], [0xE0, 127, 127]]);
-    assert!(matches!(l[..], [Ev::Note { id: 2, canal: 1, .. }, Ev::Note { .. }, Ev::Note { .. }, Ev::Inflexion(_)]), "{l:?}");
+    let l = recu(2, &[[0x91, 60, 80], [0x92, 64, 80], [0xD2, 90, 0], [0x93, 67, 80], [0xD2, 0, 0], [0xE2, 0, 0], [0xD3, 90, 0], [0xB1, 74, 10], [0x94, 69, 80], [0xE0, 127, 127]]);
+    assert!(matches!(l[..], [Ev::Note { id: 2, canal: 1, .. }, Ev::Note { .. }, Ev::Pression(_), Ev::Inflexion(0.0), Ev::Pression(0.0), Ev::Note { .. }, Ev::Note { .. }, Ev::Inflexion(1.0)]), "{l:?}");
+    // les premiers curseurs d'un nanoKONTROL2 se lient comme les autres
+    assert!([0, 6, 32, 38].iter().all(|&cc| message(&[0xB0, cc, 127]) == Some(Ev::Bouton(cc, 1.0))));
 }
 
 /// Un message court, tel qu'un clavier l'envoie.
@@ -144,7 +150,7 @@ pub fn message(m: &[u8]) -> Option<Ev> {
         0x80 | 0x90 => Ev::Fin { touche: a, canal, id: -1 },
         0xA0 => Ev::PressionTouche(a, v),
         // 88 : des pianos y mettent le détail de la force, à chaque note
-        0xB0 => match a { 1 => Ev::Molette(v), 11 => Ev::Expression(v), 64 => Ev::Pedale(b >= 64), 120 => Ev::Arrete, 121 => Ev::Repos, 123..=127 => Ev::Leve, 0 | 6 | 32 | 38 | 88 | 96..=101 => return None, _ => Ev::Bouton(a, v) },
+        0xB0 => match a { 1 => Ev::Molette(v), 11 => Ev::Expression(v), 64 => Ev::Pedale(b >= 64), 120 => Ev::Arrete, 121 => Ev::Repos, 123..=127 => Ev::Leve, 88 | 96..=101 => return None, _ => Ev::Bouton(a, v) },
         0xD0 => Ev::Pression(a as f32 / 127.0),
         0xE0 => Ev::Inflexion(((b as i32 * 128 + a as i32 - 8192) as f32 / 8191.0).max(-1.0)),
         _ => return None,
@@ -191,8 +197,10 @@ fn contenu(d: &[u8]) -> Option<Contenu> {
             loop {
                 t += p.variable()? as u64;
                 let o = *p.0.first()?;
-                if o >= 0x80 { statut = o; p.octet(); }
-                match statut {
+                let s = if o >= 0x80 { p.octet(); o } else { statut };
+                // des logiciels ne redisent pas leur statut après un texte : seul celui d'une note ou d'un geste se retient
+                if s < 0xF0 { statut = s; }
+                match s {
                     0xFF => {
                         let genre = p.octet()?;
                         let n = p.variable()? as usize;
@@ -229,7 +237,7 @@ fn en_ordre(mut l: Vec<(u64, u8, Ev)>) -> Vec<(u64, Ev)> {
     }
     l.sort_by_key(|g| (g.0, !matches!(g.2, Ev::Fin { .. })));
     let canaux = l.iter().filter(|g| matches!(g.2, Ev::Note { .. })).fold(0u16, |c, g| c | 1 << g.1);
-    if canaux.count_ones() < 2 { return l.into_iter().map(|g| (g.0, g.2)).collect(); }
+    if canaux.count_ones() < 2 { return l.into_iter().filter(|g| canaux >> g.1 & 1 == 1).map(|g| (g.0, g.2)).collect(); }
     let (mut o, mut pedales, mut tenues, dernier) = (Vec::with_capacity(l.len()), 0u16, Vec::<(u8, u8)>::new(), l.last().map_or(0, |g| g.0));
     let fin = |t: u64, (canal, touche): (u8, u8)| (t, Ev::Fin { touche, canal, id: -1 });
     for (t, c, e) in l {
@@ -286,7 +294,14 @@ pub fn ecrit(notes: &[(f64, u8, f32)], tempos: &[(f64, f32)], nom: &str) -> Vec<
     variable(&mut p, nom.len() as u32);
     p.extend(nom.as_bytes());
     let mut l: Vec<(u32, u8, Vec<u8>)> = tempos.iter().map(|&(t, b)| (tic(t), 0, [&[0xFF, 0x51, 3], &((60e6 / b as f64).round() as u32).to_be_bytes()[1..]].concat())).collect();
-    l.extend(notes.iter().map(|&(t, touche, v)| (tic(t), if v > 0.0 { 2 } else { 1 }, vec![0x90, touche & 127, if v > 0.0 { ((v * 127.0).round() as u8).clamp(1, 127) } else { 0 }])));
+    let mut frappes = [usize::MAX; 128];
+    for &(t, touche, v) in notes {
+        let (t, k) = (tic(t), touche & 127);
+        // finie ou refrappée au tic de sa frappe : sa fin passerait avant elle, et elle ne finirait jamais
+        if let Some(n) = l.get_mut(frappes[k as usize]) && n.0 == t { n.2[2] = 0; }
+        if v > 0.0 { frappes[k as usize] = l.len(); }
+        l.push((t, if v > 0.0 { 2 } else { 1 }, vec![0x90, k, if v > 0.0 { ((v * 127.0).round() as u8).clamp(1, 127) } else { 0 }]));
+    }
     l.sort_by_key(|n| (n.0, n.1));
     let mut avant = 0;
     for (t, _, o) in l { variable(&mut p, t - avant); avant = t; p.extend(o); }
@@ -307,6 +322,10 @@ fn fichier_a_deux_instruments() {
     let l: Vec<(f64, Ev)> = m.notes.into_iter().filter(|n| !matches!(n.1, Ev::Reglage(..))).collect();
     assert!(l.iter().all(|n| matches!(n.1, Ev::Note { .. } | Ev::Fin { .. })) && matches!(l[5].1, Ev::Fin { touche: 50, .. }), "{l:?}");
     assert_eq!(l.iter().map(|n| (n.0 * 100.0).round() / 100.0).collect::<Vec<_>>(), [0.0, 0.0, 2.0, 5.0, 5.0, 5.01]);
+    // une piste vidée de ses notes ne règle pas l'autre, et un texte au milieu n'arrête pas la lecture
+    let a = piste(&[0, 0x90, 60, 90, 0, 0xFF, 1, 2, 65, 66, 96, 60, 0, 0, 64, 90, 96, 64, 0]);
+    let m = lit(&[b"MThd\0\0\0\x06\0\x01\0\x02\0\x60".to_vec(), a, piste(&[0, 0xB1, 11, 0])].concat()).unwrap();
+    assert!(matches!(m.notes[1..], [(_, Ev::Note { touche: 60, .. }), (_, Ev::Fin { touche: 60, .. }), (_, Ev::Note { touche: 64, .. }), (_, Ev::Fin { touche: 64, .. })]), "{:?}", m.notes);
 }
 
 #[test]
@@ -320,6 +339,10 @@ fn ecrit_puis_relit() {
     assert!((crate::params::bpm(v) - 30.0).abs() < 0.01);
     assert!((m.notes[1].0 - 0.3).abs() < 0.002 && (m.duree - 801.4).abs() < 0.01, "{} {}", m.notes[1].0, m.duree);
     assert!(matches!(m.notes[3].1, Ev::Fin { touche: 60, .. }) && matches!(m.notes[4].1, Ev::Note { touche: 60, .. }));
+    // finie ou refrappée au même instant : une frappe garde toujours sa fin
+    let m = lit(&ecrit(&[(1.0, 64, 0.8), (1.0, 64, 0.0), (1.0, 64, 0.8), (2.0, 64, 0.0), (3.0, 64, 0.8), (3.0, 64, 0.0)], &[(0.0, 120.0)], "")).unwrap();
+    let frappes: Vec<usize> = (0..m.notes.len()).filter(|&k| matches!(m.notes[k].1, Ev::Note { .. })).collect();
+    assert!(frappes.len() == 1 && matches!(m.notes[frappes[0] + 1].1, Ev::Fin { touche: 64, .. }), "{:?}", m.notes);
     // un fichier abîmé ne fait jamais planter
     let bon = ecrit(&l, &[(0.0, 90.0)], "x");
     for k in 0..bon.len() { let _ = lit(&bon[..k]); let mut b = bon.clone(); b[k] ^= 0xFF; let _ = lit(&b); }

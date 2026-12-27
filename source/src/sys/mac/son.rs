@@ -34,6 +34,7 @@ unsafe extern "C" {
     fn AudioUnitInitialize(u: *mut c_void) -> i32;
     fn AudioUnitUninitialize(u: *mut c_void) -> i32;
     fn AudioUnitSetProperty(u: *mut c_void, quoi: u32, ou: u32, element: u32, d: *const c_void, n: u32) -> i32;
+    fn AudioUnitGetProperty(u: *mut c_void, quoi: u32, ou: u32, element: u32, d: *mut c_void, n: *mut u32) -> i32;
     fn AudioOutputUnitStart(u: *mut c_void) -> i32;
     fn AudioOutputUnitStop(u: *mut c_void) -> i32;
 }
@@ -76,8 +77,10 @@ impl Unite {
             let u = Unite(u);
             // nombres à virgule, un tampon par oreille
             let f = AudioStreamBasicDescription { mSampleRate: sr, mFormatID: nom(b"lpcm"), mFormatFlags: 1 | 8 | 32, mBytesPerPacket: 4, mFramesPerPacket: 1, mBytesPerFrame: 4, mChannelsPerFrame: 2, mBitsPerChannel: 32, mReserved: 0 };
-            // les numéros sont ceux d'AudioUnitProperties.h ; 0 : toute l'unité, 1 : son entrée
+            // les numéros sont ceux d'AudioUnitProperties.h ; 0 : toute l'unité, 1 : son entrée, 2 : sa sortie, la carte elle-même
             let pret = u.regle(2000, 0, &carte) && u.regle(8, 1, &f) && u.regle(23, 1, &Rappel { f: rend, r: r as _ });
+            let (mut h, mut n) = (f, size_of::<AudioStreamBasicDescription>() as u32);
+            (*r).mono = AudioUnitGetProperty(u.0, 8, 2, 0, (&raw mut h).cast(), &mut n) == 0 && h.mChannelsPerFrame == 1;
             u.regle(nom(b"fsiz"), 0, &256u32);
             u.regle(14, 0, &4096u32);
             (pret && AudioUnitInitialize(u.0) == 0 && AudioOutputUnitStart(u.0) == 0).then_some(u)
@@ -85,14 +88,17 @@ impl Unite {
     }
 }
 
-struct Rendu<'a> { m: &'a mut Moteur, tours: AtomicUsize }
+struct Rendu<'a> { m: &'a mut Moteur, tours: AtomicUsize, mono: bool }
 
 extern "C" fn rend(r: *mut c_void, _: *mut u32, _: *const c_void, _: u32, n: u32, io: *mut Tampons) -> i32 {
     let debut = Instant::now();
     unsafe {
         let (r, io, n) = (&mut *(r as *mut Rendu), &mut *io, n as usize);
         if io.n < 2 || io.t.iter().any(|t| t.donnees.is_null() || (t.octets as usize) < n * 4) { return 0; }
-        r.m.rend(std::slice::from_raw_parts_mut(io.t[0].donnees, n), std::slice::from_raw_parts_mut(io.t[1].donnees, n), &[], None);
+        let (g, d) = (std::slice::from_raw_parts_mut(io.t[0].donnees, n), std::slice::from_raw_parts_mut(io.t[1].donnees, n));
+        r.m.rend(g, d, &[], None);
+        // une carte à une voie (AirPods pendant un appel) ne prend que la première : on y met les deux oreilles
+        if r.mono { for (g, d) in g.iter_mut().zip(d) { *g = (*g + *d) * 0.5; } }
         r.tours.fetch_add(1, Relaxed);
         if debut.elapsed().as_secs_f32() > n as f32 / r.m.sr { RETARDS.fetch_add(1, Relaxed); }
     }
@@ -110,7 +116,7 @@ impl Carte {
         let Some(carte) = (match &voulue { Some(id) => cartes().into_iter().find(|c| texte(*c, b"uid ") == *id), None => habituelle() }) else { return false };
         let sr = lit::<f64>(carte, b"nsrt").filter(|s| (8_000.0..=768_000.0).contains(s)).unwrap_or(48_000.0);
         m.frequence(sr as f32);
-        let mut r = Rendu { m, tours: AtomicUsize::new(0) };
+        let mut r = Rendu { m, tours: AtomicUsize::new(0), mono: false };
         let r: *mut Rendu = &mut r;
         // la carte se tait et oublie notre adresse avant que le moteur ne nous revienne
         let Some(_unite) = Unite::ouvre(carte, sr, r) else { return false };
@@ -120,8 +126,8 @@ impl Carte {
             let t = unsafe { (*r).tours.load(Relaxed) };
             calme = if t == vus { calme + 1 } else { 0 };
             vus = t;
-            // casque branché, carte retirée, autre fréquence, réveil du Mac : on rouvre
-            if calme > 15 || lit::<u32>(carte, b"livn") == Some(0) || lit::<f64>(carte, b"nsrt").is_some_and(|s| s != sr) || (voulue.is_none() && habituelle().is_some_and(|c| c != carte)) { return calme <= 15; }
+            // casque branché, carte retirée ou ajoutée, autre fréquence, réveil du Mac : on rouvre
+            if calme > 15 || e.perimee(self.liste()) || lit::<u32>(carte, b"livn") == Some(0) || lit::<f64>(carte, b"nsrt").is_some_and(|s| s != sr) || (voulue.is_none() && habituelle().is_some_and(|c| c != carte)) { return calme <= 15; }
         }
         true
     }

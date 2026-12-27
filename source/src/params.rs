@@ -1,7 +1,7 @@
 //! Les réglages : une seule liste pour l'app, le plugin, l'automatisation et la sauvegarde.
 //! Toutes les valeurs sont entre 0 et 1, comme le veut VST3. `vrai` et `norme` font le passage vers les secondes, les octaves ou les cents.
 use crate::son::lieux::LIEUX;
-use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering::Relaxed};
+use std::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering::Relaxed};
 use std::sync::{Mutex, MutexGuard};
 
 pub struct Param {
@@ -251,10 +251,12 @@ pub struct Valeurs {
     noms: Mutex<[String; 8]>,
     /// Le lieu à qui sont les réglages du moment : l'hôte peut changer de lieu sans eux.
     ici: AtomicUsize,
+    /// Un bit par réglage que l'hôte mène lui-même. Il ne redit pas une courbe plate : un lieu qui arrive n'y touche pas.
+    pub pilote: AtomicU64,
 }
 
 impl Default for Valeurs {
-    fn default() -> Valeurs { Valeurs { v: std::array::from_fn(|i| AtomicU32::new(origine(0, i).to_bits())), lieux: Mutex::new(std::array::from_fn(retenu)), noms: Default::default(), ici: AtomicUsize::new(0) } }
+    fn default() -> Valeurs { Valeurs { v: std::array::from_fn(|i| AtomicU32::new(origine(0, i).to_bits())), lieux: Mutex::new(std::array::from_fn(retenu)), noms: Default::default(), ici: AtomicUsize::new(0), pilote: AtomicU64::new(0) } }
 }
 
 impl Valeurs {
@@ -279,13 +281,16 @@ impl Valeurs {
     pub fn apporte(&self) { self.ici.store(self.cran(LIEU), Relaxed); }
     /// L'hôte a changé le lieu, et rien d'autre : celui qu'on quitte garde ses réglages, l'autre retrouve les siens. N'attend jamais : faux si c'est occupé.
     pub fn rejoint(&self) -> bool {
-        let (lieu, ici) = (self.cran(LIEU), self.ici.load(Relaxed));
-        if lieu == ici { return true; }
+        let lieu = self.cran(LIEU);
+        if lieu == self.ici.load(Relaxed) { return true; }
         let Ok(mut l) = self.lieux.try_lock() else { return false };
         // le tempo est celui du projet
-        for (k, p) in RETENUS.into_iter().enumerate() { if p != TEMPO { l[ici][k] = self.lit(p); } }
-        self.ici.store(lieu, Relaxed);
-        for (p, v) in RETENUS.into_iter().zip(l[lieu]) { if p != TEMPO { self.ecrit(p, v); } }
+        let pris = self.pilote.load(Relaxed) | 1 << TEMPO;
+        let libres = || RETENUS.into_iter().enumerate().filter(|x| pris >> x.1 & 1 == 0);
+        // sous le verrou : l'autre fil a pu changer de lieu entre-temps
+        let ici = self.ici.swap(lieu, Relaxed);
+        for (k, p) in libres() { l[ici][k] = self.lit(p); }
+        for (k, p) in libres() { self.ecrit(p, l[lieu][k]); }
         true
     }
 
@@ -316,6 +321,7 @@ impl Valeurs {
             }
         }
         self.apporte();
+        self.pilote.store(0, Relaxed);
         true
     }
 }

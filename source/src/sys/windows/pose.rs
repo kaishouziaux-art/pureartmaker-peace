@@ -180,10 +180,17 @@ pub fn fait(essai: Option<&Path>, retire: bool) -> Result<(), Rate> {
     // un fichier seul, posé là à la main, prendrait la place du dossier
     if l.paquet.is_file() { ecarte(&l.paquet)?; }
     // chacun pour soi : si un antivirus refuse l'un, l'autre est posé quand même
-    let [plugin, app, retrait] = [(PLUGIN, l.dll()), (APP, l.app()), (RETIRE, sortie.clone())].map(|(k, f)| -> Result<usize, Rate> { let d = colis(k).ok_or(Rate::Abime)?; ecrit(&f, d)?; Ok(d.len()) });
+    let pose = |k: usize, f: &Path| -> Result<usize, Rate> { let d = colis(k).ok_or(Rate::Abime)?; ecrit(f, d)?; Ok(d.len()) };
+    let (plugin, app) = (pose(PLUGIN, &l.dll()), pose(APP, &l.app()));
     // sans lui, l'app se trouve quand même : dans son dossier, et depuis la fin de l'installeur
     if app.is_ok() { let _ = raccourci(&l.menu, &l.app()); }
     let r = plugin.and(app).map(|_| ());
+    if plugin.is_err() && app.is_err() {
+        // rien n'est entré : ni dossier vide que les logiciels prendraient pour un plugin, ni ligne neuve dans les réglages de Windows
+        for d in l.dll().ancestors().skip(1).take(3).chain(l.app().ancestors().skip(1).take(2)) { let _ = fs::remove_dir(d); }
+        return r;
+    }
+    let retrait = pose(RETIRE, &sortie);
     // sans de quoi retirer, la ligne des réglages de Windows ne mènerait nulle part
     if retrait.is_err() { return r; }
     let poids: usize = [plugin, app, retrait].into_iter().flatten().sum();

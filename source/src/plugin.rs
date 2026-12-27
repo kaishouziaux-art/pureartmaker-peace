@@ -3,14 +3,15 @@
 use crate::app;
 use crate::boucle::{Hote, joue};
 use crate::params::*;
-use crate::son::{self, Commun, Ev, Moteur, Vu, enveloppe, morceau};
+use crate::son::{self, Commun, Ev, Moteur, Vu, morceau};
 use crate::sys;
 use crate::vue::ui::{Etat, Fait};
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::ffi::{CStr, c_char, c_void};
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 use vst3::Steinberg::Vst::*;
 use vst3::Steinberg::*;
 use vst3::{Class, ComPtr, ComRef, ComWrapper, uid};
@@ -27,23 +28,26 @@ fn long(s: &str, d: &mut [char16]) { d.fill(0); let n = d.len() - 1; for (b, a) 
 
 // ------------------------------------------------------------ ce que tout le monde partage
 
-struct Partage { commun: Arc<Commun>, a_dire: Mutex<VecDeque<Fait>>, hote: Mutex<Option<ComPtr<IComponentHandler>>>, taille: Mutex<(i32, i32)>, fr: AtomicBool }
+struct Partage { commun: Arc<Commun>, a_dire: Mutex<VecDeque<Fait>>, hote: Mutex<Option<ComPtr<IComponentHandler>>>, taille: Mutex<(i32, i32)>, fr: AtomicBool, /** Le lieu que l'hôte connaît. */ lieu: AtomicUsize }
 // l'hôte n'est appelé que depuis le fil de sa fenêtre
 unsafe impl Send for Partage {}
 unsafe impl Sync for Partage {}
 
 impl Partage {
+    /// Un lieu arrive avec tous ses réglages. Vrai : l'hôte ne le savait pas encore.
+    fn arrive(&self, v: f32) -> bool { let l = cran(LIEU, v); self.lieu.swap(l, Relaxed) != l }
+
     /// Raconte à l'hôte ce que la souris a changé : c'est ce qui permet d'enregistrer l'automatisation.
     fn parle(&self) {
         let h = self.hote.lock().ok().and_then(|h| h.clone());
         let l = self.a_dire.lock().map(|mut a| std::mem::take(&mut *a)).unwrap_or_default();
         let Some(h) = h else { return };
-        for f in l { unsafe { match f { Fait::Debut(p) => h.beginEdit(p as u32), Fait::Valeur(p, v) => h.performEdit(p as u32, v as f64), Fait::Fin(p) => h.endEdit(p as u32), Fait::Langue(_) => h.restartComponent((RestartFlags_::kParamTitlesChanged | RestartFlags_::kParamValuesChanged) as i32), _ => 0 }; } }
+        for f in l { unsafe { match f { Fait::Debut(p) => h.beginEdit(p as u32), Fait::Valeur(p, v) => { if p == LIEU { self.arrive(v); } h.performEdit(p as u32, v as f64) } Fait::Fin(p) => h.endEdit(p as u32), Fait::Langue(_) => h.restartComponent((RestartFlags_::kParamTitlesChanged | RestartFlags_::kParamValuesChanged) as i32), _ => 0 }; } }
     }
 }
 
 /// L'interface parle au plugin.
-struct Pont { p: Arc<Partage>, etat: Etat, joue: Option<(usize, usize)>, hote: u32 }
+struct Pont { p: Arc<Partage>, etat: Etat, joue: Option<(usize, usize)>, hote: bool, /** Le dernier clic sur une touche du bas. */ appui: Option<Instant> }
 
 impl Pont {
     fn ecoute(&mut self, oui: bool) {
@@ -61,7 +65,7 @@ impl Hote for Pont {
             // le tempo est celui du projet
             Fait::Debut(TEMPO) | Fait::Valeur(TEMPO, _) | Fait::Fin(TEMPO) => {}
             Fait::Debut(_) | Fait::Valeur(..) | Fait::Fin(_) => {
-                if let Fait::Valeur(p, v) = f { self.p.commun.p.ecrit(p, v); }
+                if let Fait::Valeur(p, v) = f { self.p.commun.tourne(p, v); }
                 if let Ok(mut a) = self.p.a_dire.lock() { a.push_back(f); }
             }
             Fait::Lieu(l, neuf) => {
@@ -74,16 +78,19 @@ impl Hote for Pont {
             Fait::Ecoute => self.ecoute(!self.etat.joue),
             Fait::Langue(fr) => { self.etat.fr = fr; self.p.fr.store(fr, Relaxed); app::retient_langue(fr); if let Ok(mut a) = self.p.a_dire.lock() { a.push_back(f); } }
             Fait::Licences => app::licences(),
-            f => joue(&self.p.commun, f),
+            f => { if let Fait::Appuie(..) = f { self.appui = Some(Instant::now()); } joue(&self.p.commun, f) }
         }
     }
     fn a_dire(&self) -> bool { self.p.a_dire.lock().is_ok_and(|a| !a.is_empty()) }
     fn etat(&mut self, _: f32, _: &[Vu]) -> &Etat {
         let c = &self.p.commun;
-        let (hote, ici) = (c.hote_joue.load(Relaxed), (c.p.cran(LIEU), c.p.cran(TONALITE)));
+        let (hote, ici) = (c.hote_joue(), (c.p.cran(LIEU), c.p.cran(TONALITE)));
         // la musique du projet démarre : l'écoute s'efface
-        if self.etat.joue { if hote > self.hote { self.ecoute(false); } else if self.joue != Some(ici) { self.ecoute(true); } }
+        if self.etat.joue { if hote && !self.hote { self.ecoute(false); } else if self.joue != Some(ici) { self.ecoute(true); } }
         self.hote = hote;
+        // on attend un son, mais le plugin n'en fait que si l'hôte l'appelle
+        let muet = self.p.commun.dort() && (self.etat.joue || self.appui.is_some_and(|a| a.elapsed().as_secs() < 4));
+        self.etat.message = muet.then(|| (if self.etat.fr { "Ton logiciel a endormi le plugin : joue une note pour le réveiller" } else { "Your software put the plugin to sleep: play a note to wake it up" }).into());
         &self.etat
     }
 }
@@ -160,6 +167,7 @@ impl IComponentTrait for Plugin {
     unsafe fn setState(&self, flux: *mut IBStream) -> tresult {
         let Some(s) = (unsafe { lit_flux(flux) }) else { return kResultFalse };
         if !self.p.commun.p.charge(&s) { return kResultFalse; }
+        self.p.arrive(self.p.commun.p.lit(LIEU));
         let t = s.lines().find_map(|l| l.strip_prefix("fenetre=")?.split_once(' ')).and_then(|(l, h)| Some((l.parse::<i32>().ok()?, h.parse::<i32>().ok()?)));
         if let (Some((l, h)), Ok(mut t)) = (t, self.p.taille.lock()) { *t = (l.clamp(MINI.0, 7680), h.clamp(MINI.1, 4320)); }
         kResultOk
@@ -251,9 +259,8 @@ impl IAudioProcessorTrait for Plugin {
         }
         kResultOk
     }
-    /// Le temps que la salle et la forêt mettent à se taire.
-    // la note qui s'éteint, puis l'écho entre les arbres
-    unsafe fn getTailSamples(&self) -> u32 { let c = &self.p.commun; (f32::from_bits(c.sr.load(Relaxed)) * (10.0 + 7.0 * enveloppe(c.p.cran(LIEU), |i| c.p.lit(i))[3] + son::echo_meurt(c)).max(15.0)) as u32 }
+    /// Le plugin joue aussi sans qu'on lui envoie de note : Écouter, les touches du bas, la forêt. L'hôte ne doit pas l'endormir.
+    unsafe fn getTailSamples(&self) -> u32 { kInfiniteTail }
 }
 
 impl IProcessContextRequirementsTrait for Plugin {
@@ -306,10 +313,12 @@ impl IEditControllerTrait for Plugin {
     unsafe fn plainParamToNormalized(&self, id: ParamID, v: ParamValue) -> ParamValue { LISTE.get(id as usize).map_or(v, |p| if p.pas > 0 { v / p.pas as f64 } else { v }) }
     unsafe fn getParamNormalized(&self, id: ParamID) -> ParamValue { if (id as usize) < N { self.p.commun.p.lit(id as usize) as f64 } else { 0.0 } }
     unsafe fn setParamNormalized(&self, id: ParamID, v: ParamValue) -> tresult {
-        if id as usize >= N { return kInvalidArgument; }
+        let (id, v, c) = (id as usize, v as f32, &self.p.commun);
+        if id >= N { return kInvalidArgument; }
         // pendant la lecture, l'hôte rafraîchit ainsi son affichage, un peu en retard : les vraies valeurs passent par `process`
-        let c = &self.p.commun;
-        if c.hote_joue.load(Relaxed) == 0 { c.p.ecrit(id as usize, v as f32); if id as usize == LIEU { c.p.rejoint(); } }
+        if !c.hote_joue() { c.p.ecrit(id, v); if id == LIEU { c.p.rejoint(); } }
+        // les autres réglages ont suivi le lieu : que l'hôte les relise
+        if id == LIEU && self.p.arrive(v) && let Some(h) = self.p.hote.lock().ok().and_then(|h| h.clone()) { unsafe { h.restartComponent(RestartFlags_::kParamValuesChanged as i32); } }
         kResultOk
     }
     unsafe fn setComponentHandler(&self, h: *mut IComponentHandler) -> tresult {
@@ -339,8 +348,10 @@ impl IPlugViewTrait for Vitre {
         if parent.is_null() || unsafe { self.isPlatformTypeSupported(t) } != kResultTrue { return kResultFalse; }
         // ce qui s'est joué fenêtre fermée n'a plus à être montré
         if let Ok(v) = self.p.commun.vus.lock() { while v.try_recv().is_ok() {} }
-        let p = self.p.clone();
-        let pont = Pont { p: p.clone(), etat: Etat { fr: app::langue(), ..Default::default() }, joue: None, hote: 1 };
+        // la langue a pu changer dans l'app ou dans un autre exemplaire : les noms des réglages suivent
+        let (p, fr) = (self.p.clone(), app::langue());
+        if p.fr.swap(fr, Relaxed) != fr && let Ok(mut a) = p.a_dire.lock() { a.push_back(Fait::Langue(fr)); }
+        let pont = Pont { p: p.clone(), etat: Etat { fr, ..Default::default() }, joue: None, hote: true, appui: None };
         let (l, h) = self.taille();
         *self.f.borrow_mut() = sys::Fenetre::dans(parent, l, h, pont, Box::new(move || p.parle()));
         if self.f.borrow().is_some() { kResultOk } else { kResultFalse }
@@ -369,8 +380,9 @@ impl IPlugViewTrait for Vitre {
     unsafe fn canResize(&self) -> tresult { kResultTrue }
     unsafe fn checkSizeConstraint(&self, r: *mut ViewRect) -> tresult {
         let Some(r) = (unsafe { r.as_mut() }) else { return kInvalidArgument };
-        r.right = r.right.max(r.left + MINI.0);
-        r.bottom = r.bottom.max(r.top + MINI.1);
+        let e = self.echelle.get();
+        r.right = r.right.max(r.left + (MINI.0 as f32 * e) as i32);
+        r.bottom = r.bottom.max(r.top + (MINI.1 as f32 * e) as i32);
         kResultTrue
     }
 }
@@ -412,7 +424,7 @@ impl IPluginFactoryTrait for Fabrique {
         let r = std::panic::catch_unwind(|| {
             let (commun, moteur) = Moteur::nouveau(44_100.0);
             app::premier(&commun);
-            let p = Arc::new(Partage { commun, a_dire: Mutex::default(), hote: Mutex::new(None), taille: Mutex::new(TAILLE), fr: app::langue().into() });
+            let p = Arc::new(Partage { commun, a_dire: Mutex::default(), hote: Mutex::new(None), taille: Mutex::new(TAILLE), fr: app::langue().into(), lieu: AtomicUsize::new(0) });
             ComWrapper::new(Plugin { p, moteur: Mutex::new((moteur, Vec::with_capacity(8192))) }).to_com_ptr::<FUnknown>().unwrap()
         });
         let Ok(o) = r else { return kInternalError };

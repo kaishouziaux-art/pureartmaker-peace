@@ -52,8 +52,8 @@ joue() {
 exports() {
   joue exports
   local f; for f in "$R"/films/*.mp4; do avmediainfo "$f"; done; ls -l "$R/films"
-  # une seule vidéo suffit pour regarder les couleurs
-  find "$R/films" -name '*.mp4' ! -name '*1x1 2.mp4' -delete
+  # une seule vidéo suffit pour regarder les couleurs : celle de la prise
+  find "$R/films" -name '*.mp4' ! -name '* - Take - *' -delete
 }
 # tape : une vraie touche du clavier, sans attendre plus de 10 secondes une permission du Mac
 tape() { osascript -e "tell application \"System Events\" to $1" & local o=$!; ( sleep 10; kill $o ) 2>/dev/null & wait $o; }

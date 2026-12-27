@@ -111,7 +111,7 @@ fn mesure(v: &NSView) {
 extern "C-unwind" fn change_etat(v: &NSView, _: Sel, _: &AnyObject) {
     let (Some(l), Some(f)) = (lien(v), v.window()) else { return };
     l.cachee.store(!f.occlusionState().contains(NSWindowOcclusionState::Visible), Relaxed);
-    if l.app && !f.isKeyWindow() { l.dit(Entree::Perdu); }
+    if (l.app || l.ecrit.get()) && !f.isKeyWindow() { l.dit(Entree::Perdu); }
 }
 
 extern "C-unwind" fn oui(_: &NSView, _: Sel) -> Bool { Bool::YES }

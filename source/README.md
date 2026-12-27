@@ -16,9 +16,10 @@ Au bout d'une minute ou deux, `PeaceMelody.exe` et `PeaceMelody_Plugin.zip` sont
 ## Refaire la version Mac
 
 Sans Mac : sur la page GitHub du dépôt, onglet **Actions** > **Versions Mac** > **Run workflow**. GitHub la fabrique et
-l'essaie sur trois vrais Mac. Chacun range tout dans une branche à son nom (`macos-15`, `macos-26`, `macos-15-intel`) :
-les deux zips dans `livraison`, les images et les journaux dans `essais`. Un seul Mac content suffit pour livrer : range ses
-deux zips dans `livraison` de la branche `main`, puis efface ces branches.
+l'essaie sur cinq vrais Mac. Chacun range tout dans une branche à son nom (`macos-15-intel`, `macos-26-intel`, `macos-26`,
+`macos-15`, `xcode-27`) : les deux zips dans `livraison`, les images et les journaux dans `essais`. Un seul Mac content suffit
+pour livrer : range ses deux zips dans `livraison` de la branche `main`, puis efface ces branches.
+GitHub manque parfois de Mac : ceux qui ne viennent pas sont redemandés tout seuls, soixante fois au plus.
 C'est gratuit tant que le dépôt est public. S'il devient privé, le temps de Mac est compté.
 
 Avec un Mac : installe Rust et les outils d'Apple (`xcode-select --install`), puis `bash outils/mac.sh`.
@@ -35,8 +36,9 @@ d'Apple (`notarytool`, `stapler`) avant les zips.
 
 ## Changer de version
 
-Le numéro est écrit à un seul endroit : `version` dans `Cargo.toml`. Il se retrouve partout (exe, plugin, Mac, réglages).
-Change aussi celui de `livraison/fiche.json`.
+Le numéro se change dans `Cargo.toml` (`version`). De là, il va partout : exe, plugin, Mac, réglages.
+Lance ensuite `cargo update --workspace` : il le recopie dans `Cargo.lock`, sans quoi la fabrication s'arrête.
+Change aussi celui de `livraison/fiche.json` et du tableau de `README.md`, à la racine.
 
 Ne change jamais l'identifiant du plugin (`ID` dans `src/plugin.rs`) : les projets des clients ne le retrouveraient plus.
 
@@ -45,7 +47,7 @@ Ne change jamais l'identifiant du plugin (`ID` dans `src/plugin.rs`) : les proje
 La page GitHub ouverte dans le navigateur suffit, sans clé ni mot de passe sur l'ordinateur. Dans Git Bash :
 
 ```
-git fetch origin
+git pull --rebase origin main
 git bundle create envoi.bundle main ^origin/main
 split -d -b 9000000 envoi.bundle partie-
 ```

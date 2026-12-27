@@ -1,21 +1,36 @@
 //! Le son sur Windows : WASAPI partagé, au plus court que la carte accepte. Suit la sortie de l'ordinateur quand elle change.
 use crate::son::Moteur;
 use crate::sys::sortie::{Etat, RETARDS};
-use std::sync::atomic::Ordering::Relaxed;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use windows::Win32::Devices::FunctionDiscovery::PKEY_Device_FriendlyName;
-use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0};
+use windows::Win32::Foundation::{CloseHandle, HANDLE, PROPERTYKEY, WAIT_OBJECT_0};
 use windows::Win32::Media::Audio::*;
 use windows::Win32::System::Com::*;
 use windows::Win32::System::Threading::{AvSetMmThreadCharacteristicsW, CreateEventW, WaitForSingleObject};
-use windows::core::{HSTRING, Interface, Result, w};
+use windows::core::{HSTRING, Interface, PCWSTR, Result, implement, w};
 
-pub struct Carte(Option<IMMDeviceEnumerator>);
+/// Windows a prévenu : une sortie est arrivée, partie, ou devenue celle de l'ordinateur.
+/// Lui demander sans cesse prendrait plusieurs millièmes de seconde au fil du son.
+static BOUGE: AtomicBool = AtomicBool::new(false);
+#[implement(IMMNotificationClient)]
+struct Veille;
+impl IMMNotificationClient_Impl for Veille_Impl {
+    fn OnDeviceStateChanged(&self, _: &PCWSTR, _: DEVICE_STATE) -> Result<()> { BOUGE.store(true, Relaxed); Ok(()) }
+    fn OnDeviceAdded(&self, _: &PCWSTR) -> Result<()> { BOUGE.store(true, Relaxed); Ok(()) }
+    fn OnDeviceRemoved(&self, _: &PCWSTR) -> Result<()> { BOUGE.store(true, Relaxed); Ok(()) }
+    fn OnDefaultDeviceChanged(&self, _: EDataFlow, _: ERole, _: &PCWSTR) -> Result<()> { BOUGE.store(true, Relaxed); Ok(()) }
+    fn OnPropertyValueChanged(&self, _: &PCWSTR, _: &PROPERTYKEY) -> Result<()> { Ok(()) }
+}
+
+pub struct Carte(Option<IMMDeviceEnumerator>, IMMNotificationClient);
 impl Carte {
     pub fn nouvelle() -> Carte {
         unsafe {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
             let _ = AvSetMmThreadCharacteristicsW(w!("Pro Audio"), &mut 0);
-            Carte(CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).ok())
+            let c = Carte(CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).ok(), Veille.into());
+            if let Some(x) = &c.0 { let _ = x.RegisterEndpointNotificationCallback(&c.1); }
+            c
         }
     }
     /// Les sorties branchées : identifiant et nom.
@@ -23,6 +38,7 @@ impl Carte {
     /// Joue jusqu'à ce que la sortie change ou disparaisse. Faux : rien ne marche.
     pub fn joue(&self, m: &mut Moteur, e: &Etat) -> bool { self.0.as_ref().is_some_and(|x| unsafe { joue(x, m, e) }.is_ok()) }
 }
+impl Drop for Carte { fn drop(&mut self) { if let Some(x) = &self.0 { unsafe { let _ = x.UnregisterEndpointNotificationCallback(&self.1); } } } }
 unsafe fn liste(enumere: &IMMDeviceEnumerator) -> Result<Vec<(String, String)>> {
     unsafe {
         let c = enumere.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE)?;
@@ -47,6 +63,7 @@ unsafe fn joue(enumere: &IMMDeviceEnumerator, m: &mut Moteur, e: &Etat) -> Resul
         let nom_du = |d: &IMMDevice| -> Result<String> { let p = d.GetId()?; let s = p.to_string().unwrap_or_default(); CoTaskMemFree(Some(p.0 as _)); Ok(s) };
         let sortie = match &id { Some(id) => enumere.GetDevice(&HSTRING::from(id))?, None => enumere.GetDefaultAudioEndpoint(eRender, eConsole)? };
         let ouverte = nom_du(&sortie)?;
+
         let signal = Signal(CreateEventW(None, false, false, None)?);
 
         let mut client: IAudioClient = sortie.Activate(CLSCTX_ALL, None)?;
@@ -97,10 +114,21 @@ unsafe fn joue(enumere: &IMMDeviceEnumerator, m: &mut Moteur, e: &Etat) -> Resul
                 if let Err(e) = rendu.ReleaseBuffer(n as u32, 0) { break Err(e); }
             }
             tours += 1;
-            // la sortie de l'ordinateur a changé (casque branché) : on la suit
-            if tours % 128 == 0 && id.is_none() && enumere.GetDefaultAudioEndpoint(eRender, eConsole).and_then(|d| nom_du(&d)).is_ok_and(|n| n != ouverte) { break Ok(()); }
+            // une sortie arrive ou s'en va : la liste est à refaire. Celle de l'ordinateur a changé (casque branché) : on la suit
+            if BOUGE.swap(false, Relaxed) && (e.perimee(liste(enumere).ok()) || id.is_none() && enumere.GetDefaultAudioEndpoint(eRender, eConsole).and_then(|d| nom_du(&d)).is_ok_and(|n| n != ouverte)) { break Ok(()); }
         };
         let _ = client.Stop();
         r
+    }
+}
+
+#[test]
+fn windows_previent() {
+    let c = Carte::nouvelle();
+    unsafe {
+        c.1.OnDeviceStateChanged(w!("x"), DEVICE_STATE_UNPLUGGED).unwrap();
+        assert!(BOUGE.swap(false, Relaxed));
+        // il refuse de rayer quelqu'un qu'il n'a pas inscrit
+        if let Some(x) = &c.0 { x.UnregisterEndpointNotificationCallback(&c.1).unwrap(); assert!(x.UnregisterEndpointNotificationCallback(&c.1).is_err()); }
     }
 }

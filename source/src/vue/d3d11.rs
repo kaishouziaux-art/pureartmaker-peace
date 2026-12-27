@@ -43,6 +43,8 @@ pub struct D3d11 {
     dev: ID3D11Device,
     ctx: ID3D11DeviceContext,
     chaine: Option<IDXGISwapChain1>,
+    /// La carte graphique a disparu, et la chaîne avec elle.
+    perdue: bool,
     ecran: Option<ID3D11RenderTargetView>,
     dim: (u32, u32),
     textures: Vec<Option<Texture>>,
@@ -107,7 +109,7 @@ impl D3d11 {
             ctx.PSSetSamplers(0, Some(&bords));
             ctx.PSSetConstantBuffers(0, Some(&[Some(constantes.clone())]));
             ctx.VSSetConstantBuffers(0, Some(&[Some(constantes.clone())]));
-            let mut g = D3d11 { dev, ctx, chaine: None, ecran: None, dim: (0, 0), textures: Vec::new(), progs: Vec::new(), plein: plein.unwrap(), formes: formes.unwrap(), plan: plan.unwrap(), constantes, sommets, peint: peint.unwrap() };
+            let mut g = D3d11 { dev, ctx, chaine: None, perdue: false, ecran: None, dim: (0, 0), textures: Vec::new(), progs: Vec::new(), plein: plein.unwrap(), formes: formes.unwrap(), plan: plan.unwrap(), constantes, sommets, peint: peint.unwrap() };
             if let Some(f) = fenetre {
                 let dxgi: IDXGIDevice1 = g.dev.cast()?;
                 let _ = dxgi.SetMaximumFrameLatency(1);
@@ -121,6 +123,12 @@ impl D3d11 {
             }
             Ok(g)
         }
+    }
+
+    /// Windows n'accepte qu'une chaîne d'images par fenêtre : l'ancienne part avant qu'on en refasse une.
+    fn lache(&mut self) {
+        (self.ecran, self.chaine, self.perdue) = (None, None, true);
+        unsafe { self.ctx.ClearState(); self.ctx.Flush(); }
     }
 
     fn remplit<T>(&self, b: &ID3D11Buffer, d: &[T]) {
@@ -248,8 +256,26 @@ impl Gpu for D3d11 {
     }
 
     fn montre(&mut self) -> bool {
-        let Some(c) = &self.chaine else { return true };
+        let Some(c) = &self.chaine else { return !self.perdue };
         let r = unsafe { c.Present(1, DXGI_PRESENT(0)) };
-        r != DXGI_ERROR_DEVICE_REMOVED && r != DXGI_ERROR_DEVICE_RESET
+        if r == DXGI_ERROR_DEVICE_REMOVED || r == DXGI_ERROR_DEVICE_RESET { self.lache(); }
+        !self.perdue
+    }
+}
+
+#[test]
+fn une_chaine_par_fenetre() {
+    use windows::Win32::UI::WindowsAndMessaging::*;
+    use windows::core::w;
+    unsafe {
+        let f = CreateWindowExW(WINDOW_EX_STYLE(0), w!("STATIC"), w!(""), WS_POPUP, 0, 0, 64, 64, None, None, None, None).unwrap();
+        let mut g = D3d11::nouveau(Some(f)).unwrap();
+        g.taille(64, 64);
+        assert!(g.montre());
+        assert!(D3d11::nouveau(Some(f)).is_err());
+        g.lache();
+        assert!(!g.montre());
+        assert!(D3d11::nouveau(Some(f)).is_ok());
+        let _ = DestroyWindow(f);
     }
 }

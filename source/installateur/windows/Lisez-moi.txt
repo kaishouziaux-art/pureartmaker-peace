@@ -134,6 +134,9 @@ DANS FL STUDIO
    Create automation clip.
 5. Pour une vidéo : l'app Peace Melody ouvre tes fichiers MIDI et les
    exporte en MP4 avec le son, en 16:9, 9:16 et 1:1.
+6. « Écouter » reste muet ? FL Studio a endormi le plugin : joue une note.
+   Pour qu'il ne dorme plus : la roue dentée de sa fenêtre, puis Processing,
+   et décoche « Allow smart disable ».
 
 
 RETIRER
@@ -276,6 +279,9 @@ IN FL STUDIO
    Create automation clip.
 5. For a video: the Peace Melody app opens your MIDI files and exports them
    to MP4 with the sound, in 16:9, 9:16 and 1:1.
+6. "Listen" stays silent? FL Studio put the plugin to sleep: play a note. To
+   keep it awake: the gear of its window, then Processing, and untick "Allow
+   smart disable".
 
 
 REMOVE
