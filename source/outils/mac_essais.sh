@@ -31,6 +31,12 @@ installe() {
   local E="$T/essai" d="Library/Audio/Plug-Ins/VST3/Peace Melody.vst3"; mkdir -p "$E"
   PM_ESSAI="$E" bash "$T/Peace Melody plugin/Installer.command"; diff -r "$PLUGIN" "$E/$d"; codesign --verify --strict "$E/$d"
   PM_ESSAI="$E" bash "$T/Peace Melody plugin/Désinstaller.command"; [ ! -e "$E/$d" ]
+  # puis pour de vrai, sur le Mac jetable de GitHub seulement : ailleurs, on ne touche pas aux logiciels de la personne
+  if [ -n "${GITHUB_ACTIONS:-}" ]; then
+    bash "$T/Peace Melody plugin/Installer.command"; diff -r "$PLUGIN" "/$d"; codesign --verify --strict "/$d"
+    [ "$(stat -f '%Su:%Sg' "/$d")" = root:wheel ]
+    bash "$T/Peace Melody plugin/Désinstaller.command"; [ ! -e "/$d" ]
+  fi
 }
 # joue : nom du scénario, puis de quoi lancer l'app
 joue() {
@@ -54,7 +60,9 @@ fenetre() {
   tape 'keystroke " "' || true; sleep 5; screencapture -x "$R/fenetre_joue.png"
   ps -o rss=,%cpu=,time= -p $p
   tape 'keystroke "q" using command down' || true; sleep 3
-  if kill -0 $p 2>/dev/null; then echo "Commande+Q n'a pas fermé l'app"; kill $p; return 1; fi
+  # si ce Mac refuse les fausses touches, on demande à l'app de quitter
+  if kill -0 $p 2>/dev/null; then echo "Commande+Q n'est pas passé"; osascript -e 'tell application id "com.pureartmaker.peacemelody" to quit' || true; sleep 3; fi
+  if kill -0 $p 2>/dev/null; then echo "l'app ne se ferme pas"; kill $p; return 1; fi
   cat "$R/mesure.txt"; echo "ouverture : $(($(sed -n 's/^premiere //p' "$R/mesure.txt") - t0)) ms"
   ls -l "$HOME/Library/Application Support/Pure Art Maker/"
 }

@@ -17,7 +17,7 @@ Au bout d'une minute ou deux, `PeaceMelody.exe` et `PeaceMelody_Plugin.zip` sont
 
 Sans Mac : sur la page GitHub du dépôt, onglet **Actions** > **Versions Mac** > **Run workflow**. GitHub la fabrique et
 l'essaie sur un vrai Mac. Les deux zips sont à télécharger en bas de la page du travail, sous « livraison ».
-Dans un dépôt privé, le temps de Mac est compté : ne la lance que quand c'est utile.
+C'est gratuit tant que le dépôt est public. S'il devient privé, le temps de Mac est compté.
 
 Avec un Mac : installe Rust et les outils d'Apple (`xcode-select --install`), puis `bash outils/mac.sh`.
 

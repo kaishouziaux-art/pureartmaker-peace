@@ -27,7 +27,7 @@ using namespace metal;
 constexpr sampler sc(address::clamp_to_edge, filter::linear, mip_filter::linear);
 constexpr sampler sr(address::repeat, filter::linear, mip_filter::linear);
 struct F { float4 r, a, b, c, d; };
-struct V { float4 pos [[position]]; float2 p; float2 q; float4 r [[flat]]; float4 a [[flat]]; float4 b [[flat]]; float4 c [[flat]]; float4 d [[flat]]; };
+struct V { float4 pos [[position]]; float2 p [[user(l0)]]; float2 q [[user(l1)]]; float4 r [[user(l2), flat]]; float4 a [[user(l3), flat]]; float4 b [[user(l4), flat]]; float4 c [[user(l5), flat]]; float4 d [[user(l6), flat]]; };
 static inline float lisse(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0f, 1.0f); return t * t * (3.0f - 2.0f * t); }
 struct N {
     constant float4* u; texture2d<float> t0; texture2d<float> t1; texture2d<float> t2; texture2d<float> t3; texture2d<float> t4;

@@ -142,7 +142,8 @@ fn quitte() { drop(FENETRE.take()); }
 
 /// Pas de carte graphique : on le dit, puis on ferme.
 fn sans_carte() {
-    avec_fenetre(|_, m| {
+    // sans tenir la fenêtre : quitter la range, et elle doit être libre
+    DispatchQueue::main().exec_async(|| if let Some(m) = MainThreadMarker::new() && FENETRE.with_borrow(Option::is_some) {
         let b = NSAlert::new(m);
         b.setMessageText(ns_string!("Peace Melody could not start the graphics card."));
         b.runModal();

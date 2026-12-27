@@ -1,0 +1,36 @@
+{
+  "gamme": {
+    "nom": "PEACE",
+    "phrase_en": "Calm instruments grown from real nature.",
+    "couleur": "#99DB38",
+    "objet_3d": "Une goutte de rosée posée sur un brin d'herbe. On voit toute la forêt dedans, à l'envers.",
+    "ambiance": "Une forêt au petit matin, filmée avec un vieil appareil photo numérique : soleil dans les feuilles, brume, eau calme. Au son : un synthé doux et rêveur, de vrais oiseaux qui chantent dans la tonalité, du vent, des gouttes."
+  },
+  "logiciels": [
+    {
+      "fichier": "PeaceMelody",
+      "nom": "Peace Melody",
+      "version": "1.0.0",
+      "phrase_en": "A forest synth: 8 places, 8 sounds, birds that sing in key",
+      "phrase_fr": "Un synthé dans la forêt : 8 lieux, 8 sons, de vrais oiseaux",
+      "effets": [
+        { "nom_en": "Clearing", "sert_a_en": "Digital sun keys for bright, nostalgic melodies" },
+        { "nom_en": "Dawn", "sert_a_en": "Warm string swells for slow, golden chords" },
+        { "nom_en": "Spring", "sert_a_en": "Glass water bells for clear, sparkling notes" },
+        { "nom_en": "Mist", "sert_a_en": "Soft voices for deep, foggy chords" },
+        { "nom_en": "Rain", "sert_a_en": "Wooden kalimba for gentle plucked patterns" },
+        { "nom_en": "Fireflies", "sert_a_en": "Clay flute for lonely night melodies" },
+        { "nom_en": "Mirror", "sert_a_en": "Dreaming trance pluck for floating riffs" },
+        { "nom_en": "River", "sert_a_en": "Soft keys that flow as fast arpeggios" }
+      ],
+      "etapes_en": [
+        "Pick a place in the forest",
+        "Play your MIDI keyboard, or press Listen",
+        "Slide the dew drops to shape the sound"
+      ],
+      "compatible": ["FL Studio", "Ableton Live", "REAPER", "Cubase", "Studio One", "Bitwig Studio"],
+      "configuration": "Windows 10 or 11 (64-bit), or macOS 11 and later (Apple or Intel). Works with Intel, AMD, NVIDIA and Apple graphics. The plugin is a VST3 instrument.",
+      "credits": "Nature recordings: National Park Service (public domain), Wikimedia Commons (CC0 and public domain). Landscapes: Poly Haven (CC0). Lettering: Grenze and Grenze Gotisch, Omnibus-Type (SIL OFL 1.1, modified). Relief computed with Depth Anything V2 Small (Apache 2.0). Rust libraries under MIT and zlib licenses. VST is a registered trademark of Steinberg Media Technologies GmbH."
+    }
+  ]
+}

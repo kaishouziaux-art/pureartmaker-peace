@@ -2,7 +2,8 @@
 
 Des instruments calmes, nés de la vraie nature. Premier de la gamme : **Peace Melody**, un synthé dans la forêt.
 
-Ce dépôt est privé : ce sont des logiciels payants.
+Ce sont des logiciels payants, vendus sur [pureartmaker.com](https://pureartmaker.com). Le code est visible, mais il n'est pas libre :
+tous droits réservés, sauf les éléments listés dans [Licences.txt](source/installateur/Licences.txt).
 
 ## Ce qu'on livre (dossier `livraison`)
 
