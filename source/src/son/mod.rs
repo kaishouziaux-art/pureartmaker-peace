@@ -346,8 +346,9 @@ impl Moteur {
         let (ton, mineur) = params::tonalite(self.p[TONALITE]);
         let seule = !self.voix.iter().any(|v| v.tenue());
         self.nature.note(touche, seule, gamme(ton, mineur));
+        // un son qui glisse reprend parfois une touche déjà dite : sa première frappe finit ici
+        if self.commun.touches[touche as usize].swap((vel * 127.0) as u8 | 1, Relaxed) > 0 { self.montre(Quoi::Fin(touche)); }
         self.montre(Quoi::Note(touche, vel));
-        self.commun.touches[touche as usize].store((vel * 127.0) as u8 | 1, Relaxed);
         self.calme = 0.0;
         self.age += 1;
         if self.mono() && let Some(v) = self.voix.iter_mut().find(|v| v.tenue() && v.lieu as usize == lieu) {
@@ -376,8 +377,8 @@ impl Moteur {
                 && let Some(v) = self.voix.iter_mut().find(|v| v.tenue() && v.touche == touche) {
                 v.glisse_vers(t);
                 self.commun.touches[touche as usize].store(0, Relaxed);
-                self.commun.touches[t as usize].store(90, Relaxed);
                 self.montre(Quoi::Fin(touche));
+                if self.commun.touches[t as usize].swap(90, Relaxed) > 0 { self.montre(Quoi::Fin(t)); }
                 self.montre(Quoi::Note(t, 0.5));
                 return;
             }
@@ -974,6 +975,24 @@ mod essais {
         tourne(&mut m, 0.1, &[(0, fin(60)), (1, note(64)), (2, Ev::Silence)]);
         assert_eq!(fins(), [60, 64, 64, 67]);
         assert!(c.touches.iter().all(|t| t.load(Relaxed) == 0));
+    }
+
+    /// Dans un lieu qui glisse, une touche reprise par un autre clavier, ou retrouvée après une autre, finit d'abord sa première frappe.
+    #[test]
+    fn glisse_sans_frappe_perdue() {
+        let (n, f) = (|touche, canal| Ev::Note { touche, vel: 0.8, canal, id: -1 }, |touche, canal| Ev::Fin { touche, canal, id: -1 });
+        let (c, mut m) = Moteur::nouveau(48_000.0);
+        for (p, v) in [(GLISSE, 0.5), (MAINTIEN, 0.0), (DECLIN, 0.0)] { c.p.ecrit(p, v); }
+        tourne(&mut m, 0.1, &[(0, n(60, 0)), (99, n(60, 1)), (999, f(60, 0)), (1999, f(60, 1))]);
+        tourne(&mut m, 5.0, &[(0, n(60, 0))]);
+        assert_eq!((tenues(&m), m.tenues.len()), (0, 1));
+        tourne(&mut m, 0.1, &[(0, n(64, 0)), (999, f(64, 0)), (1999, f(60, 0))]);
+        let mut dites = [false; 128];
+        for v in c.vus.lock().unwrap().try_iter() {
+            let (t, frappe) = match v.quoi { Quoi::Note(t, _) => (t, true), Quoi::Fin(t) => (t, false), _ => continue };
+            assert_ne!(std::mem::replace(&mut dites[t as usize], frappe), frappe, "{t} {frappe}");
+        }
+        assert!(!dites.contains(&true));
     }
 
     /// Un morceau se termine : ses notes et ses molettes s'en vont, la note que le doigt tient reste.

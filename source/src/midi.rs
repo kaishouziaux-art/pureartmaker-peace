@@ -1,5 +1,5 @@
 //! Le MIDI : messages d'un clavier, fichiers .mid lus et écrits.
-use crate::params::{TEMPO, tempo};
+use crate::params::{N, TEMPO, tempo};
 use crate::son::{Commun, Ev, Morceau};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
@@ -17,8 +17,8 @@ pub struct Oreille {
     frappes: [AtomicU64; 128],
     /// L'entrée dont la dernière frappe de cette touche était un double, ou zéro : sa fin ne compte pas non plus.
     doubles: [AtomicUsize; 128],
-    /// Les canaux d'où viennent les notes de chaque entrée.
-    canaux: Mutex<Vec<(usize, u16)>>,
+    /// Les canaux d'où viennent les notes de chaque entrée, et où était le réglage du bouton 74 avant qu'un doigt ne le tourne.
+    canaux: Mutex<Vec<(usize, u16, Option<(usize, f32)>)>>,
 }
 
 impl Oreille {
@@ -36,12 +36,19 @@ impl Oreille {
     /// Un clavier MPE (Seaboard, LinnStrument…) donne un canal à chaque doigt, jamais le premier. Le geste d'un seul doigt plierait toutes les notes : on le laisse.
     fn doigt(&self, k: usize, canal: u8, e: Ev) -> bool {
         let Ok(mut l) = self.canaux.lock() else { return false };
-        let i = l.iter().position(|x| x.0 == k).unwrap_or_else(|| { l.push((k, 0)); l.len() - 1 });
+        let i = l.iter().position(|x| x.0 == k).unwrap_or_else(|| { l.push((k, 0, None)); l.len() - 1 });
         let mpe = |c: u16| c & 1 == 0 && c.count_ones() > 2;
         let avant = mpe(l[i].1);
         if let Ev::Note { .. } = e { l[i].1 |= 1 << canal; }
-        // on ne le sait qu'au troisième doigt : ce que les deux premiers ont plié ou appuyé se redresse, leur retour à zéro ne passera plus
-        if mpe(l[i].1) && !avant { for e in [Ev::Inflexion(0.0), Ev::Pression(0.0)] { self.commun.envoie(e); } }
+        // on ne le sait qu'au troisième doigt : ce que les premiers ont plié, appuyé ou tourné revient, leur retour à zéro ne passera plus
+        if mpe(l[i].1) && !avant {
+            for e in [Ev::Inflexion(0.0), Ev::Pression(0.0)] { self.commun.envoie(e); }
+            if let Some((p, v)) = l[i].2 { self.commun.regle(p, v); }
+        }
+        if canal > 0 && matches!(e, Ev::Bouton(74, _)) && l[i].2.is_none() {
+            let p = self.commun.boutons[74].load(Relaxed) as usize;
+            l[i].2 = (p < N).then(|| (p, self.commun.p.lit(p)));
+        }
         canal > 0 && mpe(l[i].1) && matches!(e, Ev::Bouton(74, _) | Ev::Inflexion(_) | Ev::Pression(_))
     }
 
@@ -137,6 +144,10 @@ fn clavier_mpe() {
     // un canal par doigt : seul le premier canal plie toutes les notes
     let l = recu(2, &[[0x91, 60, 80], [0x92, 64, 80], [0xD2, 90, 0], [0x93, 67, 80], [0xD2, 0, 0], [0xE2, 0, 0], [0xD3, 90, 0], [0xB1, 74, 10], [0x94, 69, 80], [0xE0, 127, 127]]);
     assert!(matches!(l[..], [Ev::Note { id: 2, canal: 1, .. }, Ev::Note { .. }, Ev::Pression(_), Ev::Inflexion(0.0), Ev::Pression(0.0), Ev::Note { .. }, Ev::Note { .. }, Ev::Inflexion(1.0)]), "{l:?}");
+    // chacune de ses notes commence par un CC 74 : Lumière revient où elle était
+    let (p, v) = (crate::params::LUMIERE, o.commun.p.lit(crate::params::LUMIERE));
+    let l = recu(3, &[[0xB1, 74, 9], [0x91, 60, 70], [0xB2, 74, 9], [0x92, 64, 70], [0xB3, 74, 9], [0x93, 67, 70], [0xB3, 74, 99]]);
+    assert!(matches!(l[..], [.., Ev::Pression(0.0), Ev::Reglage(q, x), Ev::Note { .. }] if (q as usize, x) == (p, v)), "{l:?}");
     // les premiers curseurs d'un nanoKONTROL2 se lient comme les autres
     assert!([0, 6, 32, 38].iter().all(|&cc| message(&[0xB0, cc, 127]) == Some(Ev::Bouton(cc, 1.0))));
 }
@@ -226,12 +237,14 @@ fn contenu(d: &[u8]) -> Option<Contenu> {
 /// Remet les gestes dans l'ordre. Dans un fichier à plusieurs instruments, la pédale d'un canal ne tient que ses notes à lui, et ses molettes ne tordent pas celles des autres.
 fn en_ordre(mut l: Vec<(u64, u8, Ev)>) -> Vec<(u64, Ev)> {
     l.sort_by_key(|g| g.0);
-    // une note finie au moment où elle commence dure un tic, sinon sa fin passerait avant elle
+    // une note finie au moment où elle commence dure un tic, sinon sa fin passerait avant elle. Refrappée aussitôt, elle n'attend pas : elle couperait la suivante
     let mut debuts = std::collections::HashMap::<(u8, u8), std::collections::VecDeque<u64>>::new();
-    for g in &mut l {
-        match g.2 {
-            Ev::Note { touche, .. } => debuts.entry((g.1, touche)).or_default().push_back(g.0),
-            Ev::Fin { touche, .. } => if debuts.get_mut(&(g.1, touche)).and_then(|d| d.pop_front()) == Some(g.0) { g.0 += 1; },
+    for i in 0..l.len() {
+        let (t, c, e) = l[i];
+        match e {
+            Ev::Note { touche, .. } => debuts.entry((c, touche)).or_default().push_back(t),
+            Ev::Fin { touche, .. } => if debuts.get_mut(&(c, touche)).and_then(|d| d.pop_front()) == Some(t)
+                && !l[i + 1..].iter().take_while(|g| g.0 == t).any(|g| g.1 == c && matches!(g.2, Ev::Note { touche: k, .. } if k == touche)) { l[i].0 += 1; },
             _ => {}
         }
     }
@@ -326,6 +339,9 @@ fn fichier_a_deux_instruments() {
     let a = piste(&[0, 0x90, 60, 90, 0, 0xFF, 1, 2, 65, 66, 96, 60, 0, 0, 64, 90, 96, 64, 0]);
     let m = lit(&[b"MThd\0\0\0\x06\0\x01\0\x02\0\x60".to_vec(), a, piste(&[0, 0xB1, 11, 0])].concat()).unwrap();
     assert!(matches!(m.notes[1..], [(_, Ev::Note { touche: 60, .. }), (_, Ev::Fin { touche: 60, .. }), (_, Ev::Note { touche: 64, .. }), (_, Ev::Fin { touche: 64, .. })]), "{:?}", m.notes);
+    // une note sans durée, refrappée au même moment, ne coupe pas la suivante
+    let m = lit(&[b"MThd\0\0\0\x06\0\x01\0\x01\0\x60".to_vec(), piste(&[0, 0x90, 60, 90, 0, 60, 0, 0, 60, 90, 96, 60, 0])].concat()).unwrap();
+    assert!(matches!(m.notes[1..], [(_, Ev::Fin { .. }), (_, Ev::Note { .. }), (_, Ev::Note { .. }), (1.0, Ev::Fin { .. })]), "{:?}", m.notes);
 }
 
 #[test]
