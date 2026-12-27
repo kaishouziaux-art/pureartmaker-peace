@@ -60,11 +60,12 @@ extern "C-unwind" fn evenement(v: &NSView, _: Sel, e: &NSEvent) {
         NSEventType::LeftMouseUp => Souris::Lache,
         NSEventType::ScrollWheel => {
             let d = e.scrollingDeltaY() as f32;
-            // l'élan qui continue après les doigts ne règle rien, ni deux doigts simplement posés
-            if e.momentumPhase() != NSEventPhase::None || d == 0.0 { return; }
+            // l'élan qui continue après les doigts ne règle rien, ni deux doigts simplement posés. Les reposer pour l'arrêter finit parfois par un grand saut, « annulé »
+            if e.momentumPhase() != NSEventPhase::None || e.phase() == NSEventPhase::Cancelled || d == 0.0 { return; }
             // le « défilement naturel » du Mac retourne le signe : vers le haut, un réglage monte toujours
             let d = if e.isDirectionInvertedFromDevice() { -d } else { d };
-            Souris::Molette(if e.hasPreciseScrollingDeltas() { d / 30.0 } else { d.clamp(-3.0, 3.0) })
+            // une souris à crans annonce 0,1 pour un cran lent : un cran compte toujours pour un, comme sous Windows
+            Souris::Molette(if e.hasPreciseScrollingDeltas() { d / 30.0 } else { d.signum() * d.abs().clamp(1.0, 3.0) })
         }
         _ => { if l.main.load(Relaxed) { NSCursor::pointingHandCursor() } else { NSCursor::arrowCursor() }.set(); Souris::Bouge }
     };

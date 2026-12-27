@@ -92,6 +92,8 @@ essai intel joue intel arch -x86_64
 essai fenetre fenetre
 essai ouvre_midi ouvre_midi
 essai pluginval hote
+# un programme a planté ? son rapport dit où
+cp "$HOME"/Library/Logs/DiagnosticReports/{PeaceMelody,Installer,pluginval}*.ips "$R/" 2>/dev/null || true
 # des images légères à télécharger
 for f in "$R"/*.png; do sips -s format jpeg -s formatOptions 88 "$f" --out "${f%.png}.jpg" > /dev/null && rm "$f"; done
 exit $RATE

@@ -29,6 +29,10 @@ pub struct Vue {
     /// Finesse du paysage : baisse toute seule si la carte graphique peine.
     pub finesse: f32,
     lent: f32,
+    /// Durée d'une image en ce moment, et avant d'avoir allégé.
+    durees: [f32; 2],
+    /// Alléger ne sert à rien ici.
+    vain: bool,
     film: Option<(u32, u32, Tex)>,
 }
 
@@ -36,7 +40,7 @@ impl Vue {
     pub fn nouvelle(mut gpu: Box<dyn Gpu>, decors: &'static [Decor]) -> Vue {
         let g = &mut *gpu;
         let (scene, lettres, interface) = (Scene::nouvelle(g, decors), Lettres::nouvelles(g), g.programme(nuanceurs::INTERFACE));
-        Vue { scene, lettres, interface, branche: None, rx: None, ui: Ui::nouvelle(), gpu, finesse: 1.0, lent: 0.0, film: None }
+        Vue { scene, lettres, interface, branche: None, rx: None, ui: Ui::nouvelle(), gpu, finesse: 1.0, lent: 0.0, durees: [0.0; 2], vain: false, film: None }
     }
 
     /// Prépare la branche dans un autre fil : la fenêtre s'ouvre sans l'attendre.
@@ -100,7 +104,24 @@ impl Vue {
 
     /// À appeler à chaque image montrée : si elles arrivent trop lentement, on allège.
     pub fn rythme(&mut self, dt: f32) {
+        self.durees[0] += (dt - self.durees[0]) * 0.1;
         self.lent = (self.lent + if dt > 1.0 / 48.0 { 1.0 } else { -0.35 }).max(0.0);
-        if self.lent > 24.0 && self.finesse > 0.5 { self.finesse = (self.finesse * 0.84).max(0.5); self.lent = 0.0; }
+        if self.lent <= 24.0 || self.vain { return; }
+        self.lent = 0.0;
+        if self.finesse == 1.0 { self.durees[1] = self.durees[0]; }
+        if self.finesse > 0.5 { self.finesse = (self.finesse * 0.84).max(0.5); }
+        // au plus léger, les images n'arrivent pas plus vite : c'est l'écran qui est lent (la 4K de bien des adaptateurs), pas la carte
+        else if self.durees[0] > 0.85 * self.durees[1] { (self.finesse, self.vain) = (1.0, true); }
     }
+}
+
+/// Une carte faible garde un paysage allégé. Un écran à 30 images par seconde n'y gagne rien : la finesse revient.
+#[test]
+fn carte_faible_ou_ecran_lent() {
+    let mut v = Vue::nouvelle(crate::sys::carte().unwrap(), &scene::DECORS);
+    for _ in 0..400 { v.rythme(0.06 * v.finesse); }
+    assert_eq!(v.finesse, 0.5);
+    v.finesse = 1.0;
+    for _ in 0..400 { v.rythme(1.0 / 30.0); }
+    assert_eq!(v.finesse, 1.0);
 }

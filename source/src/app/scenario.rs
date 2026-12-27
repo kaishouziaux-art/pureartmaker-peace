@@ -28,7 +28,7 @@ impl<H: Hote> Scene<H> {
             (self.son)(&mut g, &mut d);
             self.b.tic(1.0 / 60.0, Some(self.cible), true);
             // chaque image part tout de suite : le Mac arrête un travail qui en regroupe des centaines
-            self.b.vue.gpu.montre();
+            if !self.b.vue.gpu.montre() { return Err("la carte graphique a refusé une image".into()); }
             if let Some(f) = &mut self.film { f.image(&self.b.vue.gpu.lit(self.cible))?; f.son(&g, &d)?; }
         }
         Ok(())

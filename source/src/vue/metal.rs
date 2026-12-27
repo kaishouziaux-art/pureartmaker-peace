@@ -259,11 +259,15 @@ impl Gpu for Metal {
 
     fn montre(&mut self) -> bool {
         let ecran = self.ecran.take().flatten();
-        autoreleasepool(|_| if let Some(c) = self.ordres.take() {
+        autoreleasepool(|_| {
+            let Some(c) = self.ordres.take() else { return true };
             // sur un écran à 120 images par seconde, une image sur deux : le mouvement reste régulier
             if let Some(e) = ecran { c.presentDrawable_afterMinimumDuration(ProtocolObject::from_ref(&*e), 1.0 / 75.0); }
             c.commit();
-        });
-        true
+            if self.couche.is_some() { return true; }
+            // sans fenêtre, rien ne freine : des dizaines d'images attendraient leur tour, et le Mac arrête ce qui attend trop longtemps
+            c.waitUntilCompleted();
+            c.error().inspect(|e| eprintln!("Metal : {}", e.localizedDescription())).is_none()
+        })
     }
 }
