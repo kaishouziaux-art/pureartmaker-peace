@@ -72,6 +72,9 @@ impl<H: Hote> Scene<H> {
                 self.souris(Souris::Lache);
                 self.avance(1)?;
             }
+            // la souris reste appuyée : on la bouge ensuite, puis on relâche
+            "tiens" => { self.souris = (n(0)?, n(1)?); self.souris(Souris::Bouge); self.avance(1)?; self.souris(Souris::Appuie { double: false }); self.avance(1)?; }
+            "relache" => { self.souris(Souris::Lache); self.avance(1)?; }
             "droit" => { self.souris = (n(0)?, n(1)?); self.souris(Souris::Bouge); self.souris(Souris::Droit); self.avance(1)?; }
             "bouton" => { self.commun.envoie(Ev::Bouton(n(0)? as u8, n(1)?)); self.avance(1)?; }
             "molette" => { self.souris = (n(0)?, n(1)?); self.souris(Souris::Bouge); self.souris(Souris::Molette(n(2)?)); self.avance(1)?; }
@@ -81,8 +84,8 @@ impl<H: Hote> Scene<H> {
             "pedale" => self.commun.envoie(Ev::Pedale(reste == "oui")),
             "touche" => {
                 let r = match reste.to_lowercase().as_str() {
-                    "espace" => Raccourci::Espace, "echap" => Raccourci::Echap, "gauche" | "bas" => Raccourci::Octave(-1), "droite" | "haut" => Raccourci::Octave(1),
-                    "r" => Raccourci::Enregistre, "ctrl+e" => Raccourci::Exporte, "ctrl+z" => Raccourci::Annule,
+                    "espace" | "entree" => Raccourci::Espace, "echap" => Raccourci::Echap, "gauche" | "bas" => Raccourci::Octave(-1), "droite" | "haut" => Raccourci::Octave(1),
+                    "r" => Raccourci::Enregistre, "ctrl+e" => Raccourci::Exporte, "ctrl+z" => Raccourci::Annule, "ctrl+y" => Raccourci::Refait,
                     s => {
                         if let Some(k) = s.parse::<u8>().ok().filter(|k| (1..=8).contains(k)) { self.b.entree(Entree::Raccourci(Raccourci::Lieu(k - 1))); return Ok(()); }
                         let k = self.b.hote.app().and_then(|a| a.etat.lettres.iter().position(|l| l.to_lowercase().to_string() == s)).ok_or_else(|| format!("touche inconnue : {ligne}"))? as u8;
@@ -93,7 +96,9 @@ impl<H: Hote> Scene<H> {
                     }
                 };
                 self.b.entree(Entree::Raccourci(r));
+                if let Some(c) = match reste { "espace" => Some(' '), "entree" => Some('\r'), "echap" => Some('\u{1b}'), _ => None } { self.b.entree(Entree::Lettre(c)); }
             }
+            "tape" => for c in reste.chars() { self.b.entree(Entree::Lettre(c)); self.avance(4)?; },
             "ouvre" => self.b.entree(Entree::Fichier(PathBuf::from(reste))),
             "dossier" => if let Some(a) = self.b.hote.app() { a.dossier = PathBuf::from(reste); },
             "attends_export" => if let Some(a) = self.b.hote.app() { while a.exporte_encore() { std::thread::sleep(std::time::Duration::from_millis(16)); a.regarde_export(); } },

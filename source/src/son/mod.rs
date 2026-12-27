@@ -10,7 +10,7 @@ use crate::params::{self, *};
 use effets::Effets;
 use lieux::LIEUX;
 use nature::Nature;
-use std::sync::atomic::{AtomicU8, AtomicU32, AtomicU64, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering::Relaxed};
 use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 use std::sync::{Arc, Mutex};
 use tables::Tables;
@@ -73,6 +73,8 @@ pub struct Commun {
     /// À quel réglage chaque bouton du clavier est lié (255 : aucun), et le réglage qui attend le sien.
     pub boutons: [AtomicU8; 128],
     pub apprend: AtomicU8,
+    /// Une main vient de régler une ambiance : la forêt se réveille un instant, même si rien ne joue.
+    pub eveille: AtomicBool,
     ev: SyncSender<Ev>,
     pub vus: Mutex<Receiver<Vu>>,
     morceau: Mutex<Option<Arc<Morceau>>>,
@@ -92,7 +94,7 @@ impl Commun {
         let (tv, vus) = sync_channel(4096);
         let commun = Arc::new(Commun {
             p: Valeurs::default(), touches: std::array::from_fn(|_| AtomicU8::new(0)), niveaux: Default::default(), temps: AtomicU32::new(0), tempo: AtomicU32::new(120f32.to_bits()),
-            hote_joue: AtomicU32::new(0), boutons: BOUTONS.map(AtomicU8::new), apprend: AtomicU8::new(255), ev, vus: Mutex::new(vus), morceau: Mutex::new(None), tour: AtomicU32::new(0), fini: AtomicU32::new(0), mains: AtomicU64::new(0), sr: AtomicU32::new(sr.to_bits()),
+            hote_joue: AtomicU32::new(0), boutons: BOUTONS.map(AtomicU8::new), apprend: AtomicU8::new(255), eveille: AtomicBool::new(false), ev, vus: Mutex::new(vus), morceau: Mutex::new(None), tour: AtomicU32::new(0), fini: AtomicU32::new(0), mains: AtomicU64::new(0), sr: AtomicU32::new(sr.to_bits()),
         });
         (commun, rx, tv)
     }
@@ -532,7 +534,7 @@ impl Moteur {
             let r = *r[l].get_or_insert_with(|| self.reglages(l));
             self.voix[k].rend(&LIEUX[l].timbre, &r, self.tables, self.inflexion, self.molette, self.pression, &mut bus, n);
         }
-        if self.voix.iter().any(|v| v.tenue() && v.env > 0.02) { self.nature.tient(); }
+        if self.commun.eveille.swap(false, Relaxed) || self.voix.iter().any(|v| v.tenue() && v.env > 0.02) { self.nature.tient(); }
         if !actif && self.calme > 1.5 && self.nature.dort() {
             g.fill(0.0);
             d.fill(0.0);

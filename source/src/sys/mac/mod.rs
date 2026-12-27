@@ -112,7 +112,7 @@ fn menu(m: MainThreadMarker, a: &NSApplication, fr: bool, midi: bool) {
             ligne("Quit Peace Melody", "Quitter Peace Melody", sel!(terminate:), "q"),
         ]),
         (if fr { "Fichier" } else { "File" }, fichier),
-        (if fr { "Édition" } else { "Edit" }, if midi { vec![ligne("Undo", "Annuler", sel!(annule:), "z")] } else { vec![] }),
+        (if fr { "Édition" } else { "Edit" }, if midi { vec![ligne("Undo", "Annuler", sel!(annule:), "z"), ligne("Redo", "Rétablir", sel!(refait:), "Z")] } else { vec![] }),
         (if fr { "Fenêtre" } else { "Window" }, vec![ligne("Minimize", "Placer dans le Dock", sel!(performMiniaturize:), "m"), plein]),
     ].into_iter().filter(|m| !m.1.is_empty()) {
         let sous = NSMenu::initWithTitle(NSMenu::alloc(m), &NSString::from_str(titre));

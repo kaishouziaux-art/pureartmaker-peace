@@ -40,6 +40,7 @@ Dans les fichiers de `essais`, remplace `@` par le dossier des résultats et `%`
 
 Essayer l'installeur sans rien installer : donne un dossier à la variable `PM_ESSAI`, il y pose tout au lieu du vrai
 emplacement. `Installer.exe --scenario essais\installe.txt` le joue tout seul, `essais\retire.txt` retire.
+L'app et le plugin suivent aussi `PM_ESSAI` : leurs réglages et les sons gardés vont alors dans ce dossier.
 
 Les images du site se refont avec `essais\images.txt` (`@` : le dossier `livraison\images`).
 

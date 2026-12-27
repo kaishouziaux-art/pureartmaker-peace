@@ -39,7 +39,6 @@ fn lisibles<'a>(f: &'a fontdue::Font, s: &'a str) -> impl Iterator<Item = char> 
 /// Reste-t-il quelque chose à lire ?
 pub fn lisible(s: &str) -> bool { lisibles(&polices()[0], s).any(|c| c != ' ') }
 /// Aucune lettre ne manque.
-#[cfg(test)]
 pub fn sait_ecrire(s: &str) -> bool { polices()[..2].iter().all(|f| lisibles(f, s).count() == s.chars().count()) }
 
 /// Une petite lettre décalée de `quart` quarts de pixel : dessinée quatre fois trop grande, puis réduite. Rend largeur, hauteur, bord gauche, haut au-dessus de la ligne, image.

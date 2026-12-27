@@ -37,7 +37,8 @@ clavier MIDI : ce bouton le règle.
 
 « Sons » ouvre une liste de 56 sons. « Sculpter » ouvre une branche : tire les
 feuilles et plie le bois pour fabriquer ton son, puis « Garder » le met dans
-ta liste. Cmd+Z annule.
+ta liste. Double-clique dessus, dans la liste, pour lui donner un nom.
+Cmd+Z annule, Maj+Cmd+Z rétablit.
 « Couper la nature » retire d'un coup le vent, l'eau, les oiseaux et la nuit.
 
 
@@ -97,7 +98,7 @@ keyboard: this knob now moves it.
 
 "Sounds" opens a list of 56 sounds. "Sculpt" opens a branch: pull the leaves
 and bend the wood to build your own sound, then "Keep" puts it in your list.
-Cmd+Z undoes.
+Double-click it there to give it a name. Cmd+Z undoes, Shift+Cmd+Z redoes.
 "Mute nature" removes the wind, water, birds and night all at once.
 
 

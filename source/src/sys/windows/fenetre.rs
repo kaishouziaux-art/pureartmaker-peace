@@ -12,6 +12,7 @@ use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Dwm::*;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::LibraryLoader::{GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, GetModuleHandleExW};
+use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::Shell::{DragAcceptFiles, DragFinish, DragQueryFileW, HDROP};
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -23,8 +24,11 @@ pub const OUVRE: u32 = WM_APP + 1;
 pub const PARLE: u32 = WM_APP + 2;
 /// La première image est prête : on peut montrer la fenêtre.
 const PRETE: u32 = WM_APP + 3;
+/// Le plugin prend le clavier le temps d'écrire un nom, ou le rend.
+const CLAVIER: u32 = WM_APP + 4;
 
-pub struct Lien { tx: Sender<Entree>, main: Arc<AtomicBool>, app: bool, dedans: Cell<bool>, plein: Cell<Option<RECT>>, parle: Box<dyn Fn()>, ferme: Arc<AtomicBool> }
+/// `ecrit` : pendant qu'un nom s'écrit dans le plugin, celui qui guette ses touches et la fenêtre à qui rendre le clavier.
+pub struct Lien { tx: Sender<Entree>, main: Arc<AtomicBool>, app: bool, dedans: Cell<bool>, plein: Cell<Option<RECT>>, parle: Box<dyn Fn()>, ferme: Arc<AtomicBool>, ecrit: Cell<Option<(HHOOK, HWND)>> }
 impl Lien { fn dit(&self, e: Entree) { let _ = self.tx.send(e); } }
 
 pub struct Fenetre { pub hwnd: HWND, lien: *mut Lien, fin: Arc<AtomicBool>, fil: Option<std::thread::JoinHandle<()>> }
@@ -56,7 +60,7 @@ impl Fenetre {
             });
             let (tx, rx) = channel();
             let (main, fin, ferme) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
-            let lien = Box::into_raw(Box::new(Lien { tx, main: main.clone(), app: parent.is_none(), dedans: false.into(), plein: None.into(), parle, ferme: ferme.clone() }));
+            let lien = Box::into_raw(Box::new(Lien { tx, main: main.clone(), app: parent.is_none(), dedans: false.into(), plein: None.into(), parle, ferme: ferme.clone(), ecrit: None.into() }));
             let style = if parent.is_some() { WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS } else { WS_OVERLAPPEDWINDOW };
             let (mut r, mut x, mut y) = (RECT { left: 0, top: 0, right: l, bottom: h }, 0, 0);
             if parent.is_none() {
@@ -88,7 +92,7 @@ impl Fenetre {
                 let toile = toile;
                 let Some(gpu) = toile.carte() else {
                     MessageBoxW(None, w!("Peace Melody could not start the graphics card.\nUpdate your graphics driver, then try again."), w!("Peace Melody"), MB_ICONERROR);
-                    toile.poste(WM_CLOSE);
+                    toile.poste(WM_CLOSE, 0);
                     return;
                 };
                 let mut b = Boucle::nouvelle(gpu, hote, (c.right as u32, c.bottom as u32));
@@ -119,6 +123,7 @@ impl Drop for Fenetre {
             let _ = f.join();
         }
         unsafe {
+            clavier(self.hwnd, &*self.lien, false);
             SetWindowLongPtrW(self.hwnd, GWLP_USERDATA, 0);
             let _ = DestroyWindow(self.hwnd);
             drop(Box::from_raw(self.lien));
@@ -128,16 +133,54 @@ impl Drop for Fenetre {
 
 struct Dessus(HWND);
 unsafe impl Send for Dessus {}
-impl Dessus { fn poste(&self, m: u32) { unsafe { let _ = PostMessageW(Some(self.0), m, WPARAM(0), LPARAM(0)); } } }
+impl Dessus { fn poste(&self, m: u32, w: usize) { unsafe { let _ = PostMessageW(Some(self.0), m, WPARAM(w), LPARAM(0)); } } }
 impl Toile for Dessus {
     fn carte(&self) -> Option<Box<dyn Gpu>> { D3d11::nouveau(Some(self.0)).ok().map(|g| Box::new(g) as _) }
     fn cachee(&self) -> bool { unsafe { IsIconic(self.0).as_bool() || !IsWindowVisible(self.0).as_bool() } }
-    fn prete(&self) { self.poste(PRETE); }
-    fn parle(&self) { self.poste(PARLE); }
+    fn prete(&self) { self.poste(PRETE, 0); }
+    fn parle(&self) { self.poste(PARLE, 0); }
+    fn clavier(&self, oui: bool) { self.poste(CLAVIER, oui as usize); }
 }
+
+thread_local! {
+    /// La fenêtre du plugin où un nom s'écrit.
+    static PLUME: Cell<HWND> = const { Cell::new(HWND(std::ptr::null_mut())) };
+}
+
+/// Le temps d'écrire un nom, le clavier est au plugin. Ensuite, le logiciel de musique le retrouve là où il était.
+unsafe fn clavier(hwnd: HWND, lien: &Lien, oui: bool) {
+    unsafe {
+        if let Some((guet, avant)) = lien.ecrit.take() {
+            PLUME.set(HWND::default());
+            let _ = UnhookWindowsHookEx(guet);
+            if GetFocus() == hwnd { let _ = SetFocus(Some(avant)); }
+        }
+        if oui && !lien.app && let Ok(guet) = SetWindowsHookExW(WH_GETMESSAGE, Some(guette), None, GetCurrentThreadId()) {
+            PLUME.set(hwnd);
+            let avant = SetFocus(Some(hwnd)).or_else(|_| GetParent(hwnd)).unwrap_or_default();
+            lien.ecrit.set(Some((guet, avant)));
+        }
+    }
+}
+
+/// Un logiciel de musique lit le clavier avant ses plugins : les touches qui vont à notre fenêtre, on les lui prend au passage.
+unsafe extern "system" fn guette(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
+    unsafe {
+        if code >= 0 && w.0 as u32 == PM_REMOVE.0 {
+            let m = &mut *(l.0 as *mut MSG);
+            if (WM_KEYFIRST..=WM_KEYLAST).contains(&m.message) && m.hwnd == PLUME.get() {
+                let _ = TranslateMessage(m);
+                DispatchMessageW(m);
+                m.message = WM_NULL;
+            }
+        }
+        CallNextHookEx(None, code, w, l)
+    }
+}
+
 fn touche(l: LPARAM, w: WPARAM, bas: bool) -> Option<Entree> {
     let (code, repete) = ((l.0 >> 16) as u32 & 0x1FF, l.0 & 1 << 30 != 0);
-    let ctrl = unsafe { GetKeyState(VK_CONTROL.0 as i32) } < 0;
+    let (ctrl, maj) = unsafe { (GetKeyState(VK_CONTROL.0 as i32) < 0, GetKeyState(VK_SHIFT.0 as i32) < 0) };
     // un relâchement compte toujours, pour ne jamais laisser une note coincée
     if let Some(k) = super::PIANO.iter().position(|c| *c == code) && (!ctrl || !bas) { return (!repete || !bas).then_some(Entree::Piano(k as u8, bas)); }
     if !bas || (repete && w.0 != VK_LEFT.0 as usize && w.0 != VK_RIGHT.0 as usize) { return None; }
@@ -148,7 +191,8 @@ fn touche(l: LPARAM, w: WPARAM, bas: bool) -> Option<Entree> {
         (VK_RIGHT | VK_UP, _) => Raccourci::Octave(1),
         (VK_R, _) => Raccourci::Enregistre,
         (VK_O, true) => Raccourci::Ouvre,
-        (VK_Z, true) => Raccourci::Annule,
+        (VK_Z, true) => if maj { Raccourci::Refait } else { Raccourci::Annule },
+        (VK_Y, true) => Raccourci::Refait,
         (VK_E | VK_S, true) => Raccourci::Exporte,
         (VIRTUAL_KEY(k @ (0x31..=0x38 | 0x70..=0x77)), _) => Raccourci::Lieu(((k - 1) & 15) as u8 & if k < 0x70 { 7 } else { 15 }),
         _ => return None,
@@ -183,6 +227,9 @@ unsafe extern "system" fn ecoute(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> 
                 if msg == WM_KEYDOWN { if let Some(e) = touche(l, w, true) { lien.dit(e); } return LRESULT(0); }
             }
             WM_KEYUP if lien.app => { if let Some(e) = touche(l, w, false) { lien.dit(e); } return LRESULT(0); }
+            WM_KEYDOWN | WM_KEYUP if lien.ecrit.get().is_some() => return LRESULT(0),
+            WM_CHAR if lien.app || lien.ecrit.get().is_some() => { if let Some(c) = char::from_u32(w.0 as u32) { lien.dit(Entree::Lettre(c)); } return LRESULT(0); }
+            CLAVIER => { clavier(hwnd, lien, w.0 == 1); return LRESULT(0); }
             WM_KILLFOCUS => lien.dit(Entree::Perdu),
             WM_DROPFILES => {
                 let h = HDROP(w.0 as _);

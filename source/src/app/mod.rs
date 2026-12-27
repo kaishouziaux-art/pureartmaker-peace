@@ -208,6 +208,7 @@ impl Hote for App {
             Fait::Licences => licences(),
             Fait::Sortie(k) => { if let Some(s) = &self.son { s.choisit(k); } self.etat.sortie = k; }
             Fait::Langue(fr) => { self.etat.fr = fr; if let Some(s) = self.etat.sorties.first_mut() { *s = (if fr { "Celle de l'ordinateur" } else { "Computer default" }).into(); } }
+            Fait::Apprend(_) if self.etat.midi.is_empty() => self.annonce("Plug in a MIDI keyboard first", "Branche d'abord un clavier MIDI"),
             Fait::Apprend(p) => { self.commun.apprend.store(p as u8, Relaxed); self.apprend = Some(p); self.annonce("Now turn a knob on your MIDI keyboard", "Maintenant, tourne un bouton de ton clavier MIDI"); }
             Fait::Renonce => if self.apprend.take().is_some() { self.commun.apprend.store(255, Relaxed); self.message = None; },
             f => {
@@ -248,6 +249,7 @@ impl Hote for App {
             else if self.message.is_none() { self.commun.apprend.store(255, Relaxed); self.apprend = None; }
         }
         self.etat.message = self.message.as_ref().map(|m| m.0.clone());
+        self.etat.apprend = self.apprend.is_some();
         self.regarde -= dt;
         if self.regarde <= 0.0 {
             self.regarde = 0.5;
@@ -279,7 +281,8 @@ pub fn licences() {
     if std::fs::write(&f, include_str!("../../installateur/Licences.txt")).is_ok() { sys::ouvre_fichier(&f); }
 }
 /// Réglages gardés d'une fois sur l'autre : langue, sortie du son, boutons liés, et le dernier paysage.
-pub fn memoire() -> PathBuf { sys::dossier_reglages().join("Pure Art Maker").join("Peace Melody.txt") }
+/// PM_ESSAI=dossier : un essai a ses réglages et ses sons à lui, jamais ceux de la personne.
+pub fn memoire() -> PathBuf { std::env::var_os("PM_ESSAI").map_or_else(sys::dossier_reglages, PathBuf::from).join("Pure Art Maker").join("Peace Melody.txt") }
 
 impl App {
     /// L'app telle qu'on l'a laissée, avec le son et les claviers.

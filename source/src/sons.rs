@@ -11,6 +11,12 @@ pub const TENUS: [usize; 25] = { let (mut r, mut k) = ([0; 25], 0); while k < 25
 pub const PAR_LIEU: usize = 7;
 /// shortcut: quinze sons gardés, ce que la liste montre sans défiler ; la faire défiler si quelqu'un en veut davantage.
 pub const PLACES: usize = 15;
+/// Les familles, pour s'y retrouver.
+pub const FAMILLES: [(&str, &str); 7] = [("Bass", "Basses"), ("Keys", "Claviers"), ("Plucks", "Plucks"), ("Bells", "Cloches"), ("Pads", "Nappes"), ("Leads", "Leads"), ("Voices and flutes", "Voix et flûtes")];
+/// Celle de chaque son, dans l'ordre de `PRETS`, l'original du lieu en premier.
+const RANGS: [[u8; PAR_LIEU]; 8] = [[1, 2, 5, 4, 1, 0, 1], [4, 4, 4, 1, 5, 3, 4], [3, 1, 3, 4, 2, 4, 2], [6, 6, 6, 1, 4, 2, 3], [3, 3, 2, 6, 3, 0, 1], [6, 6, 6, 3, 5, 6, 4], [2, 5, 0, 2, 2, 0, 4], [1, 1, 3, 4, 1, 0, 1]];
+/// `k` : sa place parmi les sons tout prêts.
+pub fn famille(k: usize) -> usize { RANGS[k / PAR_LIEU][k % PAR_LIEU] as usize }
 
 #[derive(Clone, PartialEq, Debug)]
 pub struct Son { pub lieu: usize, pub en: String, pub fr: String, pub a_moi: bool, pub v: [f32; 25] }
@@ -127,26 +133,49 @@ fn lit(t: &str) -> Vec<Son> {
 
 /// Garde un son. Il prend le nom de celui d'où il vient, avec un numéro. None : la liste est pleine.
 pub fn garde(de: &Son, v: [f32; 25]) -> std::io::Result<Option<Son>> {
-    let (f, racine) = (fichier(), |n: &str| n.trim_end_matches(|c: char| c.is_ascii_digit() || c == ' ').to_string());
-    let t = std::fs::read_to_string(&f).unwrap_or_default();
+    let racine = |n: &str| n.trim_end_matches(|c: char| c.is_ascii_digit() || c == ' ').to_string();
+    let t = std::fs::read_to_string(fichier()).unwrap_or_default();
     let (en, fr, l) = (racine(&de.en), racine(&de.fr), lit(&t));
     if l.len() >= PLACES { return Ok(None); }
     let n = (2..).find(|n| l.iter().all(|s| s.en != format!("{en} {n}"))).unwrap_or(2);
     let s = Son { lieu: de.lieu, en: format!("{en} {n}"), fr: format!("{fr} {n}"), a_moi: true, v };
-    let regle: Vec<String> = TENUS.iter().zip(v).map(|(p, v)| format!("{}={v}", LISTE[*p].cle)).collect();
-    if let Some(d) = f.parent() { std::fs::create_dir_all(d)?; }
-    // à la suite, sans jamais réécrire ceux d'avant, et sur une ligne à lui même si la dernière est coupée
-    let bout = if t.is_empty() || t.ends_with('\n') { "" } else { "\n" };
-    writeln!(std::fs::OpenOptions::new().create(true).append(true).open(f)?, "{bout}{}|{}|{}|{}", s.en, s.fr, s.lieu, regle.join(" "))?;
+    ajoute(&s, &t)?;
     Ok(Some(s))
 }
 
-pub fn jette(en: &str) -> std::io::Result<()> {
+/// Écrit un son à la suite de `t`, sans jamais réécrire ceux d'avant, et sur une ligne à lui même si la dernière est coupée.
+fn ajoute(s: &Son, t: &str) -> std::io::Result<()> {
     let f = fichier();
-    let reste: String = std::fs::read_to_string(&f)?.lines().filter(|l| l.split('|').next() != Some(en)).map(|l| format!("{l}\n")).collect();
+    let regle: Vec<String> = TENUS.iter().zip(s.v).map(|(p, v)| format!("{}={v}", LISTE[*p].cle)).collect();
+    if let Some(d) = f.parent() { std::fs::create_dir_all(d)?; }
+    let bout = if t.is_empty() || t.ends_with('\n') { "" } else { "\n" };
+    writeln!(std::fs::OpenOptions::new().create(true).append(true).open(f)?, "{bout}{}|{}|{}|{}", s.en, s.fr, s.lieu, regle.join(" "))
+}
+
+/// Remet un son qu'on avait retiré. Faux : la liste est pleine.
+pub fn remet(s: &Son) -> std::io::Result<bool> {
+    let t = std::fs::read_to_string(fichier()).unwrap_or_default();
+    let l = lit(&t);
+    if l.iter().all(|q| q.en != s.en) { if l.len() >= PLACES { return Ok(false); } ajoute(s, &t)?; }
+    Ok(true)
+}
+
+/// Réécrit la liste ligne par ligne, sans jamais laisser un fichier à moitié écrit.
+fn reecrit(ligne: impl Fn(&str) -> Option<String>) -> std::io::Result<()> {
+    let f = fichier();
+    let t: String = std::fs::read_to_string(&f)?.lines().filter_map(|l| ligne(l).map(|l| l + "\n")).collect();
     let neuf = f.with_extension("neuf");
-    std::fs::write(&neuf, reste)?;
+    std::fs::write(&neuf, t)?;
     std::fs::rename(neuf, f)
+}
+
+pub fn jette(en: &str) -> std::io::Result<()> { reecrit(|l| (l.split('|').next() != Some(en)).then(|| l.into())) }
+
+/// Donne à un son gardé le nom choisi, le même dans les deux langues. Faux : un autre son l'a déjà.
+pub fn renomme(en: &str, nom: &str) -> std::io::Result<bool> {
+    if tous().iter().any(|s| s.en != en && (s.en == nom || s.fr == nom)) { return Ok(false); }
+    reecrit(|l| Some(match l.splitn(3, '|').collect::<Vec<_>>()[..] { [e, _, reste] if e == en => format!("{nom}|{nom}|{reste}"), _ => l.into() }))?;
+    Ok(true)
 }
 
 #[test]
@@ -172,9 +201,16 @@ fn sons_prets_et_gardes() {
     assert_eq!((a.en.as_str(), b.en.as_str(), b.fr.as_str()), ("Morning pluck 2", "Morning pluck 3", "Pluck du matin 3"));
     assert_eq!(tous()[8 * PAR_LIEU..], [a.clone(), b.clone()]);
     jette(&a.en).unwrap();
+    assert!(remet(&a).unwrap() && remet(&a).unwrap());
+    assert_eq!(tous()[8 * PAR_LIEU..], [b.clone(), a.clone()]);
+    jette(&a.en).unwrap();
+    // son nom à soi, sauf si un autre son l'a déjà
+    assert!(renomme(&b.en, "Forêt = à moi").unwrap() && !renomme("Forêt = à moi", "Pluck du matin").unwrap());
+    assert_eq!(tous()[8 * PAR_LIEU..], [Son { en: "Forêt = à moi".into(), fr: "Forêt = à moi".into(), ..b.clone() }]);
+    assert!(renomme("Forêt = à moi", &b.en).unwrap());
     assert_eq!(garde(&b, v).unwrap().unwrap().en, "Morning pluck 2");
     for _ in 2..PLACES { garde(&b, v).unwrap().unwrap(); }
-    assert!(garde(&b, v).unwrap().is_none());
+    assert!(garde(&b, v).unwrap().is_none() && !remet(&l[1]).unwrap());
     // une ligne abîmée n'emporte pas les autres
     std::fs::write(&f, "n'importe quoi\nA|A|9|\nB 2|B 2|3|sub=0.5 inconnu=1 echo=NaN").unwrap();
     let l = tous();

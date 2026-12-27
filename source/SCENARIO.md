@@ -23,15 +23,17 @@ L'app joue toute seule les actions du fichier, sans fenêtre à l'écran, puis s
 | `attends 800` | laisse passer 800 ms |
 | `bouge 800 450 300` | amène la souris là, en 300 ms (la durée est facultative) |
 | `clic 1143 62` | clic |
-| `double 392 546` | double clic : le brin d'herbe, la feuille ou le nœud revient au réglage du son choisi ; sur le nom d'un lieu, tous ses réglages du début reviennent |
-| `droit 392 546` | clic droit : le brin d'herbe attend un bouton du clavier MIDI |
+| `double 392 546` | double clic : le brin d'herbe, la feuille ou le nœud revient au réglage du son choisi ; sur le nom d'un lieu, tous ses réglages du début reviennent ; sur un son à soi, dans la liste, on écrit son nom |
+| `droit 392 546` | clic droit : le brin d'herbe attend un bouton du clavier MIDI (sans clavier branché, l'app demande d'en brancher un) |
 | `glisse 392 662 392 480 600` | glisse d'un point à l'autre, en 600 ms |
+| `tiens 392 662`, puis `relache` | appuie et reste appuyé ; entre les deux, `bouge` tire |
 | `molette 392 546 3` | trois crans de molette vers le haut (négatif : vers le bas) |
 | `bouton 21 0.8` | tourne le bouton MIDI 21 (valeur de 0 à 1) |
 | `appuie 50 57 62 0.7` | enfonce des touches MIDI (60 = do du milieu) ; force à la fin, si on veut |
 | `lache 50 57 62` | relâche ces touches |
 | `pedale oui` ou `pedale non` | pédale de maintien |
-| `touche espace` | touche de l'ordinateur : `espace` (écouter), `r` (enregistrer), `ctrl+e` (exporter), `ctrl+z` (annuler), `echap`, `1` à `8` (lieux), `gauche` et `droite` (une octave plus bas, plus haut), ou une lettre du piano |
+| `tape Ma basse` | écrit ces lettres, après un double clic sur un son à soi ; puis `touche entree` valide, `touche echap` renonce |
+| `touche espace` | touche de l'ordinateur : `espace` ou `entree` (écouter), `r` (enregistrer), `ctrl+e` (exporter), `ctrl+z` (annuler), `ctrl+y` (rétablir), `echap`, `1` à `8` (lieux), `gauche` et `droite` (une octave plus bas, plus haut), ou une lettre du piano |
 | `ouvre C:\dossier\morceau.mid` | ouvre un fichier MIDI |
 | `dossier C:\sortie` | dossier où vont les exports |
 | `attends_export` | attend la fin de l'export en cours |
@@ -52,7 +54,7 @@ taille, demande la liste avec `boutons`.
 
 **Lieux** : Clearing 143,191. Dawn 135,264. Spring 135,301. Mist 135,338. Rain 135,375. Fireflies 135,412. Mirror 135,449. River 135,486.
 
-**Le son** : le nom 127,221 ouvre la liste, son d'avant 51,221, son d'après 204,221 (juste après le nom).
+**Le son** : son d'avant 49,221, son d'après 76,221, le nom 159,221 ouvre la liste.
 
 **En haut à droite** : Sounds 877,62. Sculpt 1013,62. Listen 1143,62. Record 1276,62. Export 1399,62. Settings 1513,62. Open a MIDI file 1495,103.
 
@@ -74,8 +76,9 @@ taille, demande la liste avec `boutons`.
 |---|---|---|---|---|---|---|---|---|
 | x 392 | x 494 | x 596 | x 698 | x 800 | x 902 | x 1004 | x 1106 | x 1208 |
 
-**La branche** (Sculpt) : Back to the forest 1467,62. Listen 1296,62. Gust of wind 1149,62. Undo 1019,62 et Keep 926,62 quand ils
-servent. Le bois se plie : les nœuds bougent avec le son, demande leur place avec `boutons`. Dans Clearing, au départ :
+**La branche** (Sculpt) : Back to the forest 1467,62. Listen 1296,62. Gust of wind 1149,62. Quand ils servent : Undo 1019,62, puis
+Keep 926,62 ; avec Redo, Redo prend 925,62 et Keep passe à 834,62. Son d'avant 49,115, son d'après 76,115, le nom 159,115 ouvre la
+liste. Le bois se plie : les nœuds bougent avec le son, demande leur place avec `boutons`. Dans Clearing, au départ :
 
 | Attack | Decay | Sustain | Release |
 |---|---|---|---|
@@ -92,8 +95,15 @@ servent. Le bois se plie : les nœuds bougent avec le son, demande leur place av
 Exemple : `glisse 493 475 493 385` fait pousser Bell.
 
 **La liste des sons** (Sounds) : cinq colonnes, x = 100, 405, 710, 1015, 1320. Clearing, Dawn, Spring et Mist en haut, à partir de
-y = 203, puis 32 pixels par son. Rain, Fireflies, Mirror et River en bas, à partir de y = 490. Tes sons sont dans la cinquième
-colonne ; leur × est à x = 1540. Back to the forest 1467,62. Listen 1296,62. Sculpt 1166,62.
+y = 196, puis 32 pixels par son. Rain, Fireflies, Mirror et River en bas, à partir de y = 485. Tes sons sont dans la cinquième
+colonne, à partir de y = 196 ; leur × est à x = 1547. Back to the forest 1467,62. Listen 1296,62. Sculpt 1166,62. Undo 1053,62,
+Redo 960,62 et Keep quand ils servent.
+
+Les familles, en y = 125 :
+
+| All | Bass | Keys | Plucks | Bells | Pads | Leads | Voices and flutes |
+|---|---|---|---|---|---|---|---|
+| x 57 | x 112 | x 175 | x 245 | x 315 | x 378 | x 446 | x 559 |
 
 **Panneau Export** : Video 16:9 850,299. Video 9:16 850,361. Video 1:1 850,423. Sound 850,485. Notes 850,547. Save to 850,613. Show in folder (à la fin) 800,699. Back to the forest 800,840.
 

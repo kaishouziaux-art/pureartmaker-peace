@@ -18,6 +18,33 @@ attends 900
 capture @tonalite.png
 touche echap
 attends 400
+# la branche : une feuille tirée, annulée, refaite, et le son gardé
+clic 1013 62
+attends 1300
+glisse 493 475 493 400 400
+attends 500
+touche ctrl+z
+attends 300
+touche ctrl+y
+attends 500
+capture @branche.png
+clic 926 62
+attends 500
+# la liste : le son gardé prend un nom, puis une seule famille
+clic 159 115
+attends 1300
+double 1405 196
+attends 300
+tape Rosée d'été
+attends 300
+capture @nom.png
+touche entree
+attends 400
+clic 559 125
+attends 700
+capture @famille.png
+touche echap
+attends 700
 langue fr
 ouvre %Été à l'étang.mid
 attends 2500

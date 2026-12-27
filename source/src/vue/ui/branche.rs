@@ -1,7 +1,6 @@
 //! La branche : tout l'instrument sur un seul rameau. On tire une feuille, elle pousse et le son change ; on plie le bois, la note change de forme.
 use super::*;
 use crate::son::{enveloppe, voix::bruit};
-use crate::sons::TENUS;
 use std::f32::consts::{PI, TAU};
 
 /// Une feuille, un réglage. En haut ce dont le son est fait, en bas comment il bouge.
@@ -16,6 +15,8 @@ const HAUT: f32 = 345.0;
 const BAS: f32 = 535.0;
 /// Longueur d'une feuille à 0 % et à 100 %.
 fn tailles(i: usize) -> (f32, f32) { if i < 8 { (52.0, 150.0) } else { (48.0, 124.0) } }
+/// De combien de points une valeur de 1 la fait pousser.
+pub fn course(i: usize) -> f32 { let (court, long) = tailles(i); long - court }
 
 /// La feuille qui manque à celle-ci pour s'entendre.
 pub fn manque(p: usize, v: impl Fn(usize) -> f32) -> Option<usize> {
@@ -86,12 +87,6 @@ impl Bois {
 /// La lumière d'une note : elle court sur le bois en suivant la vraie enveloppe.
 struct Bille { touche: usize, age: f32, x: f32, e: f32 }
 
-/// Un son d'avant : son lieu, son nom, ses réglages.
-pub struct Avant { pub lieu: usize, pub nom: String, pub v: [f32; 25] }
-impl Avant {
-    fn maintenant(commun: &Commun) -> Avant { let lieu = commun.p.cran(LIEU); Avant { lieu, nom: commun.p.nom(lieu), v: TENUS.map(|p| commun.p.lit(p)) } }
-    fn pareil(&self, commun: &Commun) -> bool { self.lieu == commun.p.cran(LIEU) && self.v.iter().zip(TENUS).all(|(v, p)| *v == commun.p.lit(p)) }
-}
 
 #[derive(Default)]
 pub struct Branche {
@@ -99,20 +94,20 @@ pub struct Branche {
     /// 0 : rien. 1 : la branche est là tout entière.
     pousse: f32,
     bois: [Ressort; 4],
+    /// Le bois tiré du mauvais côté plie un peu quand même, puis revient.
+    plis: [[Ressort; 2]; 4],
     longs: [Ressort; 16],
     angles: [Ressort; 16],
     dort: [f32; 16],
-    /// Le mot d'un nœud, au-dessus (-1) ou au-dessous (1).
+    /// Le mot d'un nœud, au-dessus (-1) ou au-dessous (1), et de combien celui d'une feuille s'écarte du bois.
     cotes: [f32; 4],
+    ecarts: [f32; 16],
     billes: Vec<Bille>,
     /// Le coup de vent, de 1 à 0, le temps depuis qu'il s'est levé, et le chemin que l'air a fait.
     vent: f32,
     vole: Option<f32>,
     air: f32,
     hasard: u32,
-    /// Les sons d'avant chaque geste, et le moment du dernier cran de molette.
-    avant: Vec<Avant>,
-    molette: f32,
     /// Pied et direction de chaque feuille, pour la souris.
     pieds: [[f32; 2]; 16],
     axes: [[f32; 2]; 16],
@@ -123,22 +118,10 @@ fn enveloppe_de(commun: &Commun) -> [f32; 4] { NOEUDS.map(|p| commun.p.lit(p)) }
 impl Branche {
     /// Il en reste quelque chose à l'écran.
     pub fn la(&self) -> bool { self.pousse > 0.0 }
-    /// Où la souris tombe le long d'une feuille, en valeur, et de combien de points une valeur de 1 la fait pousser.
-    pub fn sous(&self, i: usize, x: f32, y: f32) -> (f32, f32) {
-        let ((court, long), p, a) = (tailles(i), self.pieds[i], self.axes[i]);
-        ((((x - p[0]) * a[0] + (y - p[1]) * a[1]) / 0.92 - court) / (long - court), long - court)
-    }
     pub fn axe(&self, i: usize) -> [f32; 2] { self.axes[i] }
     pub fn noeud(&self, j: usize, commun: &Commun) -> [f32; 2] { self.cadre.noeuds(enveloppe_de(commun))[j] }
     pub fn tire(&self, j: usize, x: f32, y: f32, commun: &Commun) -> Vec<(usize, f32)> { self.cadre.plie(j, x, y, enveloppe_de(commun)) }
 
-    /// Avant un geste : le son tel qu'il est.
-    pub fn retiens(&mut self, commun: &Commun) { if self.avant.len() >= 50 { self.avant.remove(0); } self.avant.push(Avant::maintenant(commun)); }
-    /// Une suite de crans de molette ne fait qu'un geste.
-    pub fn retiens_molette(&mut self, commun: &Commun, temps: f32) { if temps - self.molette > 0.7 { self.retiens(commun); } self.molette = temps; }
-    pub fn peut_revenir(&self) -> bool { !self.avant.is_empty() }
-    /// Le son d'avant le dernier geste.
-    pub fn revient(&mut self, commun: &Commun) -> Option<Avant> { while let Some(a) = self.avant.pop() { if !a.pareil(commun) { return Some(a); } } None }
 
     /// Le vent essaie quelque chose. Le hasard est tenu : il reste toujours une voix, et jamais un sifflement qui fait mal.
     pub fn souffle(&mut self, commun: &Commun, temps: f32) -> Vec<(usize, f32)> {
@@ -193,12 +176,15 @@ impl Ui {
         b.vent *= (-dt / 0.7).exp();
         b.vole = b.vole.map(|v| v + dt).filter(|v| *v < 4.0);
         b.air += dt * (9.0 + 700.0 * b.vent);
-        // un clic qui n'a rien changé ne compte pas comme un geste
-        if !self.occupe() { while b.avant.last().is_some_and(|a| a.pareil(commun)) { b.avant.pop(); } }
         let front = (1.0 - (1.0 - b.pousse).powi(3)) * (vl + 260.0);
         let tire = matches!(self.tient, Tient::Noeud { .. });
         for (r, q) in b.bois.iter_mut().zip(NOEUDS) { r.vers(lit(q), if tire { 6.0 } else { 3.2 }, if tire { 0.6 } else { 0.34 }, dt); }
-        let n = b.cadre.noeuds(b.bois.map(|r| r.x));
+        let (mut n, places) = (b.cadre.noeuds(b.bois.map(|r| r.x)), b.cadre.noeuds(enveloppe_de(commun)));
+        for (j, axes) in b.plis.iter_mut().enumerate() { for (i, r) in axes.iter_mut().enumerate() {
+            let loin = match self.tient { Tient::Noeud { j: q, de } if q == j => (self.souris[i] + de[i]) / p.e - places[j][i], _ => 0.0 };
+            r.vers(30.0 * (loin / 90.0).tanh(), if tire { 6.0 } else { 3.2 }, if tire { 0.6 } else { 0.24 }, dt);
+            n[j][i] += r.x;
+        } }
         let bouge = vent(scene, t);
         let bois = Bois::nouveau(n, vl, t, 2.5 + 10.0 * scene.u[4][1] * scene.u[3][1] + 20.0 * b.vent);
         let proche = |x: f32| (0..4).min_by(|&i, &j| (n[i][0] - x).abs().total_cmp(&(n[j][0] - x).abs())).unwrap();
@@ -322,6 +308,7 @@ impl Ui {
 
         // la dernière zone gagne : le bois d'abord, puis les feuilles, puis les nœuds
         if ouverte { for x in (0..vl as i32).step_by(32) { let x = x as f32; let y = bois.y(x); self.zone(Zone::Noeud(proche(x)), [x - 16.0, y - 24.0, x + 16.0, y + 24.0]); } }
+        let mut bulles: Vec<([f32; 4], f32)> = Vec::new();
         for (i, &(pied, l, angle, _)) in vues.iter().enumerate() {
             if l < 6.0 { continue; }
             let (q, haut, c) = (FEUILLES[i], i < 8, self.feuille_chaude(i));
@@ -331,10 +318,26 @@ impl Ui {
             let (gx, gy) = (pied[0] + sx * g, pied[1] + sy * g);
             p.goutte(gx, gy, (12.0 + 2.5 * c) * (l / 50.0).min(1.0), c, self.tremble[q], vu);
             let (bx, by) = (pied[0] + sx * l, pied[1] + sy * l);
-            p.texte(Police::Texte, 21.0, bx, by + if haut { -20.0 } else { 37.0 }, Cale::Centre, voile(CLAIR, (0.95 - 0.40 * b.dort[i]) * vu), if fr { LISTE[q].fr } else { LISTE[q].en });
+            // le mot s'écarte du bois, et ne sort jamais de la fenêtre
+            let (mot, ty) = (if fr { LISTE[q].fr } else { LISTE[q].en }, by + if haut { -20.0 } else { 37.0 });
+            let lg = largeur(Police::Texte, 21.0 * p.e, mot) / p.e * 0.5;
+            let place = |d: f32| (bx + d).clamp(lg + 14.0, vl - lg - 14.0);
+            let libre = |d: &f32| (0..=6).all(|j| { let x = place(*d) + (lg + 4.0) * (j as f32 / 3.0 - 1.0); (bois.y(x) - ty + 7.0).abs() > bois.rayon(x) + 17.0 });
+            let ecart = (0..20).map(|j| ((j + 1) / 2) as f32 * if j % 2 == 0 { 14.0 } else { -14.0 }).find(libre).unwrap_or(0.0);
+            b.ecarts[i] += (ecart - b.ecarts[i]) * (1.0 - (-dt / 0.10).exp());
+            let tx = place(b.ecarts[i]);
+            // une feuille courte a un mot aussi net que les autres
+            let net = (l / 44.0).min(1.0) * a;
+            p.halo(tx, ty - 7.0, lg + 22.0, 25.0, 0.70 * net);
+            p.texte(Police::Texte, 21.0, tx, ty, Cale::Centre, voile(CLAIR, (0.97 - 0.07 * b.dort[i]) * net), mot);
             if c > 0.02 {
-                p.halo(gx + 48.0, gy, 60.0, 30.0, 0.66 * c * vu);
-                p.texte(Police::Texte, 23.0, gx + 23.0, gy + 8.0, Cale::Gauche, voile(VERT, c * vu), &texte(q, lit(q), fr));
+                let s = texte(q, lit(q), fr);
+                let lv = largeur(Police::Texte, 23.0 * p.e, &s) / p.e;
+                // au bord de la fenêtre, la valeur passe de l'autre côté de la goutte
+                let x = if gx + 23.0 + lv > vl - 14.0 { gx - 23.0 - lv } else { gx + 23.0 };
+                p.halo(x + lv * 0.5, gy, lv * 0.5 + 30.0, 30.0, 0.66 * c * vu);
+                p.texte(Police::Texte, 23.0, x, gy + 8.0, Cale::Gauche, voile(VERT, c * vu), &s);
+                bulles.push(([x - 6.0, gy - 14.0, x + lv + 6.0, gy + 14.0], c));
             }
             if ouverte { self.zone(Zone::Feuille(i), [pied[0].min(bx) - 34.0, pied[1].min(by) - if haut { 38.0 } else { -8.0 }, pied[0].max(bx) + 34.0, pied[1].max(by) + if haut { -8.0 } else { 44.0 }]); }
         }
@@ -351,8 +354,12 @@ impl Ui {
             let d = if haut { 118.0 } else { 211.0 };
             let entre = ((((x / k - d) / 186.0).floor() + 0.5) * 186.0 + d) * k;
             let (tx, ty) = (x + (entre - x).clamp(-26.0, 26.0), y + if haut { -34.0 } else { 52.0 });
+            let mot = if fr { LISTE[q].fr } else { LISTE[q].en };
+            // et laisse la place à la valeur qu'on regarde
+            let lg = largeur(Police::Texte, 21.0 * p.e, mot) / p.e * 0.5;
+            let net = net * (1.0 - bulles.iter().filter(|(r, _)| r[0] < tx + lg && r[2] > tx - lg && r[1] < ty + 6.0 && r[3] > ty - 18.0).map(|b| b.1).fold(0.0, f32::max));
             p.halo(tx, ty - 7.0, 62.0, 24.0, 0.50 * net * vu);
-            p.texte(Police::Texte, 21.0, tx, ty, Cale::Centre, voile(VERT, net * vu), if fr { LISTE[q].fr } else { LISTE[q].en });
+            p.texte(Police::Texte, 21.0, tx, ty, Cale::Centre, voile(VERT, net * vu), mot);
             if c > 0.02 {
                 let s = regles(j).iter().map(|&q| texte(q, lit(q), fr)).collect::<Vec<_>>().join(", ");
                 let ty = ty + if haut { -27.0 } else { 27.0 };
@@ -373,6 +380,18 @@ impl Ui {
         self.fin_de_barre(&mut boutons, self.son_ici(commun).1);
         self.barre(p, etat, boutons, vl, a);
     }
+}
+
+/// Attraper une feuille par le pied ne la change pas. La tirer, si.
+#[test]
+fn feuille_attrapee() {
+    let (c, ..) = Commun::nouveau(48_000.0);
+    let mut ui = Ui::nouvelle();
+    c.p.ecrit(CLOCHE, 0.9);
+    ui.zones.push((Zone::Feuille(2), [0.0, 0.0, 200.0, 200.0]));
+    ui.branche.axes[2] = [0.0, -1.0];
+    assert_eq!(ui.souris(100.0, 190.0, Souris::Appuie { double: false }, &c), [Fait::Debut(CLOCHE)]);
+    assert!(matches!(ui.souris(100.0, 190.0 + course(2) * 0.5, Souris::Bouge, &c)[..], [Fait::Valeur(CLOCHE, v)] if (v - 0.4).abs() < 1e-5));
 }
 
 /// Un nœud tiré tombe bien sous la souris, et le bois ne revient jamais en arrière.

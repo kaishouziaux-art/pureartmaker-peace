@@ -54,8 +54,9 @@ ses réglages du début.
 
 CHOISIR UN SON
 
-« Sons », en haut, ouvre la liste : 7 sons par lieu, 56 en tout. Les flèches
-à côté du nom passent au son d'avant ou d'après.
+« Sons », en haut, ouvre la liste : 7 sons par lieu, 56 en tout. Les mots
+juste au-dessus ne montrent qu'une famille : basses, claviers, cloches…
+Les flèches à côté du nom passent au son d'avant ou d'après.
 
 
 SCULPTER TON SON
@@ -69,8 +70,10 @@ SCULPTER TON SON
       Le bois       tire-le n'importe où : la branche se plie, et la note
                     change de forme (attaque, déclin, maintien, relâche).
       Coup de vent  la forêt essaie un autre son.
-      Annuler       revient au son juste avant.
-      Garder        met ton son dans la liste « Sons », colonne « À toi ».
+      Annuler       revient en arrière, un geste après l'autre. Rétablir
+                    les refait.
+      Garder        met ton son dans la liste « Sons », sous « Tes sons »
+                    (15 places). Double-clique dessus pour lui donner un nom.
 Le clavier reste en bas : joue pendant que tu sculptes.
 
 
@@ -167,7 +170,8 @@ first settings.
 PICK A SOUND
 
 "Sounds", at the top, opens the list: 7 sounds per place, 56 in all. The
-arrows next to the name go to the sound before or after.
+words just above show one family only: bass, keys, bells...
+The arrows next to the name go to the sound before or after.
 
 
 SCULPT YOUR SOUND
@@ -180,8 +184,9 @@ SCULPT YOUR SOUND
       The wood      pull it anywhere: the branch bends, and the note changes
                     shape (attack, decay, sustain, release).
       Gust of wind  the forest tries another sound.
-      Undo          goes back to the sound just before.
-      Keep          puts your sound in the "Sounds" list, under "Yours".
+      Undo          goes back, one move at a time. Redo does them again.
+      Keep          puts your sound in the "Sounds" list, under "Your sounds"
+                    (room for 15). Double-click it to give it a name.
 The keyboard stays below: play while you sculpt.
 
 

@@ -1,5 +1,6 @@
 //! Les gestes entrent, une image sort. Le même code pour l'app, le plugin, Windows, Mac et les scénarios.
 use crate::app::App;
+use crate::params::{NATURE, NUIT, VENT};
 use crate::son::{Commun, Ev, Vu};
 use crate::vue::Vue;
 use crate::vue::gpu::{Gpu, Tex};
@@ -12,13 +13,15 @@ use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Raccourci { Espace, Enregistre, Exporte, Ouvre, Annule, Echap, Octave(i8), Lieu(u8) }
+pub enum Raccourci { Espace, Enregistre, Exporte, Ouvre, Annule, Refait, Echap, Octave(i8), Lieu(u8) }
 
 pub enum Entree {
     Souris(f32, f32, Souris),
     /// Clavier de l'ordinateur : demi-tons au-dessus de l'octave choisie, enfoncée ou non.
     Piano(u8, bool),
     Raccourci(Raccourci),
+    /// La même touche, en toutes lettres : elle ne sert qu'à écrire un nom.
+    Lettre(char),
     Taille(u32, u32),
     Fichier(PathBuf),
     /// Où ranger les exports.
@@ -61,6 +64,8 @@ impl<H: Hote> Boucle<H> {
                 self.vue.scene.regard = if matches!(s, Souris::Sort) { [0.0; 2] } else { [(x / l as f32 * 2.0 - 1.0).clamp(-1.0, 1.0), (y / h as f32 * 2.0 - 1.0).clamp(-1.0, 1.0)] };
                 self.vue.ui.souris(x, y, s, &self.commun)
             }
+            Entree::Lettre(c) => { self.vue.ui.lettre(c, &self.commun); vec![] }
+            Entree::Piano(_, true) | Entree::Raccourci(_) if self.vue.ui.ecrit() => vec![],
             Entree::Piano(k, bas) => {
                 let k = k as usize % 24;
                 let avant = if bas { let t = self.vue.ui.octave.saturating_add(k as u8).min(127); self.piano[k].replace(t) } else { self.piano[k].take() };
@@ -72,18 +77,24 @@ impl<H: Hote> Boucle<H> {
                 Raccourci::Espace => vec![Fait::Ecoute],
                 Raccourci::Enregistre => vec![Fait::Enregistre],
                 Raccourci::Ouvre => vec![Fait::Ouvre],
-                Raccourci::Annule => self.vue.ui.annule(&self.commun),
+                Raccourci::Annule => self.vue.ui.annule(false, &self.commun),
+                Raccourci::Refait => self.vue.ui.annule(true, &self.commun),
                 Raccourci::Exporte => { self.vue.ui.panneau = Panneau::Export; vec![] }
-                Raccourci::Echap => { self.vue.ui.panneau = Panneau::Aucun; vec![Fait::Renonce] }
+                Raccourci::Echap if self.vue.ui.apprend => vec![Fait::Renonce],
+                Raccourci::Echap => { self.vue.ui.panneau = Panneau::Aucun; vec![] }
                 Raccourci::Octave(d) => { self.vue.ui.octave = (self.vue.ui.octave as i32 + 12 * d as i32).clamp(36, 84) as u8; vec![] }
-                Raccourci::Lieu(l) => vec![Fait::Lieu(l as usize % 8, false)],
+                Raccourci::Lieu(l) => self.vue.ui.va(l as usize % 8, &self.commun),
             },
             Entree::Taille(l, h) => { self.taille = (l, h); vec![] }
             Entree::Fichier(p) => { self.hote.fichier(p); vec![] }
             Entree::Dossier(p) => { self.hote.dossier(p); vec![] }
-            Entree::Perdu => self.piano.iter_mut().filter_map(|p| p.take()).map(Fait::Lache).collect(),
+            Entree::Perdu => { self.vue.ui.finit(&self.commun); self.piano.iter_mut().filter_map(|p| p.take()).map(Fait::Lache).collect() }
         };
-        for f in faits { self.hote.fait(f); }
+        for f in faits {
+            // une ambiance qu'on règle à la main s'entend tout de suite, même quand rien ne joue
+            if matches!(f, Fait::Valeur(VENT..=NUIT | NATURE, _)) { self.commun.eveille.store(true, Relaxed); }
+            self.hote.fait(f);
+        }
     }
 
     /// Avance de `dt` secondes et dessine. `cible` : None pour l'écran. `attend` : temps simulé.
@@ -105,16 +116,19 @@ pub trait Toile {
     fn prete(&self);
     /// Le plugin a quelque chose à dire à l'hôte, depuis le fil de la fenêtre.
     fn parle(&self);
+    /// Un nom commence à s'écrire, ou il est fini : dans un plugin, le clavier passe à nous puis revient au logiciel de musique.
+    fn clavier(&self, oui: bool);
 }
 
 /// Le fil de l'image : il dessine sans jamais faire attendre la fenêtre. `main` : la souris est sur quelque chose. `fin` : la fenêtre se ferme.
 pub fn tourne<H: Hote>(toile: &impl Toile, rx: Receiver<Entree>, mut b: Boucle<H>, main: &AtomicBool, fin: &AtomicBool) -> Boucle<H> {
     b.vue.gpu.taille(b.taille.0, b.taille.1);
     let mut mesure = Mesure { fichier: std::env::var_os("PM_MESURE"), premiere: 0, ms: Vec::new() };
-    let (mut avant, mut n) = (Instant::now(), 0u32);
+    let (mut avant, mut n, mut ecrit) = (Instant::now(), 0u32, false);
     while !fin.load(Relaxed) {
         // un redimensionnement envoie des dizaines de tailles : seule la dernière compte
         for e in rx.try_iter() { b.entree(e); }
+        if ecrit != b.vue.ui.ecrit() { ecrit = !ecrit; toile.clavier(ecrit); }
         b.vue.gpu.taille(b.taille.0, b.taille.1);
         let t = Instant::now();
         let dt = (t - avant).as_secs_f32();

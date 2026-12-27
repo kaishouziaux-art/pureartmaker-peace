@@ -11,13 +11,14 @@ use objc2::{AnyThread, ClassType, MainThreadMarker, MainThreadOnly, msg_send, se
 use objc2_app_kit::*;
 use objc2_foundation::*;
 use objc2_quartz_core::CAMetalLayer;
+use std::cell::Cell;
 use std::ffi::{CStr, CString, c_void};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, OnceLock};
 
-struct Lien { tx: Sender<Entree>, main: Arc<AtomicBool>, app: bool, couche: Retained<CAMetalLayer>, cachee: Arc<AtomicBool> }
+struct Lien { tx: Sender<Entree>, main: Arc<AtomicBool>, app: bool, couche: Retained<CAMetalLayer>, cachee: Arc<AtomicBool>, ecrit: Cell<bool> }
 impl Lien { fn dit(&self, e: Entree) { let _ = self.tx.send(e); } }
 
 pub struct Fenetre { pub vue: Retained<NSView>, pub fenetre: Option<Retained<NSWindow>>, lien: *mut Lien, fin: Arc<AtomicBool>, fil: Option<std::thread::JoinHandle<()>> }
@@ -38,7 +39,13 @@ fn points(v: &NSView, k: f64) -> (u32, u32) { let t = v.bounds().size; ((t.width
 extern "C-unwind" fn evenement(v: &NSView, _: Sel, e: &NSEvent) {
     let Some(l) = lien(v) else { return };
     let genre = e.r#type();
-    if matches!(genre, NSEventType::KeyDown | NSEventType::KeyUp) { if let Some(e) = touche(e, genre == NSEventType::KeyDown) { l.dit(e); } return; }
+    if matches!(genre, NSEventType::KeyDown | NSEventType::KeyUp) {
+        let bas = genre == NSEventType::KeyDown;
+        if let Some(e) = touche(e, bas) { l.dit(e); }
+        // shortcut: un accent en deux touches (^ puis e) donne la lettre sans accent ; passer par NSTextInputClient si quelqu'un le demande
+        if bas && !e.modifierFlags().contains(NSEventModifierFlags::Command) && let Some(t) = e.characters() { for c in t.to_string().chars() { l.dit(Entree::Lettre(c)); } }
+        return;
+    }
     if genre == NSEventType::FlagsChanged {
         // tant que Commande est tenue, le Mac n'annonce plus les touches qu'on relâche
         if e.modifierFlags().contains(NSEventModifierFlags::Command) { l.dit(Entree::Perdu); }
@@ -109,11 +116,12 @@ extern "C-unwind" fn change_etat(v: &NSView, _: Sel, _: &AnyObject) {
 
 extern "C-unwind" fn oui(_: &NSView, _: Sel) -> Bool { Bool::YES }
 extern "C-unwind" fn oui_pour(_: &NSView, _: Sel, _: *mut AnyObject) -> Bool { Bool::YES }
-/// Dans un plugin, le clavier reste au logiciel de musique.
-extern "C-unwind" fn prend_clavier(v: &NSView, _: Sel) -> Bool { Bool::new(lien(v).is_some_and(|l| l.app)) }
+/// Dans un plugin, le clavier reste au logiciel de musique, sauf le temps d'écrire un nom.
+extern "C-unwind" fn prend_clavier(v: &NSView, _: Sel) -> Bool { Bool::new(lien(v).is_some_and(|l| l.app || l.ecrit.get())) }
 extern "C-unwind" fn ouvre_midi(v: &NSView, _: Sel, _: *mut AnyObject) { if let Some(l) = lien(v) { l.dit(Entree::Raccourci(Raccourci::Ouvre)); } }
 extern "C-unwind" fn exporte(v: &NSView, _: Sel, _: *mut AnyObject) { if let Some(l) = lien(v) { l.dit(Entree::Raccourci(Raccourci::Exporte)); } }
 extern "C-unwind" fn annule(v: &NSView, _: Sel, _: *mut AnyObject) { if let Some(l) = lien(v) { l.dit(Entree::Raccourci(Raccourci::Annule)); } }
+extern "C-unwind" fn refait(v: &NSView, _: Sel, _: *mut AnyObject) { if let Some(l) = lien(v) { l.dit(Entree::Raccourci(Raccourci::Refait)); } }
 
 extern "C-unwind" fn survole(_: &NSView, _: Sel, _: &AnyObject) -> NSDragOperation { NSDragOperation::Copy }
 extern "C-unwind" fn depose(v: &NSView, _: Sel, quoi: &AnyObject) -> Bool {
@@ -149,6 +157,7 @@ fn classe() -> &'static AnyClass {
         c.add_method(sel!(ouvreMidi:), ouvre_midi as extern "C-unwind" fn(_, _, _));
         c.add_method(sel!(exporte:), exporte as extern "C-unwind" fn(_, _, _));
         c.add_method(sel!(annule:), annule as extern "C-unwind" fn(_, _, _));
+        c.add_method(sel!(refait:), refait as extern "C-unwind" fn(_, _, _));
         c.add_method(sel!(draggingEntered:), survole as extern "C-unwind" fn(_, _, _) -> _);
         c.add_method(sel!(performDragOperation:), depose as extern "C-unwind" fn(_, _, _) -> _);
         c.add_method(sel!(application:openFile:), ouvre_fichier as extern "C-unwind" fn(_, _, _, _) -> _);
@@ -195,7 +204,7 @@ impl Fenetre {
         couche.setOpaque(true);
         let (tx, rx) = channel();
         let (main, fin, cachee) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
-        let lien = Box::into_raw(Box::new(Lien { tx, main: main.clone(), app: parent.is_none(), couche: couche.clone(), cachee: cachee.clone() }));
+        let lien = Box::into_raw(Box::new(Lien { tx, main: main.clone(), app: parent.is_none(), couche: couche.clone(), cachee: cachee.clone(), ecrit: false.into() }));
         let vue: Retained<NSView> = unsafe {
             let v: Allocated<NSView> = msg_send![classe(), alloc];
             let v: Retained<NSView> = msg_send![v, initWithFrame: cadre];
@@ -215,7 +224,7 @@ impl Fenetre {
         }
         mesure(&vue);
         let taille = points(&vue, echelle(&vue));
-        let (toile, f) = (Dessus { couche, cachee, parle: parle.into() }, fin.clone());
+        let (toile, f) = (Dessus { couche, cachee, parle: parle.into(), vue: Vue(vue.clone()) }, fin.clone());
         let fil = std::thread::Builder::new().name("image".into()).spawn(move || {
             let toile = toile;
             let Some(gpu) = toile.carte() else { super::sans_carte(); return };
@@ -243,7 +252,20 @@ impl Drop for Fenetre {
     }
 }
 
-struct Dessus { couche: Retained<CAMetalLayer>, cachee: Arc<AtomicBool>, parle: Arc<dyn Fn() + Send + Sync> }
+/// La vue, à ne toucher que sur le fil principal.
+#[derive(Clone)]
+struct Vue(Retained<NSView>);
+unsafe impl Send for Vue {}
+impl Vue {
+    /// Dans un plugin, prend le clavier ou le rend.
+    fn clavier(self, oui: bool) {
+        let (Some(l), Some(f)) = (lien(&self.0).filter(|l| !l.app), self.0.window()) else { return };
+        l.ecrit.set(oui);
+        f.makeFirstResponder(if oui { Some(&self.0) } else { None });
+    }
+}
+
+struct Dessus { couche: Retained<CAMetalLayer>, cachee: Arc<AtomicBool>, parle: Arc<dyn Fn() + Send + Sync>, vue: Vue }
 // Apple permet de dessiner dans cette couche depuis un autre fil
 unsafe impl Send for Dessus {}
 impl Toile for Dessus {
@@ -257,4 +279,5 @@ impl Toile for Dessus {
         });
     }
     fn parle(&self) { let p = self.parle.clone(); DispatchQueue::main().exec_async(move || p()); }
+    fn clavier(&self, oui: bool) { let v = self.vue.clone(); DispatchQueue::main().exec_async(move || v.clavier(oui)); }
 }

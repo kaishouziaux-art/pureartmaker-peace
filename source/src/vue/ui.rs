@@ -2,14 +2,16 @@
 //! Tout est mesuré en points : 1600 × 900 points pour une fenêtre normale, agrandis ou réduits d'un bloc.
 use super::gpu::*;
 use super::scene::{AIGU, GRAVE, Scene, noire, rang};
-use super::texte::{Cale, Lettres, Police, largeur};
+use super::texte::{Cale, Lettres, Police, largeur, sait_ecrire};
 use crate::params::*;
 use crate::son::{Commun, lieux::LIEUX};
 use crate::sons::{self, Son};
 mod branche;
+mod gestes;
 mod liste;
 mod pose;
 use branche::{Branche, FEUILLES, NOEUDS, manque, regles, tombe};
+use gestes::Gestes;
 pub use pose::{Etape, Pose};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -41,10 +43,10 @@ pub enum Zone {
     Rien, Lieu(usize), Brin(usize), Choix(usize, usize), Tempo, Volume, Touche(u8), Panneau(Panneau), Fait(Fait), Ferme,
     /// Toutes les ambiances d'un coup.
     Nature,
-    /// Sur la branche : une feuille, un nœud du bois, le coup de vent et le retour en arrière.
-    Feuille(usize), Noeud(usize), Vent, Revient,
-    /// Les sons : celui d'avant ou d'après, un de la liste, garder celui qu'on joue, en retirer un.
-    Pas(i32), Son(usize), Garde, Jette(usize),
+    /// Sur la branche : une feuille, un nœud du bois, le coup de vent. Puis annuler et rétablir.
+    Feuille(usize), Noeud(usize), Vent, Revient, Refait,
+    /// Les sons : celui d'avant ou d'après, un de la liste, garder celui qu'on joue, en retirer un, n'en montrer qu'une famille.
+    Pas(i32), Son(usize), Garde, Jette(usize), Famille(Option<usize>),
 }
 
 pub enum Souris { Bouge, Appuie { double: bool }, Droit, Lache, Molette(f32), Sort }
@@ -76,6 +78,8 @@ pub struct Etat {
     /// Lettres du clavier de l'ordinateur, de do à mi une octave plus haut.
     pub lettres: Vec<char>,
     pub message: Option<String>,
+    /// Un réglage attend un bouton du clavier MIDI.
+    pub apprend: bool,
     /// Dans l'installeur, rien que lui.
     pub pose: Option<Pose>,
 }
@@ -135,15 +139,19 @@ fn aide(z: Zone, panneau: Panneau, commun: &Commun, etat: &Etat) -> Option<&'sta
         },
         Zone::Noeud(0) => ("Pull sideways: the note is born fast or slowly", "Tire de côté : la note naît vite ou lentement"),
         Zone::Noeud(1) => ("Pull anywhere: how it settles, and how loud it stays", "Tire où tu veux : comment elle se pose, et ce qu'il en reste"),
-        Zone::Noeud(2) => ("Pull up or down: how loud it stays while you hold", "Tire en haut ou en bas : ce qui reste tant que tu tiens"),
+        Zone::Noeud(2) => ("Pull up or down: how loud it stays while you hold", "Tire vers le haut ou le bas : ce qui reste tant que tu tiens"),
         Zone::Noeud(_) => ("Pull sideways: how long it rings after you let go", "Tire de côté : combien de temps elle résonne ensuite"),
         Zone::Vent => ("The wind tries another sound", "Le vent essaie un autre son"),
-        Zone::Revient => ("Back to the sound just before", "Revient au son juste avant"),
+        Zone::Revient => ("Takes back your last move", "Annule ton dernier geste"),
+        Zone::Refait => ("Does it again", "Refait ce que tu viens d'annuler"),
         Zone::Panneau(Panneau::Sons) => ("56 sounds, ready to play", "56 sons prêts à jouer"),
-        Zone::Pas(d) if d < 0 => ("The sound before", "Le son d'avant"),
-        Zone::Pas(_) => ("The next sound", "Le son suivant"),
+        Zone::Pas(d) if d < 0 => ("The sound before, in this place", "Le son d'avant, dans ce lieu"),
+        Zone::Pas(_) => ("The next sound, in this place", "Le son suivant, dans ce lieu"),
+        Zone::Famille(None) => ("Shows every sound", "Montre tous les sons"),
+        Zone::Famille(_) => ("Shows only these", "Ne montre que ceux-là"),
         Zone::Garde => ("Keeps this sound in your list", "Garde ce son dans ta liste"),
         Zone::Jette(_) => ("Takes this sound off your list", "Retire ce son de ta liste"),
+        Zone::Son(k) if k >= 8 * sons::PAR_LIEU => ("Double-click to name it", "Double-clic pour lui donner un nom"),
         Zone::Rien | Zone::Son(_) if panneau == Panneau::Sons => ("Pick a sound, play it, then sculpt it", "Choisis un son, joue-le, puis sculpte-le"),
         Zone::Rien if panneau == Panneau::Branche => ("Pull a leaf and it grows. Bend the wood and the note changes shape.", "Tire une feuille, elle pousse. Plie le bois, la note change de forme."),
         Zone::Tempo => ("Drag up or down", "Glisse vers le haut ou le bas"),
@@ -192,13 +200,22 @@ pub struct Ui {
     tremble_pose: f32,
     v_pose: f32,
     branche: Branche,
+    gestes: Gestes,
+    /// Le morceau ouvert, et si un réglage attend un bouton du clavier.
+    morceau: Option<String>,
+    pub apprend: bool,
     sons: Vec<Son>,
+    /// La famille de sons qu'on regarde, et combien on voit chacune.
+    famille: Option<usize>,
+    familles: [f32; 7],
     /// La liste des sons à l'écran, de 0 à 1.
     liste_vu: f32,
     /// La petite feuille à côté du nom : le son n'est plus celui de la liste.
     retouche: f32,
     /// Un son gardé qu'on retirera au prochain clic.
     efface: Option<usize>,
+    /// Le son gardé dont on écrit le nom, et ce qu'on a déjà écrit.
+    plume: Option<(String, String)>,
     /// Un mot de l'interface elle-même, à la place de la ligne d'aide.
     avis: Option<(&'static str, f32)>,
 }
@@ -267,7 +284,7 @@ impl Ui {
         Ui {
             panneau: Panneau::Aucun, octave: 60, souris: [-1.0; 2], dessus: Zone::Rien, tient: Tient::Rien, fond: 0.0, dernier: Panneau::Export, vus: [0.0; N], tremble: [0.0; N], chauds: Vec::new(), lignes: [0.0; 8], choisi: [0.0; 8],
             temps: 0.0, dit: String::new(), dit_vu: 0.0, e: 1.0, zones: Vec::new(), neuve: true, fr: false, app: false, avant: 8, tempo: None, page: Default::default(), page_vu: 0.0, fini: false, tremble_pose: 0.0, v_pose: 0.0, branche: Branche::default(),
-            sons: sons::tous(), liste_vu: 0.0, retouche: 0.0, efface: None, avis: None,
+            gestes: Gestes::default(), morceau: None, apprend: false, sons: sons::tous(), famille: None, familles: [1.0; 7], liste_vu: 0.0, retouche: 0.0, efface: None, plume: None, avis: None,
         }
     }
 
@@ -311,9 +328,11 @@ impl Ui {
             },
             Souris::Appuie { double } => {
                 self.dessus = z;
+                self.finit(commun);
                 let (ici, efface) = (commun.p.cran(LIEU), self.efface.take());
                 if !double { self.avant = ici; }
-                if matches!(z, Zone::Feuille(_) | Zone::Noeud(_) | Zone::Vent) { self.branche.retiens(commun); }
+                if self.apprend { o.push(Fait::Renonce); }
+                if matches!(z, Zone::Brin(_) | Zone::Lieu(_) | Zone::Choix(..) | Zone::Tempo | Zone::Nature | Zone::Feuille(_) | Zone::Noeud(_) | Zone::Vent | Zone::Pas(_) | Zone::Son(_)) { self.retiens(commun); }
                 let lieu = &LIEUX[ici];
                 match z {
                     Zone::Brin(i) => {
@@ -347,11 +366,9 @@ impl Ui {
                     Zone::Feuille(i) => {
                         let p = FEUILLES[i];
                         if double { regle(p, self.debut(commun, p), &mut o); return o; }
-                        let ((sous, long), v) = (self.branche.sous(i, x / self.e, y / self.e), commun.p.lit(p));
-                        // tirer loin du bout y amène la feuille
-                        let v = if (sous - v).abs() * long > 26.0 { sous.clamp(0.0, 1.0) } else { v };
-                        o.extend([Fait::Debut(p), Fait::Valeur(p, tombe(p, v))]);
-                        self.tient = Tient::Feuille { i, axe: self.branche.axe(i), de: [x, y], v, long: long * self.e };
+                        // on l'attrape n'importe où : elle ne bouge que si on la tire
+                        o.push(Fait::Debut(p));
+                        self.tient = Tient::Feuille { i, axe: self.branche.axe(i), de: [x, y], v: commun.p.lit(p), long: branche::course(i) * self.e };
                     }
                     Zone::Noeud(j) => {
                         if double { for &p in regles(j) { regle(p, self.debut(commun, p), &mut o); } return o; }
@@ -360,11 +377,14 @@ impl Ui {
                         self.tient = Tient::Noeud { j, de: [n[0] * self.e - x, n[1] * self.e - y] };
                     }
                     Zone::Vent => for (p, v) in self.branche.souffle(commun, self.temps) { regle(p, v, &mut o); },
-                    Zone::Revient => o = self.annule(commun),
+                    Zone::Revient => o.extend(self.annule(false, commun)),
+                    Zone::Refait => o.extend(self.annule(true, commun)),
+                    Zone::Famille(f) => self.famille = f,
                     Zone::Pas(d) => self.voisin(d, commun, &mut o),
+                    Zone::Son(k) if double && self.sons.get(k).is_some_and(|s| s.a_moi) => self.plume = Some((self.sons[k].en.clone(), String::new())),
                     Zone::Son(k) => self.prend(k, commun, &mut o),
                     Zone::Garde => self.garde(commun),
-                    Zone::Jette(k) => self.jette(k, efface == Some(k)),
+                    Zone::Jette(k) => self.jette(k, efface == Some(k), commun),
                     Zone::Touche(t) => { o.push(Fait::Appuie(t, force(r))); self.tient = Tient::Touche(t); }
                     // un autre plugin ouvert a pu garder un son entre-temps
                     Zone::Panneau(p) => { if p == Panneau::Sons { self.sons = sons::tous(); } self.panneau = p; }
@@ -382,7 +402,7 @@ impl Ui {
                 let (p, pas) = match z { Zone::Brin(i) => (BRINS[i], 0.03), Zone::Volume => (VOLUME, 0.03), Zone::Tempo => (TEMPO, 1.0 / 280.0), Zone::Panneau(Panneau::Tonalite) => (TONALITE, 1.0 / 23.0), Zone::Feuille(i) => (FEUILLES[i], if LISTE[FEUILLES[i]].pas > 0 { valeur(FEUILLES[i], 1) } else { 0.03 }), Zone::Noeud(j) => (NOEUDS[j], 0.03), _ => return o };
                 let v = (commun.p.lit(p) + d * pas).clamp(0.0, 1.0);
                 if self.occupe() { return o; }
-                if matches!(z, Zone::Feuille(_) | Zone::Noeud(_)) { self.branche.retiens_molette(commun, self.temps); }
+                if p != VOLUME { self.retiens_molette(commun); }
                 regle(p, if p == TEMPO { rond(v) } else { v }, &mut o);
             }
             Souris::Sort => if !self.occupe() { self.dessus = Zone::Rien; self.souris = [-1.0; 2] },
@@ -394,6 +414,9 @@ impl Ui {
 
     fn avance(&mut self, dt: f32, commun: &Commun, etat: &Etat) {
         self.temps += dt;
+        if !self.occupe() { self.conclut(commun); }
+        if self.morceau != etat.source { self.morceau = etat.source.clone(); }
+        self.apprend = etat.apprend;
         let vers = |a: &mut f32, b: f32, t: f32| *a += (b - *a) * (1.0 - (-dt / t).exp());
         for i in 0..N {
             let (v, avant) = (commun.p.lit(i), self.vus[i]);
@@ -418,8 +441,10 @@ impl Ui {
         self.liste_vu = if self.panneau == Panneau::Sons { (self.liste_vu + dt / 0.55).min(1.0) } else { (self.liste_vu - dt / 0.22).max(0.0) };
         let retouche = self.son_ici(commun).1;
         vers(&mut self.retouche, retouche as u8 as f32, 0.12);
+        for (k, v) in self.familles.iter_mut().enumerate() { vers(v, if self.famille.is_none_or(|f| f == k) { 1.0 } else { 0.0 }, 0.10); }
         if let Some(a) = &mut self.avis { a.1 -= dt; if a.1 <= 0.0 { self.avis = None; } }
-        let dit = etat.message.as_deref().or(self.avis.map(|a| a.0)).or_else(|| aide(self.dessus, self.panneau, commun, etat)).unwrap_or("");
+        let dit = if self.ecrit() { if etat.fr { "Écris son nom, puis appuie sur Entrée" } else { "Type its name, then press Enter" } }
+            else { etat.message.as_deref().or(self.avis.map(|a| a.0)).or_else(|| aide(self.dessus, self.panneau, commun, etat)).unwrap_or("") };
         if dit != self.dit { self.dit_vu -= dt / 0.08; if self.dit_vu <= 0.0 { self.dit = dit.into(); } } else { vers(&mut self.dit_vu, 1.0, 0.10); }
         self.dit_vu = self.dit_vu.max(0.0);
         if std::mem::take(&mut self.neuve) { self.vus = std::array::from_fn(|i| commun.p.lit(i)); self.tremble = [0.0; N]; self.avance(5.0, commun, etat); }
