@@ -75,9 +75,9 @@ pub struct Nature {
     pub rafale: f32,
     cible: f32,
     prochaine: f32,
-    pos: [f64; 6],
+    pos: [f64; 7],
     f: [[f32; 2]; 6],
-    eaux: [f32; 3],
+    eaux: [f32; 4],
     gouttes: [Chant; 10],
     prochaine_goutte: f32,
     chants: [Chant; 4],
@@ -98,7 +98,7 @@ impl Nature {
     pub fn nouvelle(sr: f32) -> Nature {
         banque();
         Nature {
-            sr, h: 0x5EED_1234, eveil: 0.0, depuis: 1e9, rafale: 0.2, cible: 0.5, prochaine: 1.0, pos: [0.0, 0.0, 0.0, 120_000.0, 0.0, 250_000.0], f: [[0.0; 2]; 6], eaux: [0.0; 3],
+            sr, h: 0x5EED_1234, eveil: 0.0, depuis: 1e9, rafale: 0.2, cible: 0.5, prochaine: 1.0, pos: [0.0, 0.0, 0.0, 120_000.0, 0.0, 250_000.0, 90_000.0], f: [[0.0; 2]; 6], eaux: [0.0; 4],
             gouttes: Default::default(), prochaine_goutte: 0.8, chants: Default::default(), chant: 1.2, dernier: 0, classes: 0, gamme: 0x0FFF, vague: 0.0, niv: [0.0; 4], signal: None,
         }
     }
@@ -150,7 +150,7 @@ impl Nature {
     fn goutte(&mut self, eau: Eau, fort: f32) {
         let b = banque();
         let Some(k) = self.gouttes.iter().position(|g| g.son == 0) else { return };
-        let tinte = self.u() < match eau { Eau::Etang => 0.8, Eau::Ruisseau => 0.45, Eau::Pluie => 0.25 };
+        let tinte = self.u() < match eau { Eau::Etang => 0.8, Eau::Ruisseau => 0.45, Eau::Pluie => 0.25, Eau::Riviere => 0.1 };
         let (nb, fin) = if tinte { (7, 8) } else { (8, 0) };
         let son = b.len() - fin - nb + ((self.u() * nb as f32) as usize).min(nb - 1);
         let (a, pan, loin) = (self.entre(0.25, 1.0), self.entre(-0.8, 0.8), self.u());
@@ -176,7 +176,7 @@ impl Nature {
         self.eveil += (but - self.eveil) * (1.0 - (-dt / if but > self.eveil { 0.7 } else { 1.8 }).exp());
         if self.eveil < 0.001 && but == 0.0 { self.eveil = 0.0; return; }
         for k in 0..4 { self.niv[k] += (niv[k] - self.niv[k]) * (1.0 - (-dt / 0.15).exp()); }
-        for (k, e) in [Eau::Ruisseau, Eau::Pluie, Eau::Etang].into_iter().enumerate() { self.eaux[k] += (if e == eau { 1.0 } else { 0.0 } - self.eaux[k]) * (1.0 - (-dt / 0.4).exp()); }
+        for (k, e) in [Eau::Ruisseau, Eau::Pluie, Eau::Etang, Eau::Riviere].into_iter().enumerate() { self.eaux[k] += (if e == eau { 1.0 } else { 0.0 } - self.eaux[k]) * (1.0 - (-dt / 0.4).exp()); }
         let [vent, eaux, oiseaux, nuit] = self.niv;
         let b = banque();
         let pas = (SR_BANQUE / self.sr) as f64;
@@ -198,17 +198,17 @@ impl Nature {
             }
         }
 
-        // ---- eau : ruisseau, pluie, ou l'étang qui clapote
+        // ---- eau : ruisseau, pluie, l'étang qui clapote, ou la rivière, plus large et plus grave
         if eaux > 0.004 {
             let fort = eaux.powf(1.25) * 1.2;
             self.vague = (self.vague + dt / 5.7).fract();
             let houle = 0.35 + 0.65 * (0.5 + 0.5 * (self.vague * TAU).sin()).powi(2);
-            for (j, (son, vit, g)) in [(RUISSEAU, 1.0, 1.0), (PLUIE, 1.0, 0.85), (RUISSEAU, 0.75, houle * 0.8)].into_iter().enumerate() {
+            for (j, (son, vit, g)) in [(RUISSEAU, 1.0, 0.7), (PLUIE, 1.0, 0.85), (RUISSEAU, 0.75, houle * 0.8), (RUISSEAU, 0.5, 0.75)].into_iter().enumerate() {
                 let g = g * fort * self.eaux[j];
                 if self.eaux[j] < 0.003 { continue; }
                 let c = coef(2400.0 + 7000.0 * houle, 0.6, self.sr);
                 for i in 0..n {
-                    let x = Self::boucle(&mut self.pos[[1, 2, 5][j]], &b[son], pas * vit);
+                    let x = Self::boucle(&mut self.pos[[1, 2, 5, 6][j]], &b[son], pas * vit);
                     for k in 0..2 { let y = if j == 2 { svf(&mut self.f[2 + k], x[k], c).0 } else { x[k] } * g; o[i][k] += y; e[i][k] += y * 0.12; }
                 }
             }

@@ -301,6 +301,16 @@ impl Moteur {
         for &n in &t.jouees[..t.n] { if !self.tenues.iter().any(|a| a.jouees[..a.n].contains(&n)) { self.lache(n); } }
     }
 
+    /// Change de mode d'arpège sans laisser de note coincée. À faire avant de recevoir des notes : elles seraient jouées dans l'ancien mode.
+    fn regle_arpege(&mut self) {
+        let c = cran(ARPEGE, self.p[ARPEGE]);
+        if c == self.arpege { return; }
+        for k in 0..VOIX { if self.voix[k].tenue() { let t = self.voix[k].touche; self.lache(t); } }
+        self.en_arpege = None;
+        self.pas = i64::MIN;
+        self.arpege = c;
+    }
+
     fn stoppe_arpege(&mut self) { if let Some(n) = self.en_arpege.take() { self.lache(n); } self.pas = i64::MIN; self.rang = 0; }
 
     fn silence(&mut self) {
@@ -345,7 +355,7 @@ impl Moteur {
             Ev::Pression(v) => self.pression = v.clamp(0.0, 1.0),
             Ev::PressionTouche(t, x) => for v in &mut self.voix { if v.touche == t { v.pression = x.clamp(0.0, 1.0); } },
             Ev::Expression(v) => self.expression = v.clamp(0.0, 1.0),
-            Ev::Reglage(i, v) => { let i = (i as usize).min(N - 1); self.commun.p.ecrit(i, v); if LISTE[i].pas > 0 { self.p[i] = v; } if i == TEMPO && !self.suit { self.tempo = bpm(v) as f64; } }
+            Ev::Reglage(i, v) => { let i = (i as usize).min(N - 1); self.commun.p.ecrit(i, v); if LISTE[i].pas > 0 { self.p[i] = v; } if i == TEMPO && !self.suit { self.tempo = bpm(v) as f64; } if i == ARPEGE { self.regle_arpege(); } }
             Ev::Bouton(..) => {}
             Ev::Silence => self.silence(),
             Ev::Arrete => { self.silence(); for v in &mut self.voix { v.coupe(); } self.fx.vide(); }
@@ -380,16 +390,8 @@ impl Moteur {
             }
         }
         let par_ech = self.par_ech();
-        let c = cran(ARPEGE, self.p[ARPEGE]);
-        if c != self.arpege {
-            // on change de mode sans laisser de note coincée
-            for k in 0..VOIX { if self.voix[k].tenue() { let t = self.voix[k].touche; self.lache(t); } }
-            self.en_arpege = None;
-            self.pas = i64::MIN;
-            self.arpege = c;
-        }
-        if c > 0 && !self.tenues.is_empty() {
-            let pas = [1.0, 1.0, 0.5, 1.0 / 3.0, 0.25][c];
+        if self.arpege > 0 && !self.tenues.is_empty() {
+            let pas = [1.0, 1.0, 0.5, 1.0 / 3.0, 0.25][self.arpege];
             let x = self.temps / pas + 1e-6;
             let k = x.floor() as i64;
             if k != self.pas {
@@ -472,7 +474,11 @@ impl Moteur {
         let x = &mut x[..n];
         // au-dessus de la moitié, Light ajoute de l'éclat : dans plusieurs lieux, le filtre est déjà grand ouvert
         let vif = ((p[LUMIERE] - 0.5) * 2.0).max(0.0) * 1.2;
-        if vif > 0.0 { let c = coef(2600.0, 0.6, self.sr); for y in x.iter_mut() { for k in 0..2 { y[k] += (y[k] - svf(&mut self.eclat[k], y[k], c).0) * vif; } } }
+        if vif > 0.0 {
+            // l'éclat rend le son plus fort à l'oreille : on rend un peu de volume
+            let (c, rend) = (coef(2600.0, 0.6, self.sr), 1.0 / (1.0 + 0.3 * vif));
+            for y in x.iter_mut() { for k in 0..2 { y[k] = (y[k] + (y[k] - svf(&mut self.eclat[k], y[k], c).0) * vif) * rend; } }
+        }
         self.fx.ensemble.traite(x, self.e[0]);
         let mut envoi = [[0.0f32; 2]; BLOC];
         let mut echo = [[0.0f32; 2]; BLOC];
@@ -524,17 +530,18 @@ impl Moteur {
     /// Remplit un bloc. `evs` : événements de l'hôte, triés, avec leur place dans le bloc.
     pub fn rend(&mut self, g: &mut [f32], d: &mut [f32], evs: &[(u32, Ev)], hote: Option<Hote>) {
         let _rapide = Rapide::nouveau();
-        self.p[TEMPO] = self.commun.p.lit(TEMPO);
-        for i in [LIEU, ACCORDS, ARPEGE, TONALITE] { self.p[i] = self.commun.p.lit(i); }
-        match hote {
-            Some(h) if h.tempo > 1.0 => { (self.tempo, self.hote, self.suit) = (h.tempo, h.joue, true); if h.joue { self.temps = h.temps; } }
-            _ => (self.tempo, self.hote, self.suit) = (bpm(self.p[TEMPO]) as f64, false, false),
-        }
         let tour = self.commun.tour.load(Relaxed);
         // shortcut: l'ancien morceau est libéré ici, à passer à l'écran s'il devient énorme
         if tour != self.tour && let Some(m) = self.commun.morceau.try_lock().ok().map(|m| m.clone()) {
             (self.tour, self.lecture, self.pos, self.suivante) = (tour, m, 0.0, 0);
             self.silence();
+        }
+        // après le morceau : ses réglages sont écrits juste avant lui
+        for i in [LIEU, ACCORDS, ARPEGE, TONALITE, TEMPO] { self.p[i] = self.commun.p.lit(i); }
+        self.regle_arpege();
+        match hote {
+            Some(h) if h.tempo > 1.0 => { (self.tempo, self.hote, self.suit) = (h.tempo, h.joue, true); if h.joue { self.temps = h.temps; } }
+            _ => (self.tempo, self.hote, self.suit) = (bpm(self.p[TEMPO]) as f64, false, false),
         }
         while let Ok(e) = self.rx.try_recv() { self.recoit(e, false); }
         let (total, mut i, mut j) = (g.len(), 0, 0);
@@ -606,6 +613,18 @@ mod essais {
         tourne(&mut m, 0.2, &[(0, Ev::Silence)]);
         assert_eq!((tenues(&m), m.tenues.len()), (0, 0));
         assert!(c.touches.iter().all(|t| t.load(Relaxed) == 0));
+    }
+
+    /// La première note d'un fichier s'entend, même ouvert dans un lieu qui a un arpège.
+    #[test]
+    fn premiere_note_du_fichier() {
+        let (c, mut m) = Moteur::nouveau(48_000.0);
+        c.p.ecrit(ARPEGE, 1.0);
+        tourne(&mut m, 0.1, &[]);
+        c.p.ecrit(ARPEGE, 0.0);
+        c.joue(Some(Arc::new(Morceau { notes: vec![(0.0, note(60))], duree: 2.0, boucle: false, brut: true })));
+        tourne(&mut m, 0.2, &[]);
+        assert_eq!(m.voix.iter().filter(|v| v.tenue()).count(), 1);
     }
 
     /// Un morceau suit ses changements de tempo, sauf si la main a repris le curseur.
