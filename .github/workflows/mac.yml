@@ -1,8 +1,13 @@
-# Fabrique et essaie les versions Mac sur un vrai Mac de GitHub.
-# À lancer à la main (onglet Actions > Versions Mac > Run workflow). Tout arrive dans la branche « mac » :
-# les deux zips dans « livraison », les images et les journaux dans « essais ».
+# Fabrique et essaie les versions Mac sur de vrais Mac de GitHub.
+# À lancer à la main (onglet Actions > Versions Mac > Run workflow). Chaque Mac range ses résultats dans une branche à son nom :
+# les deux zips dans « livraison », les images et les journaux dans « essais ». Un Mac occupé peut manquer : un seul réussi suffit pour livrer.
 name: Versions Mac
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      machines:
+        description: Les Mac à utiliser
+        default: '["macos-15", "macos-26", "macos-15-intel"]'
 permissions:
   contents: write
 defaults:
@@ -10,7 +15,11 @@ defaults:
     shell: bash
 jobs:
   mac:
-    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: ${{ fromJSON(inputs.machines) }}
+    runs-on: ${{ matrix.machine }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
@@ -19,8 +28,8 @@ jobs:
           path: |
             ~/.cargo/registry
             source/target
-          key: mac-${{ hashFiles('source/Cargo.lock') }}-${{ github.run_id }}
-          restore-keys: mac-${{ hashFiles('source/Cargo.lock') }}-
+          key: ${{ matrix.machine }}-${{ hashFiles('source/Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: ${{ matrix.machine }}-${{ hashFiles('source/Cargo.lock') }}-
       - name: Tests du code
         run: |
           mkdir -p "$RUNNER_TEMP/mac/essais"
@@ -31,9 +40,9 @@ jobs:
       - name: Essais
         if: always()
         run: bash source/outils/mac_essais.sh "$RUNNER_TEMP/mac/livraison" "$RUNNER_TEMP/mac/essais" 2>&1 | tee "$RUNNER_TEMP/mac/essais/essais.txt"
-      - name: Résultats dans la branche « mac »
+      - name: Résultats dans la branche de ce Mac
         if: always()
         run: |
-          cd "$RUNNER_TEMP/mac"; git init -q -b mac; git add -A
+          cd "$RUNNER_TEMP/mac"; git init -q -b ${{ matrix.machine }}; git add -A
           git -c user.name="Pure Art Maker" -c user.email=noreply@invalid commit -qm "Versions Mac (${{ job.status }})"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" mac
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ${{ matrix.machine }}
