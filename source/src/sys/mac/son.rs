@@ -126,8 +126,11 @@ impl Carte {
             let t = unsafe { (*r).tours.load(Relaxed) };
             calme = if t == vus { calme + 1 } else { 0 };
             vus = t;
-            // casque branché, carte retirée ou ajoutée, autre fréquence, réveil du Mac : on rouvre
-            if calme > 15 || e.perimee(self.liste()) || lit::<u32>(carte, b"livn") == Some(0) || lit::<f64>(carte, b"nsrt").is_some_and(|s| s != sr) || (voulue.is_none() && habituelle().is_some_and(|c| c != carte)) { return calme <= 15; }
+            // la liste suit ce qu'on branche, sans couper le son : un écran qui s'endort retire et remet la sienne sans arrêt
+            e.branchees(self.liste());
+            // on ne rouvre que si la carte à jouer change : casque branché, carte retirée ou revenue, autre fréquence, réveil du Mac
+            let autre = match &voulue { Some(id) => texte(carte, b"uid ") != *id, None => habituelle().is_some_and(|c| c != carte) };
+            if calme > 15 || autre || e.choisie() != voulue || lit::<u32>(carte, b"livn") == Some(0) || lit::<f64>(carte, b"nsrt").is_some_and(|s| s != sr) { return calme <= 15; }
         }
         true
     }

@@ -6,7 +6,7 @@ use crate::boucle::{Boucle, Entree, Hote, Raccourci};
 use crate::son::Commun;
 use crate::son::{Ev, Moteur};
 use crate::sys;
-use crate::vue::ui::{Fait, Panneau, Souris};
+use crate::vue::ui::{Fait, Panneau, Souris, Travail};
 use crate::vue::{gpu::{Format, Tex}, png::png};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -15,12 +15,20 @@ use std::sync::Arc;
 type Son = Box<dyn FnMut(&mut [f32], &mut [f32])>;
 struct Scene<H: Hote> { b: Boucle<H>, commun: Arc<Commun>, son: Son, cible: Tex, film: Option<sys::Film>, souris: (f32, f32) }
 
+/// Écrit une image. Rien que des zéros : la carte graphique a refusé le travail, l'essai doit le dire.
+fn ecrit(p: &str, l: u32, h: u32, i: &[u8]) -> Result<(), String> {
+    if i.iter().all(|o| *o == 0) { return Err(format!("image vide : {p}")); }
+    std::fs::write(p, png(l, h, i)).map_err(|e| format!("{e} : {p}"))
+}
+
 impl<H: Hote> Scene<H> {
     fn avance(&mut self, images: usize) -> Result<(), String> {
         for _ in 0..images {
             let (mut g, mut d) = ([0.0; PAR_IMAGE], [0.0; PAR_IMAGE]);
             (self.son)(&mut g, &mut d);
             self.b.tic(1.0 / 60.0, Some(self.cible), true);
+            // chaque image part tout de suite : le Mac arrête un travail qui en regroupe des centaines
+            self.b.vue.gpu.montre();
             if let Some(f) = &mut self.film { f.image(&self.b.vue.gpu.lit(self.cible))?; f.son(&g, &d)?; }
         }
         Ok(())
@@ -101,11 +109,14 @@ impl<H: Hote> Scene<H> {
             "tape" => for c in reste.chars() { self.b.entree(Entree::Lettre(c)); self.avance(4)?; },
             "ouvre" => self.b.entree(Entree::Fichier(PathBuf::from(reste))),
             "dossier" => if let Some(a) = self.b.hote.app() { a.dossier = PathBuf::from(reste); },
-            "attends_export" => if let Some(a) = self.b.hote.app() { while a.exporte_encore() { std::thread::sleep(std::time::Duration::from_millis(16)); a.regarde_export(); } },
+            "attends_export" => if let Some(a) = self.b.hote.app() {
+                while a.exporte_encore() { std::thread::sleep(std::time::Duration::from_millis(16)); a.regarde_export(); }
+                if let Travail::Rate(m) = &a.etat.travail { return Err(m.clone()); }
+            },
             "attends_pose" => while self.b.hote.occupe() { std::thread::sleep(std::time::Duration::from_millis(16)); self.avance(1)?; },
-            "capture" => { let (l, h) = self.b.taille; self.avance(1)?; std::fs::write(reste, png(l, h, &self.b.vue.gpu.lit(self.cible))).map_err(|e| format!("{e} : {ligne}"))?; }
+            "capture" => { let (l, h) = self.b.taille; self.avance(1)?; ecrit(reste, l, h, &self.b.vue.gpu.lit(self.cible))?; }
             // le paysage seul, sans interface, au format demandé
-            "photo" => { let (l, h) = (n(0)? as u32, n(1)? as u32); let c = self.commun.clone(); let i = self.b.vue.image(l, h, 1.0 / 60.0, &c, &[]); std::fs::write(mots[2..].join(" "), png(l, h, &i)).map_err(|e| format!("{e} : {ligne}"))?; }
+            "photo" => { let (l, h) = (n(0)? as u32, n(1)? as u32); let c = self.commun.clone(); let i = self.b.vue.image(l, h, 1.0 / 60.0, &c, &[]); ecrit(&mots[2..].join(" "), l, h, &i)?; }
             "filme" => { let (l, h) = self.b.taille; self.film = Some(sys::Film::ouvre(Path::new(reste), l, h)?); }
             "coupe" => if let Some(f) = self.film.take() { f.ferme()?; },
             "boutons" => {

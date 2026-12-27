@@ -59,12 +59,17 @@ extern "C-unwind" fn evenement(v: &NSView, _: Sel, e: &NSEvent) {
         NSEventType::LeftMouseDown => Souris::Appuie { double: e.clickCount() == 2 },
         NSEventType::LeftMouseUp => Souris::Lache,
         NSEventType::ScrollWheel => {
-            // l'élan qui continue après les doigts ne règle rien
-            if e.momentumPhase() != NSEventPhase::None { return; }
-            Souris::Molette(if e.hasPreciseScrollingDeltas() { e.scrollingDeltaY() as f32 / 30.0 } else { (e.scrollingDeltaY() as f32).clamp(-3.0, 3.0) })
+            let d = e.scrollingDeltaY() as f32;
+            // l'élan qui continue après les doigts ne règle rien, ni deux doigts simplement posés
+            if e.momentumPhase() != NSEventPhase::None || d == 0.0 { return; }
+            // le « défilement naturel » du Mac retourne le signe : vers le haut, un réglage monte toujours
+            let d = if e.isDirectionInvertedFromDevice() { -d } else { d };
+            Souris::Molette(if e.hasPreciseScrollingDeltas() { d / 30.0 } else { d.clamp(-3.0, 3.0) })
         }
         _ => { if l.main.load(Relaxed) { NSCursor::pointingHandCursor() } else { NSCursor::arrowCursor() }.set(); Souris::Bouge }
     };
+    // la souris est sur nous : on nous voit, même si le Mac a oublié de le dire
+    l.cachee.store(false, Relaxed);
     l.dit(Entree::Souris((p.x * k) as f32, (p.y * k) as f32, s));
 }
 
@@ -103,6 +108,8 @@ fn mesure(v: &NSView) {
     let Some(l) = lien(v) else { return };
     let k = echelle(v);
     l.couche.setContentsScale(k);
+    // passée dans une fenêtre déjà visible : aucun avis ne viendra
+    if v.window().is_some_and(|f| f.occlusionState().contains(NSWindowOcclusionState::Visible)) { l.cachee.store(false, Relaxed); }
     let (x, y) = points(v, k);
     l.dit(Entree::Taille(x, y));
 }
@@ -273,7 +280,7 @@ struct Dessus { couche: Retained<CAMetalLayer>, cachee: Arc<AtomicBool>, parle: 
 // Apple permet de dessiner dans cette couche depuis un autre fil
 unsafe impl Send for Dessus {}
 impl Toile for Dessus {
-    fn carte(&self) -> Option<Box<dyn Gpu>> { Metal::nouveau(Some(self.couche.clone())).map_err(|e| eprintln!("Metal : {e}")).ok().map(|g| Box::new(g) as _) }
+    fn carte(&self) -> Option<Box<dyn Gpu>> { Metal::nouveau(Some((self.couche.clone(), self.cachee.clone()))).map_err(|e| eprintln!("Metal : {e}")).ok().map(|g| Box::new(g) as _) }
     fn cachee(&self) -> bool { self.cachee.load(Relaxed) }
     fn prete(&self) {
         super::avec_fenetre(|f, m| if let Some(f) = &f.fenetre {

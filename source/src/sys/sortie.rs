@@ -17,8 +17,8 @@ impl Etat {
     fn trouvee(&self) -> Option<(usize, String)> { let v = self.voulue.lock().ok()?.clone(); Some((self.sorties.lock().ok()?.iter().position(|s| !v.is_empty() && s.0 == v)?, v)) }
     /// L'identifiant de la sortie à ouvrir. Rien : celle de l'ordinateur.
     pub fn choisie(&self) -> Option<String> { self.trouvee().map(|t| t.1) }
-    /// Une sortie est arrivée ou partie depuis : la liste est à refaire.
-    pub fn perimee(&self, l: Option<Vec<(String, String)>>) -> bool { l.is_some_and(|l| self.sorties.lock().is_ok_and(|s| *s != l)) }
+    /// Celles qui sont branchées en ce moment. Rien : on garde la liste d'avant.
+    pub fn branchees(&self, l: Option<Vec<(String, String)>>) { if let Some(l) = l && let Ok(mut s) = self.sorties.lock() { *s = l; } }
 }
 
 pub struct Son { etat: Arc<Etat>, fil: Option<std::thread::JoinHandle<()>> }
@@ -49,7 +49,7 @@ fn fil(mut m: Moteur, e: &Etat) {
     let carte = Carte::nouvelle();
     while !e.arret.load(Relaxed) {
         e.change.store(false, Relaxed);
-        if let Some(l) = carte.liste() && let Ok(mut s) = e.sorties.lock() { *s = l; }
+        e.branchees(carte.liste());
         if !carte.joue(&mut m, e) { muet(&mut m, e); }
     }
 }
@@ -60,12 +60,12 @@ fn sortie_debranchee() {
     let s = Son { etat: Arc::new(Etat { voulue: "b".to_string().into(), sorties: l(&["a", "b", "c"]).into(), ..Default::default() }), fil: None };
     assert_eq!((s.choix(), s.etat.choisie().as_deref()), (2, Some("b")));
     // débranchée : celle de l'ordinateur joue, mais le choix n'est pas oublié
-    *s.etat.sorties.lock().unwrap() = l(&["a", "c"]);
+    s.etat.branchees(Some(l(&["a", "c"])));
     assert_eq!((s.choix(), s.etat.choisie(), s.identifiant().as_str()), (0, None, "b"));
-    // rebranchée, à une autre place
-    *s.etat.sorties.lock().unwrap() = l(&["a", "c", "b"]);
-    assert_eq!(s.choix(), 3);
-    assert!(s.etat.perimee(Some(l(&["a", "c"]))) && !s.etat.perimee(Some(l(&["a", "c", "b"]))) && !s.etat.perimee(None));
+    // rebranchée, à une autre place : c'est de nouveau elle qu'il faut ouvrir
+    s.etat.branchees(Some(l(&["a", "c", "b"])));
+    s.etat.branchees(None);
+    assert_eq!((s.choix(), s.etat.choisie().as_deref()), (3, Some("b")));
     s.choisit(0);
     assert_eq!((s.choix(), s.identifiant().as_str(), s.etat.lache()), (0, "", true));
 }

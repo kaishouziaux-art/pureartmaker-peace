@@ -10,6 +10,7 @@ use objc2_quartz_core::{CAMetalDrawable, CAMetalLayer};
 use std::collections::HashMap;
 use std::ffi::c_void;
 use std::ptr::NonNull;
+use std::sync::{Arc, atomic::{AtomicBool, Ordering::Relaxed}};
 
 const ENTETE: &str = r#"
 #include <metal_stdlib>
@@ -57,7 +58,8 @@ struct Texture { tex: Objet<dyn MTLTexture>, l: u32, h: u32, f: Format, cible: b
 pub struct Metal {
     dev: Objet<dyn MTLDevice>,
     file: Objet<dyn MTLCommandQueue>,
-    couche: Option<Retained<CAMetalLayer>>,
+    /// La couche de la fenêtre, et si une autre fenêtre la recouvre.
+    couche: Option<(Retained<CAMetalLayer>, Arc<AtomicBool>)>,
     dim: (u32, u32),
     textures: Vec<Option<Texture>>,
     /// Pour les places vides : un nuanceur déclare toujours cinq images.
@@ -67,7 +69,8 @@ pub struct Metal {
     /// Un réglage de la carte par programme, format, forme et mélange.
     etats: HashMap<(Prog, usize, bool, bool), Objet<dyn MTLRenderPipelineState>>,
     ordres: Option<Objet<dyn MTLCommandBuffer>>,
-    ecran: Option<Objet<dyn CAMetalDrawable>>,
+    /// L'image à montrer. Some(None) : le Mac n'en a pas, et chaque demande peut bloquer une seconde ; on attend le tour suivant.
+    ecran: Option<Option<Objet<dyn CAMetalDrawable>>>,
     /// Rien n'est encore peint sur l'image à montrer.
     neuf: bool,
 }
@@ -86,14 +89,14 @@ fn image(dev: &ProtocolObject<dyn MTLDevice>, l: u32, h: u32, f: Format, cible: 
 
 impl Metal {
     /// Sans fenêtre, on ne dessine que dans des textures.
-    pub fn nouveau(couche: Option<Retained<CAMetalLayer>>) -> Result<Metal, String> {
+    pub fn nouveau(couche: Option<(Retained<CAMetalLayer>, Arc<AtomicBool>)>) -> Result<Metal, String> {
         let dev = MTLCreateSystemDefaultDevice().ok_or("Metal")?;
         let file = dev.newCommandQueue().ok_or("Metal")?;
         let source = format!("{ENTETE}{COMMUN}vec4 peint(vec2 p, vec2 q, vec4 r, vec4 a, vec4 b, vec4 c, vec4 d) {{ return b; }}{PIED}");
         let l = dev.newLibraryWithSource_options_error(&NSString::from_str(&source), None).map_err(|e| e.localizedDescription().to_string())?;
         let f = |n: &str| l.newFunctionWithName(&NSString::from_str(n)).ok_or("Metal");
         let (sommets, vide) = ([f("vs_plein")?, f("vs_formes")?], image(&dev, 1, 1, Format::R8, true).ok_or("Metal")?);
-        if let Some(c) = &couche {
+        if let Some((c, _)) = &couche {
             c.setDevice(Some(&dev));
             c.setPixelFormat(ECRAN);
             // les écrans Mac montrent plus de couleurs que nos photos : sans cela, les verts deviendraient fluo
@@ -132,9 +135,14 @@ impl Metal {
         let (tex, f, l, h, debut) = match cible {
             Some(t) => { let t = self.textures[t].as_ref()?; (t.tex.clone(), format(t.f).0, t.l, t.h, if peint || formes.is_some() { MTLLoadAction::Load } else { MTLLoadAction::DontCare }) }
             None => {
-                if self.ecran.is_none() { self.ecran = self.couche.as_ref()?.nextDrawable(); self.neuf = true; }
+                if self.ecran.is_none() {
+                    let (couche, cachee) = self.couche.as_ref()?;
+                    // recouverte, la fenêtre ne rend plus au Mac les images déjà montrées : en attendre une figerait le logiciel de musique à la fermeture
+                    self.ecran = Some(if cachee.load(Relaxed) { None } else { couche.nextDrawable() });
+                    self.neuf = true;
+                }
                 let debut = if std::mem::take(&mut self.neuf) { MTLLoadAction::Clear } else { MTLLoadAction::Load };
-                (self.ecran.as_ref()?.texture(), ECRAN, self.dim.0, self.dim.1, debut)
+                (self.ecran.as_ref()?.as_ref()?.texture(), ECRAN, self.dim.0, self.dim.1, debut)
             }
         };
         let etat = self.etat(p, f, formes.is_some(), peint)?;
@@ -246,13 +254,14 @@ impl Gpu for Metal {
 
     fn taille(&mut self, l: u32, h: u32) {
         if self.dim == (l, h) || l == 0 || h == 0 { return; }
-        if let Some(c) = &self.couche { c.setDrawableSize(CGSize { width: l as f64, height: h as f64 }); self.dim = (l, h); }
+        if let Some((c, _)) = &self.couche { c.setDrawableSize(CGSize { width: l as f64, height: h as f64 }); self.dim = (l, h); }
     }
 
     fn montre(&mut self) -> bool {
+        let ecran = self.ecran.take().flatten();
         autoreleasepool(|_| if let Some(c) = self.ordres.take() {
             // sur un écran à 120 images par seconde, une image sur deux : le mouvement reste régulier
-            if let Some(e) = self.ecran.take() { c.presentDrawable_afterMinimumDuration(ProtocolObject::from_ref(&*e), 1.0 / 75.0); }
+            if let Some(e) = ecran { c.presentDrawable_afterMinimumDuration(ProtocolObject::from_ref(&*e), 1.0 / 75.0); }
             c.commit();
         });
         true

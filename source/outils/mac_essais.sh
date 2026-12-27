@@ -40,6 +40,8 @@ installe() {
     sudo "$i" --pose; sudo "$i" --pose; pose_dans ""
     [ "$(stat -f '%Su:%Sg' "/$D")" = root:wheel ]; [ "$(stat -f '%Su:%Sg' "/$DA")" = root:wheel ]
     PM_LANGUE=fr "$i" & local p=$!; sleep 6; screencapture -x "$R/fenetre_installeur.png"; kill $p
+    # sur un Mac virtuel, un programme tué en plein dessin peut faire rater le premier travail graphique du suivant
+    sleep 5
     sudo "$r" --retire; [ ! -e "/$D" ]; [ ! -e "/$DA" ]
   fi
 }
@@ -77,7 +79,7 @@ ouvre_midi() {
   pgrep -f "$X"; tape 'keystroke "q" using command down' || true; sleep 3; if pkill -f "$X"; then echo "encore ouverte"; fi
 }
 hote() {
-  curl -sSL --fail -o "$T/pv.zip" https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip; ditto -x -k "$T/pv.zip" "$T/pv"
+  curl -sSL --fail --retry 8 --retry-all-errors --retry-delay 15 -o "$T/pv.zip" https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip; ditto -x -k "$T/pv.zip" "$T/pv"
   "$T/pv/pluginval.app/Contents/MacOS/pluginval" --strictness-level 10 --timeout-ms 120000 --validate-in-process "$PLUGIN"
 }
 

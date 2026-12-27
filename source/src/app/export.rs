@@ -15,7 +15,7 @@ pub struct Commande { pub morceau: Arc<Morceau>, /** Réglages repris à la main
 /// Pourquoi un export n'est pas allé au bout.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Echec { Annule, Dossier, Plein, Video, Autre }
-impl From<String> for Echec { fn from(_: String) -> Echec { Echec::Autre } }
+impl From<String> for Echec { fn from(e: String) -> Echec { eprintln!("export : {e}"); Echec::Autre } }
 impl From<std::io::Error> for Echec { fn from(_: std::io::Error) -> Echec { Echec::Autre } }
 type Fini = Result<(), Echec>;
 
@@ -164,7 +164,7 @@ fn notes(c: &Commande, s: &Suivi, p: &Path) -> Fini {
 
 fn film(c: &Commande, s: &Suivi, p: &Path) -> Fini {
     let (l, h) = dimensions(c.format);
-    let mut film = sys::Film::ouvre(p, l, h).map_err(|_| Echec::Video)?;
+    let mut film = sys::Film::ouvre(p, l, h).map_err(|e| { eprintln!("export : {e}"); Echec::Video })?;
     let mut vue = Vue::nouvelle(sys::carte()?, &DECORS);
     let m = mesure(c, s, 0.03, |_| {})?;
     deroule(c, s, 0.03, m, |k, commun, g, d| {

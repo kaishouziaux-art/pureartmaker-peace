@@ -167,9 +167,9 @@ impl Mesure {
 }
 impl Drop for Mesure {
     fn drop(&mut self) {
-        let (Some(f), true) = (&self.fichier, self.ms.len() > 200) else { return };
-        // les cent premières images : la fenêtre s'ouvre encore
-        let mut v = self.ms[100..].to_vec();
+        let (Some(f), true) = (&self.fichier, self.ms.len() > 2) else { return };
+        // les cent premières images, ou la moitié sur un ordinateur lent : la fenêtre s'ouvre encore
+        let mut v = self.ms[(self.ms.len() / 2).min(100)..].to_vec();
         let (moyenne, longues) = (v.iter().sum::<f32>() / v.len() as f32, v.iter().filter(|x| **x > 25.0).count());
         v.sort_by(f32::total_cmp);
         let q = |k: f32| v[((v.len() - 1) as f32 * k) as usize];

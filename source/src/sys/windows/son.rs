@@ -114,8 +114,12 @@ unsafe fn joue(enumere: &IMMDeviceEnumerator, m: &mut Moteur, e: &Etat) -> Resul
                 if let Err(e) = rendu.ReleaseBuffer(n as u32, 0) { break Err(e); }
             }
             tours += 1;
-            // une sortie arrive ou s'en va : la liste est à refaire. Celle de l'ordinateur a changé (casque branché) : on la suit
-            if BOUGE.swap(false, Relaxed) && (e.perimee(liste(enumere).ok()) || id.is_none() && enumere.GetDefaultAudioEndpoint(eRender, eConsole).and_then(|d| nom_du(&d)).is_ok_and(|n| n != ouverte)) { break Ok(()); }
+            // la liste suit ce qu'on branche, sans couper le son : un écran qui s'endort retire et remet la sienne sans arrêt
+            if BOUGE.swap(false, Relaxed) {
+                e.branchees(liste(enumere).ok());
+                // on ne rouvre que si la sortie à jouer change : casque branché, carte revenue
+                if e.choisie() != id || id.is_none() && enumere.GetDefaultAudioEndpoint(eRender, eConsole).and_then(|d| nom_du(&d)).is_ok_and(|n| n != ouverte) { break Ok(()); }
+            }
         };
         let _ = client.Stop();
         r
