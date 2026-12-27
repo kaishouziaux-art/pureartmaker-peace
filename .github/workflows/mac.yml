@@ -1,6 +1,7 @@
 # Fabrique et essaie les versions Mac sur de vrais Mac de GitHub.
 # À lancer à la main (onglet Actions > Versions Mac > Run workflow). Chaque Mac range ses résultats dans une branche à son nom :
-# les deux zips dans « livraison », les images et les journaux dans « essais ». Un Mac occupé peut manquer : un seul réussi suffit pour livrer.
+# les deux zips dans « livraison », les images et les journaux dans « essais ». Un seul réussi suffit pour livrer.
+# GitHub manque de Mac (hiver 2026-2027) : au bout d'un quart d'heure sans machine, il abandonne. Le dernier travail, « encore », redemande alors celles qui ne sont pas venues.
 name: Versions Mac
 on:
   workflow_dispatch:
@@ -8,6 +9,10 @@ on:
       machines:
         description: Les Mac à utiliser
         default: '["macos-15", "macos-26", "macos-15-intel"]'
+      essai:
+        description: Compteur, à laisser à 1. S'arrête à 60.
+        type: number
+        default: 1
 permissions:
   contents: write
 defaults:
@@ -46,3 +51,20 @@ jobs:
           cd "$RUNNER_TEMP/mac"; git init -q -b ${{ matrix.machine }}; git add -A
           git -c user.name="Pure Art Maker" -c user.email=noreply@invalid commit -qm "Versions Mac (${{ job.status }})"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ${{ matrix.machine }}
+  encore:
+    needs: mac
+    if: always() && needs.mac.result != 'success' && inputs.essai < 60
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ESSAI: ${{ inputs.essai }}
+    steps:
+      # celles qui n'ont fait aucune étape, et elles seules : un vrai échec se corrige, il ne se rejoue pas
+      - run: |
+          depot="repos/$GITHUB_REPOSITORY/actions"
+          absentes=$(gh api "$depot/runs/$GITHUB_RUN_ID/jobs" --jq '[.jobs[] | select((.name | startswith("mac (")) and (.steps | length) == 0) | .name[5:-1]] | tojson')
+          echo "essai $ESSAI, absentes : $absentes"
+          if [ "$absentes" != "[]" ]; then gh api -X POST "$depot/workflows/mac.yml/dispatches" -f ref=main -f "inputs[machines]=$absentes" -f "inputs[essai]=$((ESSAI + 1))"; fi
