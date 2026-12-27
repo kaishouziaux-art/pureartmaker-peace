@@ -73,11 +73,42 @@ capture @PeaceMelody-Sculpt.png
 touche espace
 touche echap
 
-# La liste des sons
+# La liste des sons, avec trois sons à soi : le vent en trouve un, on le garde, puis on lui donne un nom
 touche 7
 attends 1200
-clic 1052 74
-attends 900
+clic 1216 74
+attends 1500
+clic 1379 74
+attends 1500
+clic 1111 74
+attends 500
+clic 1379 74
+attends 1500
+clic 1111 74
+attends 500
+clic 1379 74
+attends 1500
+clic 1111 74
+attends 500
+clic 191 138
+attends 1300
+double 1686 235
+attends 200
+tape Lake at night
+touche entree
+attends 400
+double 1686 274
+attends 200
+tape Paper moon
+touche entree
+attends 400
+double 1686 312
+attends 200
+tape Slow lanterns
+touche entree
+attends 400
+clic 900 582
+attends 5000
 touche espace
 attends 5200
 bouge 560 690 200
