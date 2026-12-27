@@ -149,7 +149,7 @@ impl IComponentTrait for Plugin {
     }
     unsafe fn getRoutingInfo(&self, _: *mut RoutingInfo, _: *mut RoutingInfo) -> tresult { kNotImplemented }
     unsafe fn activateBus(&self, genre: MediaType, sens: BusDirection, index: i32, _: TBool) -> tresult { if index == 0 && unsafe { self.getBusCount(genre, sens) } == 1 { kResultOk } else { kInvalidArgument } }
-    unsafe fn setActive(&self, _: TBool) -> tresult { self.p.commun.envoie(Ev::Arrete); kResultOk }
+    unsafe fn setActive(&self, _: TBool) -> tresult { if let Ok(mut m) = self.moteur.lock() { m.0.repart(); } kResultOk }
     unsafe fn setState(&self, flux: *mut IBStream) -> tresult {
         let Some(s) = (unsafe { lit_flux(flux) }) else { return kResultFalse };
         if !self.p.commun.p.charge(&s) { return kResultFalse; }

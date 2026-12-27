@@ -1,6 +1,76 @@
 //! Le MIDI : messages d'un clavier, fichiers .mid lus et écrits.
 use crate::params::{TEMPO, tempo};
-use crate::son::{Ev, Morceau};
+use crate::son::{Commun, Ev, Morceau};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering::Relaxed};
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
+
+/// Tous les claviers branchés passent par ici : leurs messages vont au son, et l'écran voit leurs noms.
+pub struct Oreille {
+    commun: Arc<Commun>,
+    debut: Instant,
+    /// Le numéro et le nom de chaque entrée ouverte, et un clavier branché qu'un autre logiciel garde pour lui.
+    entrees: Mutex<(Vec<(usize, String)>, Option<String>)>,
+    /// Celle qui vient de jouer.
+    derniere: AtomicUsize,
+    /// La dernière frappe de chaque touche : son moment, son entrée et sa force.
+    frappes: [AtomicU64; 128],
+}
+
+impl Oreille {
+    pub fn nouvelle(commun: Arc<Commun>) -> Oreille { Oreille { commun, debut: Instant::now(), entrees: Default::default(), derniere: AtomicUsize::new(0), frappes: std::array::from_fn(|_| AtomicU64::new(0)) } }
+
+    /// Un message de l'entrée `k`.
+    pub fn recoit(&self, k: usize, e: Ev) { if !self.double(k, e, self.debut.elapsed().as_millis() as u64) { self.commun.envoie(e); } }
+
+    /// Un clavier à deux entrées, ou relié à la fois par un fil et sans fil, envoie chaque note deux fois : la première seule compte, avec sa fin à elle.
+    fn double(&self, k: usize, e: Ev, ms: u64) -> bool {
+        let (Ev::Note { touche, .. } | Ev::Fin { touche, .. }) = e else { return false };
+        let frappe = &self.frappes[touche as usize & 127];
+        let avant = frappe.load(Relaxed);
+        let autre = avant as u32 >> 8 != k as u32;
+        let Ev::Note { vel, .. } = e else { return autre };
+        self.derniere.store(k, Relaxed);
+        let force = (vel * 127.0) as u64;
+        if autre && avant & 255 == force && ms - (avant >> 32).min(ms) < 30 { return true; }
+        frappe.store(ms << 32 | (k as u64) << 8 | force, Relaxed);
+        false
+    }
+
+    pub fn montre(&self, l: Vec<(usize, String)>, pris: Option<String>) {
+        let Ok(mut e) = self.entrees.lock() else { return };
+        // un clavier débranché ne relâchera jamais ses touches, ni sa molette
+        if e.0.iter().any(|x| l.iter().all(|y| y.0 != x.0)) { self.commun.envoie(Ev::Silence); self.commun.envoie(Ev::Repos); }
+        *e = (l, pris);
+    }
+    pub fn noms(&self) -> Vec<String> { self.entrees.lock().map(|e| e.0.iter().map(|x| x.1.clone()).collect()).unwrap_or_default() }
+    /// Celui qui vient de jouer.
+    pub fn clavier(&self) -> Option<String> { let k = self.derniere.load(Relaxed); self.entrees.lock().ok()?.0.iter().find(|x| x.0 == k).map(|x| x.1.clone()) }
+    pub fn pris(&self) -> Option<String> { self.entrees.lock().ok()?.1.clone() }
+}
+
+#[test]
+fn notes_en_double() {
+    let (commun, rx, _vus) = Commun::nouveau(48_000.0);
+    let o = Oreille::nouvelle(commun);
+    // (entrée, force ou 0 pour la fin, moment), et si le message est un double
+    for (k, force, ms, double) in [
+        (1, 90, 5, false), (2, 90, 6, true), (1, 0, 100, false), (2, 0, 101, true), // deux entrées qui disent la même chose
+        (1, 90, 200, false), (1, 90, 210, false), (2, 70, 211, false), (1, 0, 212, true), (2, 0, 213, false), // une note répétée, puis reprise sur un autre clavier
+        (3, 70, 229, true), (3, 70, 260, false),
+    ] {
+        let e = message(&[0x90, 60, force]).unwrap();
+        assert_eq!(o.double(k, e, ms), double, "{k} {force} {ms}");
+    }
+    assert!(!o.double(2, message(&[0x90, 61, 70]).unwrap(), 261));
+    // un clavier débranché lâche tout, un clavier de plus ne dérange pas
+    let l = |k: &[usize]| k.iter().map(|k| (*k, String::new())).collect();
+    o.montre(l(&[1]), None);
+    o.montre(l(&[1, 2]), None);
+    assert!(rx.try_recv().is_err());
+    o.montre(l(&[2]), None);
+    assert_eq!(rx.try_iter().collect::<Vec<_>>(), [Ev::Silence, Ev::Repos]);
+}
 
 /// Un message court, tel qu'un clavier l'envoie.
 pub fn message(m: &[u8]) -> Option<Ev> {
@@ -10,7 +80,7 @@ pub fn message(m: &[u8]) -> Option<Ev> {
         0x90 if b > 0 => Ev::Note { touche: a, vel: v, canal, id: -1 },
         0x80 | 0x90 => Ev::Fin { touche: a, canal, id: -1 },
         0xA0 => Ev::PressionTouche(a, v),
-        0xB0 => match a { 1 => Ev::Molette(v), 11 => Ev::Expression(v), 64 => Ev::Pedale(b >= 64), 120 => Ev::Arrete, 121 => Ev::Inflexion(0.0), 123..=127 => Ev::Silence, 0 | 6 | 32 | 38 | 96..=101 => return None, _ => Ev::Bouton(a, v) },
+        0xB0 => match a { 1 => Ev::Molette(v), 11 => Ev::Expression(v), 64 => Ev::Pedale(b >= 64), 120 => Ev::Arrete, 121 => Ev::Repos, 123..=127 => Ev::Silence, 0 | 6 | 32 | 38 | 96..=101 => return None, _ => Ev::Bouton(a, v) },
         0xD0 => Ev::Pression(a as f32 / 127.0),
         0xE0 => Ev::Inflexion(((b as i32 * 128 + a as i32 - 8192) as f32 / 8191.0).max(-1.0)),
         _ => return None,

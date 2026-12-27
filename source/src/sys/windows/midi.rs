@@ -1,69 +1,110 @@
 //! Les claviers MIDI sur Windows : tous ouverts, tout le temps, même branchés après.
-use crate::midi::message;
-use crate::son::{Commun, Ev};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
+use crate::midi::{Oreille, message};
+use crate::son::Commun;
+use std::ffi::c_void;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use windows::Win32::Devices::DeviceAndDriverInstallation::*;
 use windows::Win32::Media::Audio::*;
+use windows::Win32::Media::MMSYSERR_ALLOCATED;
+use windows::core::PCWSTR;
 
-pub struct Midi { arret: Arc<AtomicBool>, noms: Arc<Mutex<Vec<String>>>, dernier: Arc<AtomicUsize>, fil: Option<std::thread::JoinHandle<()>> }
+pub struct Midi { pub oreille: Arc<Oreille>, arret: Arc<AtomicBool>, fil: Option<std::thread::JoinHandle<()>> }
 
-/// Une entrée ouverte. Windows garde son adresse pour nous rappeler : elle vit dans une boîte, qui ne bouge pas.
-struct Entree { h: HMIDIIN, k: usize, commun: Arc<Commun>, dernier: Arc<AtomicUsize> }
+/// Une entrée ouverte, et de quoi la reconnaître. Windows garde son adresse pour nous rappeler : elle vit dans une boîte, qui ne bouge pas.
+struct Entree { h: HMIDIIN, k: usize, cle: String, nom: String, oreille: Arc<Oreille> }
+impl Drop for Entree { fn drop(&mut self) { unsafe { midiInReset(self.h); midiInClose(self.h); } } }
 
 unsafe extern "system" fn recu(_: HMIDIIN, quoi: u32, entree: usize, m: usize, _: usize) {
     // 0x3C3 : un message court est arrivé
     if quoi == 0x3C3 && let Some(e) = message(&[m as u8, (m >> 8) as u8, (m >> 16) as u8]) {
         let x = unsafe { &*(entree as *const Entree) };
-        if matches!(e, Ev::Note { .. }) { x.dernier.store(x.k, Relaxed); }
-        x.commun.envoie(e);
+        x.oreille.recoit(x.k, e);
     }
+}
+
+/// Les appareils débranchés depuis le dernier tour. Un clavier qui revient aussitôt retrouve sa place dans la liste, mais son ancienne ligne est morte.
+static PARTIS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+unsafe extern "system" fn parti(_: HCMNOTIFICATION, _: *const c_void, quoi: CM_NOTIFY_ACTION, d: *const CM_NOTIFY_EVENT_DATA, _: u32) -> u32 {
+    if quoi == CM_NOTIFY_ACTION_DEVICEINTERFACEREMOVAL && let Ok(mut p) = PARTIS.lock() && let Ok(l) = unsafe { PCWSTR(&raw const (*d).u.DeviceInterface.SymbolicLink as *const u16).to_string() } { p.push(l.to_lowercase()); }
+    0
 }
 
 impl Midi {
     pub fn demarre(commun: Arc<Commun>) -> Midi {
-        let (arret, noms) = (Arc::new(AtomicBool::new(false)), Arc::new(Mutex::new(Vec::new())));
-        let dernier = Arc::new(AtomicUsize::new(usize::MAX));
-        let (a, n, d) = (arret.clone(), noms.clone(), dernier.clone());
+        let (oreille, arret) = (Arc::new(Oreille::nouvelle(commun)), Arc::new(AtomicBool::new(false)));
+        let (o, a) = (oreille.clone(), arret.clone());
         let fil = std::thread::Builder::new().name("midi".into()).spawn(move || {
-            let mut ouverts: Vec<Box<Entree>> = Vec::new();
-            let mut vus: Vec<String> = Vec::new();
+            let mut guet = HCMNOTIFICATION::default();
+            let filtre = CM_NOTIFY_FILTER { cbSize: size_of::<CM_NOTIFY_FILTER>() as u32, Flags: CM_NOTIFY_FILTER_FLAG_ALL_INTERFACE_CLASSES, FilterType: CM_NOTIFY_FILTER_TYPE_DEVICEINTERFACE, ..Default::default() };
+            unsafe { CM_Register_Notification(&filtre, None, Some(parti), &mut guet); }
+            let (mut ouverts, mut k) = (Vec::<Box<Entree>>::new(), 0);
             while !a.load(Relaxed) {
+                let partis = PARTIS.lock().map(|mut p| std::mem::take(&mut *p)).unwrap_or_default();
                 let l = liste();
-                if l != vus {
-                    ferme(&mut ouverts);
-                    d.store(usize::MAX, Relaxed);
-                    if !vus.is_empty() { commun.envoie(Ev::Silence); }
-                    let mut noms = Vec::new();
-                    for (k, nom) in l.iter().enumerate() {
-                        let mut e = Box::new(Entree { h: HMIDIIN::default(), k: noms.len(), commun: commun.clone(), dernier: d.clone() });
-                        let ici = &*e as *const Entree as usize;
-                        let ok = unsafe { midiInOpen(&mut e.h, k as u32, Some(recu as *const () as usize), Some(ici), CALLBACK_FUNCTION) == 0 && midiInStart(e.h) == 0 };
-                        if ok { ouverts.push(e); noms.push(nom.clone()); }
+                ouverts.retain(|e| l.iter().any(|x| x.1 == e.cle) && !partis.iter().any(|p| e.cle.starts_with(p)));
+                let mut pris = None;
+                for (place, cle, nom) in l {
+                    if ouverts.iter().any(|e| e.cle == cle) { continue; }
+                    k += 1;
+                    let mut e = Box::new(Entree { h: HMIDIIN::default(), k, cle, nom, oreille: o.clone() });
+                    let ici = &*e as *const Entree as usize;
+                    // une entrée qui refuse est retentée à chaque tour, sans déranger les autres
+                    match unsafe { midiInOpen(&mut e.h, place, Some(recu as *const () as usize), Some(ici), CALLBACK_FUNCTION) } {
+                        0 => if unsafe { midiInStart(e.h) } == 0 { ouverts.push(e); },
+                        MMSYSERR_ALLOCATED => pris = Some(e.nom.clone()),
+                        _ => {}
                     }
-                    // un clavier tout juste branché, ou pris par un autre logiciel : on réessaie au prochain tour
-                    vus = if noms.len() == l.len() { l } else { noms.clone() };
-                    if let Ok(mut n) = n.lock() { *n = noms; }
                 }
-                for _ in 0..10 { if !a.load(Relaxed) { std::thread::sleep(Duration::from_millis(100)); } }
+                o.montre(ouverts.iter().map(|e| (e.k, e.nom.clone())).collect(), pris);
+                for _ in 0..10 { if !a.load(Relaxed) && PARTIS.lock().is_ok_and(|p| p.is_empty()) { std::thread::sleep(Duration::from_millis(100)); } }
             }
-            ferme(&mut ouverts);
+            unsafe { CM_Unregister_Notification(guet); }
         }).ok();
-        Midi { arret, noms, dernier, fil }
+        Midi { oreille, arret, fil }
     }
-    /// Celui qui vient de jouer.
-    pub fn clavier(&self) -> Option<String> { self.noms.lock().ok()?.get(self.dernier.load(Relaxed)).cloned() }
-    pub fn noms(&self) -> Vec<String> { self.noms.lock().map(|n| n.clone()).unwrap_or_default() }
 }
 impl Drop for Midi { fn drop(&mut self) { self.arret.store(true, Relaxed); if let Some(f) = self.fil.take() { let _ = f.join(); } } }
 
-fn ferme(l: &mut Vec<Box<Entree>>) { for e in l.drain(..) { unsafe { midiInStop(e.h); midiInReset(e.h); midiInClose(e.h); } } }
+fn mots(t: &[u16]) -> String { String::from_utf16_lossy(t.split(|c| *c == 0).next().unwrap_or(t)) }
 
-fn liste() -> Vec<String> {
+/// L'adresse de l'appareil dans Windows : la même pour toutes ses entrées, et c'est elle qui est annoncée quand on le débranche.
+fn adresse(place: u32) -> String {
     unsafe {
-        (0..midiInGetNumDevs()).filter_map(|k| {
-            let mut c = MIDIINCAPSW::default();
-            (midiInGetDevCapsW(k as usize, &mut c, size_of::<MIDIINCAPSW>() as u32) == 0).then(|| { let n = c.szPname; let f = n.iter().position(|x| *x == 0).unwrap_or(n.len()); String::from_utf16_lossy(&n[..f]) })
-        }).collect()
+        let (h, mut n) = (Some(HMIDIIN(place as usize as _)), 0u32);
+        // DRV_QUERYDEVICEINTERFACESIZE, puis DRV_QUERYDEVICEINTERFACE
+        if midiInMessage(h, 0x80D, Some(&raw mut n as usize), None) != 0 { return String::new(); }
+        let mut t = vec![0u16; n as usize / 2];
+        midiInMessage(h, 0x80C, Some(t.as_mut_ptr() as usize), Some(n as usize));
+        mots(&t).to_lowercase()
     }
+}
+
+/// Les entrées branchées : leur place, de quoi reconnaître chacune, et leur nom.
+fn liste() -> Vec<(u32, String, String)> {
+    let mut l: Vec<(u32, String, String)> = Vec::new();
+    for place in 0..unsafe { midiInGetNumDevs() } {
+        let mut c = MIDIINCAPSW::default();
+        if unsafe { midiInGetDevCapsW(place as usize, &mut c, size_of::<MIDIINCAPSW>() as u32) } != 0 { continue; }
+        let nom = mots(&{ c.szPname });
+        let mut cle = format!("{} {nom}", adresse(place));
+        // des jumeaux que leur pilote ne distingue pas
+        while l.iter().any(|x| x.1 == cle) { cle.push('\''); }
+        l.push((place, cle, nom));
+    }
+    l
+}
+
+/// À lancer à la main, avec un vrai clavier : cargo test --lib claviers_de_ce_pc -- --ignored --nocapture
+#[test]
+#[ignore]
+fn claviers_de_ce_pc() {
+    for (place, cle, nom) in liste() { println!("{place} {nom}\n      {cle}"); }
+    let (commun, moteur) = crate::son::Moteur::nouveau(48_000.0);
+    let m = Midi::demarre(commun);
+    std::thread::sleep(Duration::from_millis(600));
+    println!("ouverts {:?}, pris {:?}", m.oreille.noms(), m.oreille.pris());
+    drop((m, moteur));
 }

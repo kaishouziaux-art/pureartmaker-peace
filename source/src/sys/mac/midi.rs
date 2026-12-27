@@ -1,11 +1,11 @@
 //! Les claviers MIDI sur Mac : tous ouverts, tout le temps, même branchés après.
-use crate::midi::messages;
-use crate::son::{Commun, Ev};
+use crate::midi::{Oreille, messages};
+use crate::son::Commun;
 use objc2_core_foundation::{CFRetained, CFRunLoop, CFString, kCFRunLoopDefaultMode};
 use std::ffi::c_void;
 use std::ptr::{NonNull, null_mut};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::{Duration, Instant};
 
 #[link(name = "CoreMIDI", kind = "framework")]
@@ -21,9 +21,7 @@ unsafe extern "C" {
     fn MIDIObjectGetStringProperty(objet: u32, quoi: *const CFString, s: *mut *mut CFString) -> i32;
 }
 
-pub struct Midi { arret: Arc<AtomicBool>, noms: Arc<Mutex<Vec<String>>>, dernier: Arc<AtomicUsize>, fil: Option<std::thread::JoinHandle<()>> }
-
-struct Oreille { commun: Arc<Commun>, dernier: Arc<AtomicUsize> }
+pub struct Midi { pub oreille: Arc<Oreille>, arret: Arc<AtomicBool>, fil: Option<std::thread::JoinHandle<()>> }
 
 /// Une liste de paquets : leur nombre, puis pour chacun l'heure (8 octets), la longueur (2) et les messages.
 extern "C" fn recu(liste: *const u8, oreille: *mut c_void, k: *mut c_void) {
@@ -32,7 +30,7 @@ extern "C" fn recu(liste: *const u8, oreille: *mut c_void, k: *mut c_void) {
         let mut p = liste.add(4);
         for _ in 0..(liste as *const u32).read_unaligned() {
             let n = (p.add(8) as *const u16).read_unaligned() as usize;
-            messages(std::slice::from_raw_parts(p.add(10), n), |e| { if matches!(e, Ev::Note { .. }) { o.dernier.store(k as usize, Relaxed); } o.commun.envoie(e); });
+            messages(std::slice::from_raw_parts(p.add(10), n), |e| o.recoit(k as usize, e));
             p = p.add(10 + n);
             // sur les puces Apple, chaque paquet commence à une adresse multiple de quatre
             if cfg!(target_arch = "aarch64") { p = p.add(p.align_offset(4)); }
@@ -48,25 +46,19 @@ fn nom(source: u32) -> String {
 
 impl Midi {
     pub fn demarre(commun: Arc<Commun>) -> Midi {
-        let (arret, noms, dernier) = (Arc::new(AtomicBool::new(false)), Arc::new(Mutex::new(Vec::new())), Arc::new(AtomicUsize::new(usize::MAX)));
-        let (a, n, d) = (arret.clone(), noms.clone(), dernier.clone());
+        let (oreille, arret) = (Arc::new(Oreille::nouvelle(commun)), Arc::new(AtomicBool::new(false)));
+        let (o, a) = (oreille.clone(), arret.clone());
         let fil = std::thread::Builder::new().name("midi".into()).spawn(move || unsafe {
-            let o = Oreille { commun, dernier: d };
             let titre = CFString::from_static_str("Peace Melody");
             let (mut client, mut port) = (0, 0);
             if MIDIClientCreate(&*titre, std::ptr::null(), null_mut(), &mut client) != 0 { return; }
-            MIDIInputPortCreate(client, &*titre, recu, &o as *const Oreille as _, &mut port);
-            let mut vus: Vec<u32> = Vec::new();
+            MIDIInputPortCreate(client, &*titre, recu, Arc::as_ptr(&o) as _, &mut port);
+            let mut ouverts: Vec<(u32, String)> = Vec::new();
             while !a.load(Relaxed) {
                 let l: Vec<u32> = (0..MIDIGetNumberOfSources()).map(|k| MIDIGetSource(k)).filter(|s| *s != 0).collect();
-                if l != vus {
-                    for s in &vus { MIDIPortDisconnectSource(port, *s); }
-                    o.dernier.store(usize::MAX, Relaxed);
-                    if !vus.is_empty() { o.commun.envoie(Ev::Silence); }
-                    for (k, s) in l.iter().enumerate() { MIDIPortConnectSource(port, *s, k as _); }
-                    if let Ok(mut n) = n.lock() { *n = l.iter().map(|s| nom(*s)).collect(); }
-                    vus = l;
-                }
+                ouverts.retain(|e| l.contains(&e.0) || { MIDIPortDisconnectSource(port, e.0); false });
+                for s in l { if !ouverts.iter().any(|e| e.0 == s) && MIDIPortConnectSource(port, s, s as usize as _) == 0 { ouverts.push((s, nom(s))); } }
+                o.montre(ouverts.iter().map(|e| (e.0 as usize, e.1.clone())).collect(), None);
                 // c'est pendant cette attente que le Mac nous apprend qu'un clavier arrive ou s'en va
                 let t = Instant::now();
                 CFRunLoop::run_in_mode(kCFRunLoopDefaultMode, 0.3, false);
@@ -74,10 +66,7 @@ impl Midi {
             }
             MIDIClientDispose(client);
         }).ok();
-        Midi { arret, noms, dernier, fil }
+        Midi { oreille, arret, fil }
     }
-    /// Celui qui vient de jouer.
-    pub fn clavier(&self) -> Option<String> { self.noms.lock().ok()?.get(self.dernier.load(Relaxed)).cloned() }
-    pub fn noms(&self) -> Vec<String> { self.noms.lock().map(|n| n.clone()).unwrap_or_default() }
 }
 impl Drop for Midi { fn drop(&mut self) { self.arret.store(true, Relaxed); if let Some(f) = self.fil.take() { let _ = f.join(); } } }

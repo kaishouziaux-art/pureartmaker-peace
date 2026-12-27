@@ -4,6 +4,7 @@ use crate::vue::gpu::Gpu;
 use crate::boucle::{Boucle, Entree, Hote, Raccourci, Toile, tourne};
 use crate::vue::ui::Souris;
 use std::cell::Cell;
+use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::mpsc::{Sender, channel};
 use std::sync::Arc;
@@ -11,8 +12,7 @@ use std::time::Duration;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Dwm::*;
 use windows::Win32::Graphics::Gdi::*;
-use windows::Win32::System::LibraryLoader::{GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, GetModuleHandleExW};
-use windows::Win32::System::Threading::GetCurrentThreadId;
+use windows::Win32::System::LibraryLoader::{GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, GET_MODULE_HANDLE_EX_FLAG_PIN, GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, GetModuleHandleExW};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::Shell::{DragAcceptFiles, DragFinish, DragQueryFileW, HDROP};
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -27,8 +27,8 @@ const PRETE: u32 = WM_APP + 3;
 /// Le plugin prend le clavier le temps d'écrire un nom, ou le rend.
 const CLAVIER: u32 = WM_APP + 4;
 
-/// `ecrit` : pendant qu'un nom s'écrit dans le plugin, celui qui guette ses touches et la fenêtre à qui rendre le clavier.
-pub struct Lien { tx: Sender<Entree>, main: Arc<AtomicBool>, app: bool, dedans: Cell<bool>, plein: Cell<Option<RECT>>, parle: Box<dyn Fn()>, ferme: Arc<AtomicBool>, ecrit: Cell<Option<(HHOOK, HWND)>> }
+/// `ecrit` : un nom s'écrit dans le plugin. `avant` : la fenêtre à qui rendre le clavier ensuite.
+pub struct Lien { tx: Sender<Entree>, main: Arc<AtomicBool>, app: bool, dedans: Cell<bool>, plein: Cell<Option<RECT>>, parle: Box<dyn Fn()>, ferme: AtomicBool, ecrit: Rc<Cell<bool>>, avant: Cell<HWND> }
 impl Lien { fn dit(&self, e: Entree) { let _ = self.tx.send(e); } }
 
 pub struct Fenetre { pub hwnd: HWND, lien: *mut Lien, fin: Arc<AtomicBool>, fil: Option<std::thread::JoinHandle<()>> }
@@ -59,8 +59,8 @@ impl Fenetre {
                 hbrBackground: HBRUSH(GetStockObject(BLACK_BRUSH).0), lpszClassName: PCWSTR(classe.as_ptr()), ..Default::default()
             });
             let (tx, rx) = channel();
-            let (main, fin, ferme) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
-            let lien = Box::into_raw(Box::new(Lien { tx, main: main.clone(), app: parent.is_none(), dedans: false.into(), plein: None.into(), parle, ferme: ferme.clone(), ecrit: None.into() }));
+            let (main, fin) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
+            let lien = Box::into_raw(Box::new(Lien { tx, main: main.clone(), app: parent.is_none(), dedans: false.into(), plein: None.into(), parle, ferme: false.into(), ecrit: Default::default(), avant: Default::default() }));
             let style = if parent.is_some() { WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS } else { WS_OVERLAPPEDWINDOW };
             let (mut r, mut x, mut y) = (RECT { left: 0, top: 0, right: l, bottom: h }, 0, 0);
             if parent.is_none() {
@@ -117,13 +117,14 @@ impl Fenetre {
 impl Drop for Fenetre {
     fn drop(&mut self) {
         self.fin.store(true, Relaxed);
+        unsafe { (*self.lien).ferme.store(true, Relaxed); }
         if let Some(f) = self.fil.take() {
             // le fil de l'image peut attendre celui-ci (redimensionnement) : on continue d'écouter en attendant
             unsafe { let mut m = MSG::default(); while !f.is_finished() { while PeekMessageW(&mut m, Some(self.hwnd), 0, 0, PM_REMOVE).as_bool() { DispatchMessageW(&m); } std::thread::sleep(Duration::from_millis(1)); } }
             let _ = f.join();
         }
         unsafe {
-            clavier(self.hwnd, &*self.lien, false);
+            clavier(self.hwnd, self.lien, false);
             SetWindowLongPtrW(self.hwnd, GWLP_USERDATA, 0);
             let _ = DestroyWindow(self.hwnd);
             drop(Box::from_raw(self.lien));
@@ -142,40 +143,28 @@ impl Toile for Dessus {
     fn clavier(&self, oui: bool) { self.poste(CLAVIER, oui as usize); }
 }
 
-thread_local! {
-    /// La fenêtre du plugin où un nom s'écrit.
-    static PLUME: Cell<HWND> = const { Cell::new(HWND(std::ptr::null_mut())) };
-}
-
-/// Le temps d'écrire un nom, le clavier est au plugin. Ensuite, le logiciel de musique le retrouve là où il était.
-unsafe fn clavier(hwnd: HWND, lien: &Lien, oui: bool) {
+/// Le temps d'écrire un nom, le clavier est au plugin. Un logiciel de musique lit le clavier avant ses plugins : c'est donc nous qui lisons ses messages, comme le fait un menu ouvert. Ensuite, il retrouve le clavier là où il était.
+unsafe fn clavier(hwnd: HWND, lien: *const Lien, oui: bool) {
     unsafe {
-        if let Some((guet, avant)) = lien.ecrit.take() {
-            PLUME.set(HWND::default());
-            let _ = UnhookWindowsHookEx(guet);
-            if GetFocus() == hwnd { let _ = SetFocus(Some(avant)); }
+        let ecrit = (*lien).ecrit.clone();
+        if !oui {
+            if ecrit.replace(false) && GetFocus() == hwnd { let _ = SetFocus(Some((*lien).avant.get())); }
+            return;
         }
-        if oui && !lien.app && let Ok(guet) = SetWindowsHookExW(WH_GETMESSAGE, Some(guette), None, GetCurrentThreadId()) {
-            PLUME.set(hwnd);
-            let avant = SetFocus(Some(hwnd)).or_else(|_| GetParent(hwnd)).unwrap_or_default();
-            lien.ecrit.set(Some((guet, avant)));
-        }
-    }
-}
-
-/// Un logiciel de musique lit le clavier avant ses plugins : les touches qui vont à notre fenêtre, on les lui prend au passage.
-unsafe extern "system" fn guette(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
-    unsafe {
-        // PM_REMOVE est parfois mélangé à d'autres drapeaux, quand l'hôte est débordé : on ne regarde que lui
-        if code >= 0 && w.0 as u32 & PM_REMOVE.0 != 0 {
-            let m = &mut *(l.0 as *mut MSG);
-            if (WM_KEYFIRST..=WM_KEYLAST).contains(&m.message) && m.hwnd == PLUME.get() {
-                let _ = TranslateMessage(m);
-                DispatchMessageW(m);
-                m.message = WM_NULL;
+        if (*lien).app || (*lien).ferme.load(Relaxed) || ecrit.replace(true) { return; }
+        // l'hôte peut nous fermer pendant qu'on lit : `lien` n'existe alors plus, et ce code doit rester en mémoire
+        let _ = GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, PCWSTR(clavier as *const () as *const u16), &mut HMODULE::default());
+        let avant = SetFocus(Some(hwnd)).or_else(|_| GetParent(hwnd)).unwrap_or_default();
+        if ecrit.get() { (*lien).avant.set(avant); }
+        let mut m = MSG::default();
+        while ecrit.get() {
+            match GetMessageW(&mut m, None, 0, 0).0 {
+                -1 => break,
+                // l'hôte s'en va : son tour de lire ce message
+                0 => { PostQuitMessage(m.wParam.0 as i32); break; }
+                _ => { let _ = TranslateMessage(&m); DispatchMessageW(&m); }
             }
         }
-        CallNextHookEx(None, code, w, l)
     }
 }
 
@@ -228,9 +217,9 @@ unsafe extern "system" fn ecoute(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> 
                 if msg == WM_KEYDOWN { if let Some(e) = touche(l, w, true) { lien.dit(e); } return LRESULT(0); }
             }
             WM_KEYUP if lien.app => { if let Some(e) = touche(l, w, false) { lien.dit(e); } return LRESULT(0); }
-            WM_KEYDOWN | WM_KEYUP if lien.ecrit.get().is_some() => return LRESULT(0),
-            WM_CHAR if lien.app || lien.ecrit.get().is_some() => { if let Some(c) = char::from_u32(w.0 as u32) { lien.dit(Entree::Lettre(c)); } return LRESULT(0); }
-            CLAVIER => { clavier(hwnd, lien, w.0 == 1); return LRESULT(0); }
+            WM_KEYDOWN | WM_KEYUP if lien.ecrit.get() => return LRESULT(0),
+            WM_CHAR if lien.app || lien.ecrit.get() => { if let Some(c) = char::from_u32(w.0 as u32) { lien.dit(Entree::Lettre(c)); } return LRESULT(0); }
+            CLAVIER => { clavier(hwnd, p, w.0 == 1); return LRESULT(0); }
             WM_KILLFOCUS => lien.dit(Entree::Perdu),
             WM_DROPFILES => {
                 let h = HDROP(w.0 as _);

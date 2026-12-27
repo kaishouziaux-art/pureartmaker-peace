@@ -208,6 +208,7 @@ impl Hote for App {
             Fait::Licences => licences(),
             Fait::Sortie(k) => { if let Some(s) = &self.son { s.choisit(k); } self.etat.sortie = k; }
             Fait::Langue(fr) => { self.etat.fr = fr; if let Some(s) = self.etat.sorties.first_mut() { *s = (if fr { "Celle de l'ordinateur" } else { "Computer default" }).into(); } }
+            Fait::Apprend(_) if self.etat.midi.is_empty() && self.etat.pris.is_some() => self.annonce("Your keyboard is used by another app: close it first", "Un autre logiciel utilise ton clavier : ferme-le d'abord"),
             Fait::Apprend(_) if self.etat.midi.is_empty() => self.annonce("Plug in a MIDI keyboard first", "Branche d'abord un clavier MIDI"),
             Fait::Apprend(p) => { self.commun.apprend.store(p as u8, Relaxed); self.apprend = Some(p); self.annonce("Now turn a knob on your MIDI keyboard", "Maintenant, tourne un bouton de ton clavier MIDI"); }
             Fait::Renonce => if self.apprend.take().is_some() { self.commun.apprend.store(255, Relaxed); self.message = None; },
@@ -256,7 +257,7 @@ impl Hote for App {
             // les deux derniers dossiers du chemin suffisent pour s'y retrouver
             let mut l: Vec<_> = self.dossier.components().filter(|c| *c != Component::RootDir).map(|c| c.as_os_str().to_string_lossy()).collect();
             self.etat.dossier = l.split_off(l.len().saturating_sub(2)).join(std::path::MAIN_SEPARATOR_STR);
-            if let Some(m) = &self.midi { self.etat.midi = m.noms(); self.etat.clavier = m.clavier(); }
+            if let Some(m) = &self.midi { let o = &m.oreille; (self.etat.midi, self.etat.clavier, self.etat.pris) = (o.noms(), o.clavier(), o.pris()); }
             if let Some(s) = &self.son { let l = s.sorties(); self.etat.sorties.truncate(1); self.etat.sorties.extend(l); self.etat.sortie = s.choix(); }
         }
         &self.etat

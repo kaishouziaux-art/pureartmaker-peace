@@ -72,6 +72,8 @@ pub struct Etat {
     pub midi: Vec<String>,
     /// Celui qui vient de jouer.
     pub clavier: Option<String>,
+    /// Un clavier branché, mais qu'un autre logiciel garde pour lui.
+    pub pris: Option<String>,
     pub sorties: Vec<String>,
     pub sortie: usize,
     pub travail: Travail,
@@ -635,7 +637,7 @@ impl Ui {
         y += 48.0;
         if etat.app {
             nom(p, y, "MIDI");
-            let s = match (&etat.clavier, etat.midi.len()) { (_, 0) => dit("Plug in a keyboard", "Branche un clavier").to_string(), (Some(s), _) => s.clone(), (_, 1) => etat.midi[0].clone(), (_, n) => format!("{n} {}", dit("inputs ready", "entrées prêtes")) };
+            let s = match (&etat.clavier, etat.midi.len()) { (Some(s), _) => s.clone(), _ if etat.pris.is_some() => dit("Used by another app", "Pris par un autre logiciel").to_string(), (_, 0) => dit("Plug in a keyboard", "Branche un clavier").to_string(), (_, 1) => etat.midi[0].clone(), (_, n) => format!("{n} {}", dit("inputs ready", "entrées prêtes")) };
             let mut s = s;
             while largeur(Police::Texte, 20.0, &s) > 226.0 { s.pop(); if !s.ends_with('…') { s.pop(); s.push('…'); } }
             p.texte(Police::Texte, 20.0, axe, y, Cale::Gauche, voile(if etat.midi.is_empty() { CLAIR } else { VERT }, if etat.midi.is_empty() { 0.86 } else { 1.0 } * vif), &s);
@@ -741,7 +743,9 @@ impl Ui {
                 };
                 if etat.app {
                     groupe(self, dit("Sound output", "Sortie du son"), etat.sorties.iter().enumerate().take(7).map(|(k, s)| (Some(Fait::Sortie(k)), s.clone(), k == etat.sortie)).collect());
-                    let mut m = if etat.midi.is_empty() { vec![(None, dit("Plug in a keyboard, it works right away", "Branche un clavier, il marche tout de suite").to_string(), false)] } else { etat.midi.iter().take(4).map(|s| (None, s.clone(), true)).collect() };
+                    let mut m: Vec<_> = etat.midi.iter().take(4).map(|s| (None, s.clone(), true)).collect();
+                    if let Some(s) = &etat.pris { m.push((None, format!("{s}{}", dit(": used by another app", " : pris par un autre logiciel")), false)); }
+                    if m.is_empty() { m.push((None, dit("Plug in a keyboard, it works right away", "Branche un clavier, il marche tout de suite").to_string(), false)); }
                     m.push((None, dit("Right-click a blade of grass to link it to a knob", "Clic droit sur un brin d'herbe : lie-le à un bouton du clavier").to_string(), false));
                     groupe(self, "MIDI", m);
                 }

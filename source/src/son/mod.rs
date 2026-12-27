@@ -32,6 +32,8 @@ pub enum Ev {
     Bouton(u8, f32),
     /// Un réglage de la liste change : pour rejouer un enregistrement à l'identique.
     Reglage(u8, f32),
+    /// Les molettes et la pédale reviennent à leur place.
+    Repos,
     /// Relâche tout, en douceur.
     Silence,
     /// Coupe tout, effets compris.
@@ -258,9 +260,15 @@ impl Moteur {
         if sr == self.sr { return; }
         self.sr = sr;
         self.commun.sr.store(sr.to_bits(), Relaxed);
-        self.fx = Effets::nouveaux(sr);
-        self.nature = Nature::nouvelle(sr);
+        self.repart();
+    }
+
+    /// Repart du silence : plus rien ne sonne, pas même la fin d'un écho. À appeler hors du rendu.
+    pub fn repart(&mut self) {
+        self.silence();
+        (self.fx, self.nature) = (Effets::nouveaux(self.sr), Nature::nouvelle(self.sr));
         for v in &mut self.voix { *v = Voix::default(); }
+        (self.lp_loin, self.eclat, self.calme) = ([0.0; 2], [[0.0; 2]; 2], 1e9);
         self.cale();
     }
 
@@ -368,6 +376,11 @@ impl Moteur {
         for t in &self.commun.touches { t.store(0, Relaxed); }
     }
 
+    fn marche(&mut self, p: bool) {
+        self.pedale = p;
+        if !p { while let Some(i) = self.tenues.iter().position(|t| t.pedale) { self.enleve(i); } }
+    }
+
     /// `lecteur` : la note vient d'un morceau, elle n'est pas transformée en accord.
     fn recoit(&mut self, e: Ev, lecteur: bool) {
         self.montre(Quoi::Entree(e));
@@ -393,9 +406,11 @@ impl Moteur {
             Ev::Fin { touche, .. } => {
                 if let Some(i) = self.tenues.iter().position(|t| t.touche == touche && !t.pedale) { if self.pedale { self.tenues[i].pedale = true; } else { self.enleve(i); } }
             }
-            Ev::Pedale(p) => {
-                self.pedale = p;
-                if !p { while let Some(i) = self.tenues.iter().position(|t| t.pedale) { self.enleve(i); } }
+            Ev::Pedale(p) => self.marche(p),
+            Ev::Repos => {
+                (self.inflexion, self.molette, self.pression, self.expression) = (0.0, 0.0, 0.0, 1.0);
+                for v in &mut self.voix { v.pression = 0.0; }
+                self.marche(false);
             }
             Ev::Inflexion(v) => self.inflexion = v.clamp(-1.0, 1.0) * 2.0,
             Ev::Molette(v) => self.molette = v.clamp(0.0, 1.0),
@@ -668,6 +683,9 @@ mod essais {
                 assert!(tourne(&mut m, 0.8, &[(10, note(60)), (200, note(64))]) > 0.02, "{} muet", LIEUX[l].nom.0);
                 tourne(&mut m, 40.0, &[(0, fin(60)), (900, fin(64))]);
                 assert_eq!(tourne(&mut m, 0.5, &[]), 0.0, "{} ne s'arrête pas", LIEUX[l].nom.0);
+                tourne(&mut m, 0.8, &[(10, note(60))]);
+                m.repart();
+                assert!((0..50).all(|_| tourne(&mut m, 0.01, &[]) == 0.0), "{} traîne", LIEUX[l].nom.0);
             }
         });
     }
@@ -700,6 +718,8 @@ mod essais {
         assert_eq!(tenues(&m), 1);
         tourne(&mut m, 0.1, &[(0, Ev::Pedale(false))]);
         assert_eq!(tenues(&m), 0);
+        tourne(&mut m, 0.1, &[(0, Ev::Pedale(true)), (0, Ev::Molette(1.0)), (1, note(60)), (900, fin(60)), (901, Ev::Repos)]);
+        assert_eq!((tenues(&m), m.molette, m.expression), (0, 0.0, 1.0));
         c.p.ecrit(ACCORDS, 0.5);
         tourne(&mut m, 0.1, &[(0, note(58))]);
         let mut l: Vec<u8> = m.voix.iter().filter(|v| v.tenue()).map(|v| v.touche).collect();
@@ -715,6 +735,25 @@ mod essais {
         tourne(&mut m, 0.2, &[(0, Ev::Silence)]);
         assert_eq!((tenues(&m), m.tenues.len()), (0, 0));
         assert!(c.touches.iter().all(|t| t.load(Relaxed) == 0));
+    }
+
+    /// Une note tenue par la pédale sonne exactement comme une note tenue par le doigt.
+    #[test]
+    fn pedale_comme_le_doigt() {
+        chaque_lieu(|l| {
+            let son = |evs: &[(u32, Ev)]| {
+                let (c, mut m) = Moteur::nouveau(48_000.0);
+                for (p, v) in c.p.va(l, true, true) { c.p.ecrit(p, v); }
+                m.cale();
+                let (mut g, mut d) = (vec![0.0; 192_000], vec![0.0; 192_000]);
+                m.rend(&mut g, &mut d, evs, None);
+                g
+            };
+            // un geste sans effet au même moment : le son est calculé par les mêmes blocs
+            let doigt = son(&[(0, note(60)), (9600, Ev::Molette(0.0))]);
+            assert!(doigt == son(&[(0, Ev::Pedale(true)), (0, note(60)), (9600, fin(60))]), "{}", LIEUX[l].nom.0);
+            assert!(doigt != son(&[(0, note(60)), (9600, fin(60))]));
+        });
     }
 
     /// La première note d'un fichier s'entend, même ouvert dans un lieu qui a un arpège.
