@@ -47,7 +47,7 @@ fn page(i: &Pose, fr: bool) -> Page {
     match (i.etape, i.retire) {
         (Etape::Attend, false) => {
             let (titre, lignes) = match i.deja {
-                None => (d("The forest is asleep. Wake it up.", "La forêt dort. Réveille-la."), vec![d("A synth that grows in the forest: 8 places, 8 sounds.", "Un synthé qui pousse dans la forêt : 8 lieux, 8 sons."), d("For FL Studio, Ableton Live, Cubase and the others.", "Pour FL Studio, Ableton Live, Cubase et les autres.")]),
+                None => (d("The forest is asleep. Wake it up.", "La forêt dort. Réveille-la."), vec![d("A synth that grows in the forest: 8 places, 56 sounds.", "Un synthé qui pousse dans la forêt : 8 lieux, 56 sons."), d("For FL Studio, Ableton Live, Cubase and the others.", "Pour FL Studio, Ableton Live, Cubase et les autres.")]),
                 Some(false) => (d("A new version is here.", "Une nouvelle version est là."), vec![d("Your projects and your settings stay as they are.", "Tes projets et tes réglages ne changent pas.")]),
                 _ => (d("Peace Melody is already installed.", "Peace Melody est déjà installé."), etapes(i.logiciel, fr)),
             };

@@ -129,6 +129,8 @@ pub fn app(fichier: &Path) {
 pub fn lance(fichier: &Path, hote: impl Hote, son: Son) {
     let journal = fichier.with_extension("erreur.txt");
     let _ = std::fs::remove_file(&journal);
+    let gardes = crate::sons::AILLEURS.get_or_init(|| fichier.with_extension("sons.txt"));
+    let _ = std::fs::remove_file(gardes);
     if let Err(e) = joue(fichier, hote, son) { let _ = std::fs::write(journal, e); std::process::exit(1); }
 }
 

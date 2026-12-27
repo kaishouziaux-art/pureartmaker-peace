@@ -339,7 +339,7 @@ vec4 peint(vec2 p, vec2 q, vec4 r, vec4 a, vec4 b, vec4 c, vec4 d) {
         o *= 0.55 + 0.45 * smoothstep(0.10, 0.34, l0);
         /* la lumiere des notes court sous l'ecorce et sort par les fentes */
         float fente = 1.0 - smoothstep(0.10, 0.42, l0);
-        o += b.rgb * (alb * 5.5 + v3(0.10) + v3(1.10) * fente * fente) * (0.35 + 0.65 * N.z);
+        o += b.rgb * (alb * 3.6 + v3(0.03) + v3(0.95) * fente * fente) * (0.25 + 0.75 * N.z);
         o *= 1.0 + 0.45 * c.w;
         return vec4(montre(o) * f, f) * b.a;
     }
@@ -496,7 +496,12 @@ vec4 peint(vec2 p, vec2 q, vec4 r, vec4 a, vec4 b, vec4 c, vec4 d) {
         float l = dot(q, q);
         return vec4(b.rgb, c.x) * max(exp(-l * 4.0) - 0.0183, 0.0) * b.a;
     }
-    if (g < 9.5) { return vec4(pow(ambiance(p), v3(0.62)) * b.rgb, 1.0) * b.a; }   /* toute l'image, floue */
+    if (g < 9.5) {                /* toute l'image, floue. c.x : vue de tout pres, les couleurs montent et la lumiere prend celle du soleil au lieu de blanchir */
+        vec3 t = pow(ambiance(p), v3(0.62)), s = u[8].rgb / max(max(u[8].x, u[8].y), max(u[8].z, 0.01));
+        float l = lum(t);
+        t = mix(t, max(mix(v3(l), t, 1.45), v3(0.0)) * mix(v3(1.0), pow(s, v3(1.6)), smoothstep(0.20, 0.80, l)), c.x);
+        return vec4(t * b.rgb, 1.0) * b.a;
+    }
     return vec4(tex0(p, 0.0).rgb, 1.0);   /* toute l'image */
 }
 "#;

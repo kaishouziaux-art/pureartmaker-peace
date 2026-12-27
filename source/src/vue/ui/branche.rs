@@ -1,6 +1,7 @@
 //! La branche : tout l'instrument sur un seul rameau. On tire une feuille, elle pousse et le son change ; on plie le bois, la note change de forme.
 use super::*;
 use crate::son::{enveloppe, voix::bruit};
+use crate::sons::TENUS;
 use std::f32::consts::{PI, TAU};
 
 /// Une feuille, un réglage. En haut ce dont le son est fait, en bas comment il bouge.
@@ -85,6 +86,13 @@ impl Bois {
 /// La lumière d'une note : elle court sur le bois en suivant la vraie enveloppe.
 struct Bille { touche: usize, age: f32, x: f32, e: f32 }
 
+/// Un son d'avant : son lieu, son nom, ses réglages.
+pub struct Avant { pub lieu: usize, pub nom: String, pub v: [f32; 25] }
+impl Avant {
+    fn maintenant(commun: &Commun) -> Avant { let lieu = commun.p.cran(LIEU); Avant { lieu, nom: commun.p.nom(lieu), v: TENUS.map(|p| commun.p.lit(p)) } }
+    fn pareil(&self, commun: &Commun) -> bool { self.lieu == commun.p.cran(LIEU) && self.v.iter().zip(TENUS).all(|(v, p)| *v == commun.p.lit(p)) }
+}
+
 #[derive(Default)]
 pub struct Branche {
     cadre: Cadre,
@@ -97,11 +105,14 @@ pub struct Branche {
     /// Le mot d'un nœud, au-dessus (-1) ou au-dessous (1).
     cotes: [f32; 4],
     billes: Vec<Bille>,
-    /// Le coup de vent, de 1 à 0.
+    /// Le coup de vent, de 1 à 0, le temps depuis qu'il s'est levé, et le chemin que l'air a fait.
     vent: f32,
+    vole: Option<f32>,
+    air: f32,
     hasard: u32,
-    /// Les sons d'avant chaque coup de vent.
-    avant: Vec<Vec<(usize, f32)>>,
+    /// Les sons d'avant chaque geste, et le moment du dernier cran de molette.
+    avant: Vec<Avant>,
+    molette: f32,
     /// Pied et direction de chaque feuille, pour la souris.
     pieds: [[f32; 2]; 16],
     axes: [[f32; 2]; 16],
@@ -121,11 +132,18 @@ impl Branche {
     pub fn noeud(&self, j: usize, commun: &Commun) -> [f32; 2] { self.cadre.noeuds(enveloppe_de(commun))[j] }
     pub fn tire(&self, j: usize, x: f32, y: f32, commun: &Commun) -> Vec<(usize, f32)> { self.cadre.plie(j, x, y, enveloppe_de(commun)) }
 
+    /// Avant un geste : le son tel qu'il est.
+    pub fn retiens(&mut self, commun: &Commun) { if self.avant.len() >= 50 { self.avant.remove(0); } self.avant.push(Avant::maintenant(commun)); }
+    /// Une suite de crans de molette ne fait qu'un geste.
+    pub fn retiens_molette(&mut self, commun: &Commun, temps: f32) { if temps - self.molette > 0.7 { self.retiens(commun); } self.molette = temps; }
+    pub fn peut_revenir(&self) -> bool { !self.avant.is_empty() }
+    /// Le son d'avant le dernier geste.
+    pub fn revient(&mut self, commun: &Commun) -> Option<Avant> { while let Some(a) = self.avant.pop() { if !a.pareil(commun) { return Some(a); } } None }
+
     /// Le vent essaie quelque chose. Le hasard est tenu : il reste toujours une voix, et jamais un sifflement qui fait mal.
     pub fn souffle(&mut self, commun: &Commun, temps: f32) -> Vec<(usize, f32)> {
         let (lieu, tous) = (commun.p.cran(LIEU), NOEUDS.into_iter().chain(FEUILLES));
-        if self.avant.len() < 50 { self.avant.push(tous.clone().map(|p| (p, commun.p.lit(p))).collect()); }
-        self.vent = 1.0;
+        (self.vent, self.vole) = (1.0, Some(0.0));
         self.hasard ^= temps.to_bits() | 1;
         let h = &mut self.hasard;
         for _ in 0..8 { bruit(h); }
@@ -156,8 +174,6 @@ impl Branche {
             (p, tombe(p, v))
         }).collect()
     }
-    /// Le son d'avant le dernier coup de vent.
-    pub fn revient(&mut self) -> Vec<(usize, f32)> { self.avant.pop().unwrap_or_default() }
 }
 
 impl Ui {
@@ -173,8 +189,12 @@ impl Ui {
         b.cadre = Cadre { k: vl / 1600.0, dy: (vh - 900.0) * 0.45 };
         let (k, t, lit) = (b.cadre.k, self.temps, |i: usize| commun.p.lit(i));
         b.pousse = if ouverte { (b.pousse + dt / 1.1).min(1.0) } else { (b.pousse - dt / 0.35).max(0.0) };
-        if !ouverte { b.avant.clear(); }
+        let a = a.min(b.pousse * 3.0);
         b.vent *= (-dt / 0.7).exp();
+        b.vole = b.vole.map(|v| v + dt).filter(|v| *v < 4.0);
+        b.air += dt * (9.0 + 700.0 * b.vent);
+        // un clic qui n'a rien changé ne compte pas comme un geste
+        if !self.occupe() { while b.avant.last().is_some_and(|a| a.pareil(commun)) { b.avant.pop(); } }
         let front = (1.0 - (1.0 - b.pousse).powi(3)) * (vl + 260.0);
         let tire = matches!(self.tient, Tient::Noeud { .. });
         for (r, q) in b.bois.iter_mut().zip(NOEUDS) { r.vers(lit(q), if tire { 6.0 } else { 3.2 }, if tire { 0.6 } else { 0.34 }, dt); }
@@ -205,14 +225,42 @@ impl Ui {
             } else { let f = (-dt / relache.max(0.06)).exp(); l.x += (n[3][0] + 60.0 * k - l.x) * (1.0 - f); l.e *= f; }
         }
         b.billes.retain(|l| l.e > 0.012);
-        let billes: Vec<[f32; 3]> = b.billes.iter().map(|l| [l.x, bois.y(l.x), l.e]).collect();
+        // les notes d'un accord font une seule lumière, à peine plus forte
+        let foule = |x: f32| b.billes.iter().map(|l| (-((l.x - x) / 40.0).powi(2)).exp()).sum::<f32>().max(1.0);
+        let billes: Vec<[f32; 3]> = b.billes.iter().map(|l| [l.x, bois.y(l.x), l.e * foule(l.x).powf(-0.8)]).collect();
         let c = scene.note();
+        let au_sort = |j: usize, k: f32| ((j as f32 * 12.9898 + k * 78.233).sin() * 43758.547).rem_euclid(1.0);
+
+        // du pollen dans l'air ; la nuit, il luit comme les lucioles
+        let (nuit, soleil) = (scene.u[4][0], scene.u[8]);
+        for j in 0..38 {
+            let h = |k: f32| au_sort(j, k);
+            let x = (h(1.0) * (vl + 80.0) + b.air * (0.45 + 0.9 * h(2.0))).rem_euclid(vl + 80.0) - 40.0;
+            let y = 40.0 + h(3.0) * (vh - 240.0) + 20.0 * (t * (0.25 + 0.4 * h(4.0)) + j as f32).sin();
+            let (r, f) = (2.4 + 8.0 * h(5.0).powi(4), 0.35 + 0.65 * (0.5 + 0.5 * (t * (0.5 + h(6.0)) + j as f32 * 1.7).sin()));
+            let l: [f32; 3] = std::array::from_fn(|i| soleil[i] * (1.0 - nuit) + c[i] * nuit);
+            p.forme(8.0, [x, y, r, r], 0.0, [l[0], l[1], l[2], 0.60 * f * a], [0.0; 4], [0.0; 4]);
+        }
+        // le coup de vent emporte des feuilles, les plus proches tout près de l'objectif
+        let vole = b.vole;
+        let volent = |p: &mut Pinceau, devant: bool| for j in 0..26 {
+            let (Some(v), h) = (vole, |k: f32| au_sort(j + 60, k)) else { return };
+            let pres = h(1.0);
+            let u = (v - 1.1 * h(2.0)) * (0.42 + 0.55 * pres);
+            if (pres > 0.74) != devant || !(0.0..1.0).contains(&u) { continue; }
+            let x = -170.0 + (vl + 340.0) * u * (0.72 + 0.28 * u);
+            let y = 70.0 + (vh - 330.0) * h(3.0) - 190.0 * h(4.0) * (u * PI).sin() + 30.0 * (u * 8.0 + TAU * h(5.0)).sin();
+            let tourne = TAU * h(6.0) + u * (4.0 + 9.0 * h(7.0)) * if j % 2 == 0 { 1.0 } else { -1.0 };
+            p.feuille(12.0, [x, y], 30.0 + 200.0 * pres.powi(4), tourne, 0.55 + 0.45 * (u * 11.0 + j as f32).cos().abs(), a * if devant { 0.86 } else { 1.0 }, [(j % 6) as f32, 1.0, 0.55 * (u * 13.0 + j as f32).sin(), 0.9], [0.0, 0.0, 0.0, if devant { 2.6 } else { 0.9 * (1.0 - pres) }]);
+        };
 
         // derrière, des feuilles floues : la forêt continue
         for (j, (x, y, l, an)) in [(0.03, 300.0, 330.0, 1.9), (0.22, 700.0, 380.0, 0.5), (0.47, 260.0, 300.0, 3.6), (0.70, 720.0, 420.0, -0.5), (0.93, 330.0, 360.0, 4.2), (1.0, 720.0, 400.0, -0.9)].into_iter().enumerate() {
             let j = j as f32;
             p.feuille(12.0, [x * vl, y + b.cadre.dy], l * (0.7 + 0.3 * b.pousse), an + 0.03 * (t * 0.5 + j * 1.9).sin() + 0.1 * b.vent * (t * 5.0 + j).sin(), 1.0, 0.62 * a, [j, 1.0, 0.10, 0.10], [0.0, 0.0, 0.0, 4.2]);
         }
+
+        volent(p, false);
 
         // chaque feuille : où elle pousse, où elle penche
         let mut vues = [([0.0f32; 2], 0.0f32, 0.0f32, 0.0f32); 16];
@@ -257,7 +305,7 @@ impl Ui {
             // au bout qui pousse, le bois finit en pointe
             let pointe = ((front - x) / 150.0).clamp(0.0, 1.0).sqrt();
             let r = bois.rayon(x) * pointe;
-            let lu = billes.iter().map(|l| l[2] * (-((l[0] - x) / 46.0).powi(2)).exp()).sum::<f32>().min(1.3);
+            let lu = billes.iter().map(|l| l[2] * (-((l[0] - x) / 58.0).powi(2)).exp()).sum::<f32>().min(1.0);
             let j = proche(x);
             let chaud = self.noeud_chaud(j) * (-((n[j][0] - x) / 90.0).powi(2)).exp();
             p.forme(11.0, [x, bois.y(x), 6.2, r + 7.0], pente.atan(), [c[0] * lu, c[1] * lu, c[2] * lu, 1.0], [r * e, chemin, e, chaud], [(bois.rayon(x + 3.0) - bois.rayon(x - 3.0)) * pointe / 6.0 / e, 0.0, 0.0, 0.0]);
@@ -268,8 +316,8 @@ impl Ui {
 
         for l in &billes {
             let f = l[2] * a;
-            p.forme(8.0, [l[0], l[1], 74.0, 74.0], 0.0, [c[0] * 0.55, c[1] * 0.55, c[2] * 0.55, f], [0.0; 4], [0.0; 4]);
-            p.forme(8.0, [l[0], l[1], 17.0, 17.0], 0.0, [0.6 + c[0], 0.6 + c[1], 0.6 + c[2], (f * 1.6).min(1.0)], [0.0; 4], [0.0; 4]);
+            p.forme(8.0, [l[0], l[1], 92.0, 92.0], 0.0, [c[0] * 0.34, c[1] * 0.34, c[2] * 0.34, f], [0.0; 4], [0.0; 4]);
+            p.forme(8.0, [l[0], l[1], 15.0, 15.0], 0.0, [0.45 + 0.6 * c[0], 0.45 + 0.6 * c[1], 0.45 + 0.6 * c[2], (f * 1.7).min(1.0)], [0.0; 4], [0.0; 4]);
         }
 
         // la dernière zone gagne : le bois d'abord, puis les feuilles, puis les nœuds
@@ -299,26 +347,30 @@ impl Ui {
             b.cotes[j] += (if loin(118.0) > loin(211.0) { -1.0 } else { 1.0 } - b.cotes[j]) * (1.0 - (-dt / 0.12).exp());
             let (haut, net) = (b.cotes[j] < 0.0, b.cotes[j].abs().powi(2));
             p.goutte(x, y, 15.0 + 3.0 * c, c, self.tremble[q].max(if j == 1 { self.tremble[MAINTIEN] } else { 0.0 }), vu);
-            let ty = y + if haut { -34.0 } else { 52.0 };
-            p.halo(x, ty - 7.0, 62.0, 24.0, 0.50 * net * vu);
-            p.texte(Police::Texte, 21.0, x, ty, Cale::Centre, voile(VERT, net * vu), if fr { LISTE[q].fr } else { LISTE[q].en });
+            // et il s'écarte un peu de la feuille la plus proche
+            let d = if haut { 118.0 } else { 211.0 };
+            let entre = ((((x / k - d) / 186.0).floor() + 0.5) * 186.0 + d) * k;
+            let (tx, ty) = (x + (entre - x).clamp(-26.0, 26.0), y + if haut { -34.0 } else { 52.0 });
+            p.halo(tx, ty - 7.0, 62.0, 24.0, 0.50 * net * vu);
+            p.texte(Police::Texte, 21.0, tx, ty, Cale::Centre, voile(VERT, net * vu), if fr { LISTE[q].fr } else { LISTE[q].en });
             if c > 0.02 {
                 let s = regles(j).iter().map(|&q| texte(q, lit(q), fr)).collect::<Vec<_>>().join(", ");
                 let ty = ty + if haut { -27.0 } else { 27.0 };
-                p.halo(x, ty - 7.0, 86.0, 28.0, 0.66 * c * net * vu);
-                p.texte(Police::Texte, 23.0, x, ty, Cale::Centre, voile(CLAIR, c * net * vu), &s);
+                p.halo(tx, ty - 7.0, 86.0, 28.0, 0.66 * c * net * vu);
+                p.texte(Police::Texte, 23.0, tx, ty, Cale::Centre, voile(CLAIR, c * net * vu), &s);
             }
             if ouverte { self.zone(Zone::Noeud(j), [x - 30.0, y - 30.0, x + 30.0, y + 30.0]); }
         }
+        volent(p, true);
 
         // en haut : le lieu, et ce qu'on peut faire
         let ici = commun.p.cran(LIEU);
         let lg = p.texte(Police::Titre, 66.0, MARGE - 3.0, 92.0, Cale::Gauche, voile(CLAIR, a), &texte(LIEU, valeur(LIEU, ici), fr));
-        p.texte(Police::Texte, 21.0, MARGE, 122.0, Cale::Gauche, voile(VERT, a), if fr { LIEUX[ici].son.1 } else { LIEUX[ici].son.0 });
-        if ouverte { self.zone(Zone::Lieu(ici), [MARGE - 12.0, 38.0, MARGE + lg + 10.0, 104.0]); }
-        let mut boutons = vec![(Zone::Ferme, dit("Back to the forest", "Retour à la forêt"), 0), (Zone::Fait(Fait::Ecoute), if etat.joue { "Stop" } else { dit("Listen", "Écouter") }, 1), (Zone::Vent, dit("Gust of wind", "Coup de vent"), 0)];
-        if !b.avant.is_empty() { boutons.push((Zone::Revient, dit("Undo", "Annuler"), 0)); }
         self.branche = b;
+        self.nom_du_son(p, commun, ici, 122.0, a, ouverte);
+        if ouverte { self.zone(Zone::Lieu(ici), [MARGE - 12.0, 38.0, MARGE + lg + 10.0, 97.0]); }
+        let mut boutons = vec![(Zone::Ferme, dit("Back to the forest", "Retour à la forêt"), 0), (Zone::Fait(Fait::Ecoute), if etat.joue { "Stop" } else { dit("Listen", "Écouter") }, 1), (Zone::Vent, dit("Gust of wind", "Coup de vent"), 0)];
+        self.fin_de_barre(&mut boutons, self.son_ici(commun).1);
         self.barre(p, etat, boutons, vl, a);
     }
 }

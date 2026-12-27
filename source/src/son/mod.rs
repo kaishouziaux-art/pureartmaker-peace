@@ -475,6 +475,9 @@ impl Moteur {
         // plus on ajoute de matières, plus chacune s'efface : le son s'épaissit sans devenir beaucoup plus fort
         let force = |corps: f32, sub: f32, cloche: f32| 0.25 * ((corps * t.voyelles()).powi(2) + sub * sub) + cloche * cloche * t.eclat();
         let trop = force(s(CORPS), sub, cloche) / force(t.nappe.3, t.grave.1, if t.cloche > 0.0 { 1.0 } else { 0.0 });
+        // une note courte a moins de temps pour se faire entendre : elle part plus fort. Le son du lieu, lui, ne bouge pas
+        let energie = |d: f32, m: f32| { let e = |d: f32| d * (1.0 - (-0.6 / d).exp()); m * m * 0.6 + 2.0 * m * (1.0 - m) * e(d) + (1.0 - m).powi(2) * e(0.5 * d) };
+        let courte = (energie(t.enveloppe.0, t.enveloppe.1) / energie(vrai(DECLIN, s(DECLIN)), s(MAINTIEN))).clamp(1.0, 10.0);
         let (resonance, balayage) = (vrai(RESONANCE, s(RESONANCE)), vrai(BALAYAGE, s(BALAYAGE)));
         // un filtre grand ouvert ne peut ni siffler ni balayer : ces deux feuilles le ramènent là où on l'entend
         let siffle = (resonance / t.filtre.1).max(1.0).log2() * 0.25;
@@ -504,7 +507,7 @@ impl Moteur {
             unisson: 1.0 + cran(ESSAIM, s(ESSAIM)) as f32,
             largeur: s(LARGEUR),
             glisse: vrai(GLISSE, s(GLISSE)),
-            gain: t.gain * trop.max(1.0).powf(-0.3) * (-0.6 * siffle).exp2(),
+            gain: t.gain * trop.max(1.0).powf(-0.3) * courte.powf(0.3) * (-0.6 * siffle).exp2(),
         }
     }
 

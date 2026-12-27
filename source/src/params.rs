@@ -243,10 +243,16 @@ type Retenu = [f32; NB];
 fn retenu(lieu: usize) -> Retenu { RETENUS.map(|i| origine(lieu, i)) }
 
 /// Valeurs partagées entre le son, l'image et l'hôte.
-pub struct Valeurs { v: [AtomicU32; N], /** Jamais touché par le son. */ lieux: Mutex<[Retenu; 8]> }
+pub struct Valeurs {
+    v: [AtomicU32; N],
+    /// Jamais touché par le son.
+    lieux: Mutex<[Retenu; 8]>,
+    /// Le son choisi dans chaque lieu, par son nom anglais. Vide : celui du lieu.
+    noms: Mutex<[String; 8]>,
+}
 
 impl Default for Valeurs {
-    fn default() -> Valeurs { Valeurs { v: std::array::from_fn(|i| AtomicU32::new(origine(0, i).to_bits())), lieux: Mutex::new(std::array::from_fn(retenu)) } }
+    fn default() -> Valeurs { Valeurs { v: std::array::from_fn(|i| AtomicU32::new(origine(0, i).to_bits())), lieux: Mutex::new(std::array::from_fn(retenu)), noms: Default::default() } }
 }
 
 impl Valeurs {
@@ -254,13 +260,16 @@ impl Valeurs {
     pub fn ecrit(&self, i: usize, v: f32) { if v.is_finite() { self.v[i].store(v.clamp(0.0, 1.0).to_bits(), Relaxed) } }
     pub fn cran(&self, i: usize) -> usize { cran(i, self.lit(i)) }
     fn lieux(&self) -> MutexGuard<'_, [Retenu; 8]> { self.lieux.lock().unwrap_or_else(|e| e.into_inner()) }
+    fn noms(&self) -> MutexGuard<'_, [String; 8]> { self.noms.lock().unwrap_or_else(|e| e.into_inner()) }
+    pub fn nom(&self, lieu: usize) -> String { self.noms()[lieu].clone() }
+    pub fn nomme(&self, lieu: usize, nom: &str) { self.noms()[lieu] = nom.into(); }
 
     /// Change de lieu : celui qu'on quitte garde ses réglages, l'autre retrouve les siens. Rend les réglages à prendre, le lieu en premier.
     /// `neuf` : ceux d'origine. `libre` : faux quand un morceau est ouvert, l'arpège et le tempo du moment sont alors les siens, pas ceux du lieu.
     pub fn va(&self, lieu: usize, neuf: bool, libre: bool) -> Vec<(usize, f32)> {
         let (mut l, ici) = (self.lieux(), self.cran(LIEU));
         for (k, p) in RETENUS.into_iter().enumerate() { if libre || !matches!(p, ARPEGE | TEMPO) { l[ici][k] = self.lit(p); } }
-        if neuf { l[lieu] = retenu(lieu); }
+        if neuf { l[lieu] = retenu(lieu); self.nomme(lieu, ""); }
         std::iter::once((LIEU, valeur(LIEU, lieu))).chain(RETENUS.into_iter().zip(l[lieu])).collect()
     }
 
@@ -269,6 +278,7 @@ impl Valeurs {
         let mut s = String::from("PEACE MELODY 1\n");
         for (i, p) in LISTE.iter().enumerate().filter(|(i, _)| reglable(*i)) { s += &format!("{}={}\n", p.cle, self.lit(i)); }
         for (k, l) in self.lieux().iter().enumerate() { s += &format!("lieu{k}={}\n", l.map(|v| v.to_string()).join(" ")); }
+        for (k, n) in self.noms().iter().enumerate().filter(|n| !n.1.is_empty()) { s += &format!("son{k}={n}\n"); }
         s
     }
     /// Les vieux projets s'ouvrent toujours : ce qu'ils ne disent pas prend la valeur de départ du lieu, et leur son ne change pas.
@@ -278,6 +288,7 @@ impl Valeurs {
         let mut l = self.lieux();
         for (k, r) in l.iter_mut().enumerate() {
             *r = retenu(k);
+            self.nomme(k, cherche(&format!("son{k}")).unwrap_or(""));
             for (a, v) in r.iter_mut().zip(cherche(&format!("lieu{k}")).unwrap_or("").split_whitespace()) { if let Ok(v) = v.parse::<f32>() && v.is_finite() { *a = v.clamp(0.0, 1.0); } }
         }
         for i in (0..N).filter(|i| reglable(*i)) {
@@ -313,8 +324,12 @@ fn aller_retour() {
     va(&b, 7, false, false);
     assert_eq!((b.lit(LUMIERE), b.lit(CLOCHE), texte(TEMPO, b.lit(TEMPO), false)), (0.9, 0.31, "240 BPM".to_string()));
     va(&b, 7, false, true);
+    b.nomme(6, "Acid dew");
+    b.nomme(7, "Harmonium");
+    assert!(a.charge(&b.sauve()));
     va(&b, 6, true, true);
     assert_eq!((b.lit(NUIT), bpm(b.lit(TEMPO))), (0.0, 132.0));
+    assert_eq!([a.nom(0), a.nom(6), a.nom(7), b.nom(6), b.nom(7)], ["", "Acid dew", "Harmonium", "", "Harmonium"]);
     for i in (0..N).filter(|i| reglable(*i)) { for k in [0.0, 0.3, 0.5, 0.77, 1.0] {
         let v = if LISTE[i].pas > 0 { valeur(i, cran(i, k)) } else { k };
         for fr in [false, true] { let t = texte(i, v, fr); assert!((depuis_texte(i, &t).unwrap() - v).abs() < 0.01, "{} {k} : {t}", LISTE[i].cle); }

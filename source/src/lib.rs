@@ -6,5 +6,6 @@ pub mod params;
 pub mod plugin;
 pub mod pose;
 pub mod son;
+pub mod sons;
 pub mod sys;
 pub mod vue;

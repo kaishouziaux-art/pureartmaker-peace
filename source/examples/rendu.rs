@@ -1,7 +1,9 @@
 //! Outil d'atelier : écrit des extraits WAV de chaque lieu et de chaque son de forêt, pour les mesurer.
 //! cargo run --release --example rendu -- <dossier> [filtre]
+//! Avec @fichier à la place du filtre : essaie des sons sans recompiler, un par ligne, « nom|lieu|réglage=texte, réglage=texte ».
 use peace_melody::params::*;
 use peace_melody::son::{Ev, Moteur, lieux::LIEUX, morceau, nature::Nature};
+use peace_melody::sons;
 use std::sync::Arc;
 
 const SR: usize = 48_000;
@@ -69,6 +71,32 @@ fn main() {
     let reference = accords(&[(0.0, &[58, 62, 65], 2.95), (3.0, &[50, 53, 57], 4.95), (8.0, &[58, 62, 65], 2.95), (11.0, &[50, 53, 57], 4.95), (16.0, &[70, 74, 77], 2.95),
         (19.0, &[50, 53, 57], 4.95), (24.0, &[45, 48, 52], 2.95), (27.0, &[58, 62, 65], 3.95), (31.0, &[57, 60, 64], 1.0)], 125.3, 0.8);
     let forets: &[(&str, usize, usize, f32)] = &[("vent", 0, VENT, 0.8), ("ruisseau", 7, EAU, 0.8), ("pluie", 4, EAU, 0.8), ("etang", 6, EAU, 0.8), ("oiseaux", 0, OISEAUX, 0.8), ("nuit", 5, NUIT, 0.9)];
+    // chaque son tout prêt : trois notes, puis un accord tenu. Les basses se jouent deux octaves plus bas
+    if filtre.starts_with("son_") || filtre.starts_with('@') {
+        let mut l = sons::tous();
+        let essai = filtre.strip_prefix('@');
+        if let Some(f) = essai {
+            l = std::fs::read_to_string(f).unwrap().lines().filter(|l| !l.trim().is_empty()).map(|ligne| {
+                let m: Vec<&str> = ligne.trim_start_matches('\u{feff}').split('|').collect();
+                let mut x = l[m[1].parse::<usize>().unwrap() * sons::PAR_LIEU].clone();
+                x.en = m[0].into();
+                for (cle, t) in m[2].split(',').filter_map(|r| r.trim().split_once('=')) {
+                    let k = sons::TENUS.iter().position(|p| LISTE[*p].cle == cle).unwrap_or_else(|| panic!("{cle}"));
+                    x.v[k] = depuis_texte(sons::TENUS[k], t).unwrap_or_else(|| panic!("{t}"));
+                }
+                x
+            }).collect();
+        } else { l.truncate(8 * sons::PAR_LIEU); }
+        std::thread::scope(|s| for l in l.chunks(7) { let dossier = &dossier; let filtre = &filtre; s.spawn(move || for (k, x) in l.iter().enumerate() {
+            let nom = if essai.is_some() { x.en.replace(' ', "_") } else { format!("son_{}{k}_{}", x.lieu, x.en.replace(' ', "_")) };
+            if essai.is_none() && !nom.contains(filtre.as_str()) { continue; }
+            let bas = if ["bass", "sub", "drum"].iter().any(|m| x.en.contains(m)) { 24 } else if x.en.contains("cellos") { 12 } else { 0 };
+            let notes = accords(&[(0.0, &[62 - bas], 0.75), (1.0, &[69 - bas], 0.75), (2.0, &[65 - bas], 1.75), (4.0, &[58 - bas, 62 - bas, 65 - bas], 2.9)], 80.0, 0.8);
+            let regle: Vec<(usize, f32)> = [(NATURE, 0.0), (ARPEGE, 0.0)].into_iter().chain(sons::TENUS.into_iter().zip(x.v)).collect();
+            rend(format!("{dossier}/{nom}.wav"), x.lieu, &regle, &notes, false, 7.5);
+        }); });
+        return;
+    }
     std::thread::scope(|s| {
         let lance = |nom: String, f: Box<dyn FnOnce(String) + Send>| { if nom.contains(&filtre) { let c = format!("{dossier}/{nom}.wav"); s.spawn(move || f(c)); } };
         let r = reference.clone();
