@@ -16,7 +16,8 @@ Au bout d'une minute ou deux, `PeaceMelody.exe` et `PeaceMelody_Plugin.zip` sont
 ## Refaire la version Mac
 
 Sans Mac : sur la page GitHub du dépôt, onglet **Actions** > **Versions Mac** > **Run workflow**. GitHub la fabrique et
-l'essaie sur un vrai Mac. Les deux zips sont à télécharger en bas de la page du travail, sous « livraison ».
+l'essaie sur un vrai Mac. Tout arrive dans la branche `mac` : les deux zips dans `livraison`, les images et les journaux
+dans `essais`. Quand tout est bon, range les deux zips dans `livraison` de la branche `main`, puis efface la branche `mac`.
 C'est gratuit tant que le dépôt est public. S'il devient privé, le temps de Mac est compté.
 
 Avec un Mac : installe Rust et les outils d'Apple (`xcode-select --install`), puis `bash outils/mac.sh`.
@@ -27,6 +28,19 @@ Le numéro est écrit à un seul endroit : `version` dans `Cargo.toml`. Il se re
 Change aussi celui de `livraison/fiche.json`.
 
 Ne change jamais l'identifiant du plugin (`ID` dans `src/plugin.rs`) : les projets des clients ne le retrouveraient plus.
+
+## Envoyer une mise à jour sans se connecter
+
+La page GitHub ouverte dans le navigateur suffit, sans clé ni mot de passe sur l'ordinateur. Dans Git Bash :
+
+```
+git fetch origin
+git bundle create envoi.bundle main ^origin/main
+split -d -b 9000000 envoi.bundle partie-
+```
+
+Dépose les fichiers `partie-…` sur la page **Add file** > **Upload files**, choisis « Create a new branch » et nomme-la `envoi`.
+Le travail **Recevoir** range tes changements dans `main`, puis efface `envoi`. La « pull request » proposée ne sert à rien.
 
 ## Essayer
 
