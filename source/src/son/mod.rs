@@ -1,0 +1,594 @@
+//! Le moteur : il reçoit des notes, joue l'instrument du lieu, réveille la forêt et rend du son stéréo.
+//! Rien n'est alloué et rien n'attend pendant le rendu.
+pub mod effets;
+pub mod lieux;
+pub mod nature;
+pub mod tables;
+pub mod voix;
+
+use crate::params::{self, *};
+use effets::Effets;
+use lieux::LIEUX;
+use nature::Nature;
+use std::sync::atomic::{AtomicU8, AtomicU32, Ordering::Relaxed};
+use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
+use std::sync::{Arc, Mutex};
+use tables::Tables;
+use voix::{BLOC, Etape, Reglages, Voix};
+
+/// Tout ce qu'un clavier MIDI peut dire.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Ev {
+    Note { touche: u8, vel: f32, canal: u8, id: i32 },
+    Fin { touche: u8, canal: u8, id: i32 },
+    /// Molette de hauteur, de -1 à 1.
+    Inflexion(f32),
+    Molette(f32),
+    Pression(f32),
+    PressionTouche(u8, f32),
+    Pedale(bool),
+    Expression(f32),
+    /// Un bouton rotatif du clavier : son numéro MIDI et sa position.
+    Bouton(u8, f32),
+    /// Un réglage de la liste change : pour rejouer un enregistrement à l'identique.
+    Reglage(u8, f32),
+    /// Relâche tout, en douceur.
+    Silence,
+    /// Coupe tout, effets compris.
+    Arrete,
+}
+
+/// Ce qui se passe vraiment (après accords et arpège) : pour l'image, l'enregistrement et l'export MIDI.
+#[derive(Clone, Copy, Debug)]
+pub enum Quoi { Note(u8, f32), Fin(u8), Goutte(f32, f32), Oiseau(f32, f32), Entree(Ev) }
+#[derive(Clone, Copy, Debug)]
+pub struct Vu { pub quand: u64, pub quoi: Quoi }
+
+/// Morceau à jouer tout seul : le bouton Écouter ou un fichier MIDI.
+pub struct Morceau { pub notes: Vec<(f64, Ev)>, pub duree: f64, pub boucle: bool, /** Positions en secondes, sinon en temps. */ pub secondes: bool, /** Un enregistrement : passe par les accords et l'arpège comme la première fois. */ pub brut: bool }
+
+/// Position dans le projet de l'hôte, en noires.
+#[derive(Clone, Copy)]
+pub struct Hote { pub tempo: f64, pub joue: bool, pub temps: f64 }
+
+/// Les boutons 21 à 29 tournent les neuf brins d'herbe : ce sont ceux que les claviers envoient sans rien régler.
+pub const BOUTONS: [u8; 128] = { let mut b = [255; 128]; let mut k = 0; while k < 9 { b[21 + k] = (LUMIERE + k) as u8; k += 1; } b };
+
+/// Ce que le son, l'image et l'hôte partagent.
+pub struct Commun {
+    pub p: Valeurs,
+    pub touches: [AtomicU8; 128],
+    /// Volume, graves, rafale de vent, forêt éveillée.
+    pub niveaux: [AtomicU32; 4],
+    /// Position en temps, pour que l'image suive le tempo.
+    pub temps: AtomicU32,
+    pub tempo: AtomicU32,
+    pub hote_joue: AtomicU32,
+    /// À quel réglage chaque bouton du clavier est lié (255 : aucun), et le réglage qui attend le sien.
+    pub boutons: [AtomicU8; 128],
+    pub apprend: AtomicU8,
+    ev: SyncSender<Ev>,
+    pub vus: Mutex<Receiver<Vu>>,
+    morceau: Mutex<Option<Arc<Morceau>>>,
+    tour: AtomicU32,
+    /// Échantillons par seconde.
+    pub sr: AtomicU32,
+    /// Le morceau en cours est fini (hors boucle).
+    pub fini: AtomicU32,
+}
+
+impl Commun {
+    pub fn envoie(&self, e: Ev) {
+        let e = if let Ev::Bouton(cc, v) = e {
+            let (b, p) = (&self.boutons[cc as usize & 127], self.apprend.swap(255, Relaxed));
+            if p != 255 { for b in &self.boutons { let _ = b.compare_exchange(p, 255, Relaxed, Relaxed); } b.store(p, Relaxed); }
+            match b.load(Relaxed) { 255 => return, p => Ev::Reglage(p, v) }
+        } else { e };
+        let _ = self.ev.try_send(e);
+    }
+    pub fn joue(&self, m: Option<Arc<Morceau>>) { *self.morceau.lock().unwrap() = m; self.fini.store(0, Relaxed); self.tour.fetch_add(1, Relaxed); }
+    pub fn niveau(&self, i: usize) -> f32 { f32::from_bits(self.niveaux[i].load(Relaxed)) }
+}
+
+pub fn gamme(ton: u8, mineur: bool) -> u16 {
+    (if mineur { [0, 2, 3, 5, 7, 8, 10] } else { [0, 2, 4, 5, 7, 9, 11] }).iter().fold(0, |g, d| g | 1 << ((d + ton) % 12))
+}
+
+/// Un doigt, un accord juste. Mode 1 : accord simple. Mode 2 : accord ouvert avec septième.
+fn accord(touche: u8, mode: usize, gamme: u16) -> ([u8; 5], usize) {
+    let dedans = |n: i32| gamme >> n.rem_euclid(12) & 1 == 1;
+    let base = (0..3).flat_map(|d| [touche as i32 - d, touche as i32 + d]).find(|&n| dedans(n)).unwrap_or(touche as i32);
+    let degre = |k: usize| (base..).filter(|&n| dedans(n)).nth(k).unwrap();
+    let l: &[i32] = &if mode == 1 { [base, degre(2), degre(4), -1, -1] } else { [base - 12, base, degre(4), degre(6), degre(9)] };
+    let (mut r, mut n) = ([0; 5], 0);
+    for &x in l { if (0..128).contains(&x) { r[n] = x as u8; n += 1; } }
+    (r, n)
+}
+
+/// Le petit morceau d'un lieu, dans la tonalité choisie.
+pub fn morceau(lieu: usize, ton: u8, mineur: bool) -> Morceau {
+    let t = if mineur { ton } else { (ton + 9) % 12 } as i32 - 2;
+    let t = if t > 5 { t - 12 } else { t };
+    let (l, duree) = LIEUX[lieu].morceau;
+    let mut notes = Vec::new();
+    for &(quand, touches, long, vel) in l {
+        for (k, &n) in touches.iter().enumerate() {
+            // un accord joué à la main n'est jamais parfaitement ensemble
+            let (touche, q) = ((n as i32 + t) as u8, quand as f64 + k as f64 * 0.012);
+            notes.push((q, Ev::Note { touche, vel: vel * (1.0 - 0.04 * (k % 3) as f32), canal: 0, id: -1 }));
+            notes.push(((quand + long) as f64 - 0.02, Ev::Fin { touche, canal: 0, id: -1 }));
+        }
+    }
+    notes.sort_by(|a, b| a.0.total_cmp(&b.0));
+    Morceau { notes, duree: duree as f64, boucle: true, secondes: false, brut: false }
+}
+
+const VOIX: usize = 32;
+const PLEIN: usize = 24;
+
+#[derive(Clone, Copy)]
+struct Tenue { touche: u8, vel: f32, jouees: [u8; 5], n: usize, pedale: bool, ordre: u64 }
+
+pub struct Moteur {
+    pub sr: f32,
+    commun: Arc<Commun>,
+    rx: Receiver<Ev>,
+    vus: SyncSender<Vu>,
+    tables: &'static Tables,
+    voix: [Voix; VOIX],
+    fx: Effets,
+    nature: Nature,
+    p: [f32; N],
+    /// Effets du lieu, adoucis pour passer d'un lieu à l'autre sans clic.
+    e: [f32; 10],
+    tenues: Vec<Tenue>,
+    pedale: bool,
+    inflexion: f32,
+    molette: f32,
+    pression: f32,
+    expression: f32,
+    age: u64,
+    horloge: u64,
+    // tempo et arpège
+    tempo: f64,
+    temps: f64,
+    hote: bool,
+    arpege: usize,
+    pas: i64,
+    rang: usize,
+    en_arpege: Option<u8>,
+    // lecture d'un morceau
+    lecture: Option<Arc<Morceau>>,
+    tour: u32,
+    pos: f64,
+    suivante: usize,
+    // repos et mesures
+    calme: f32,
+    lp_loin: [f32; 2],
+    mesure: [f32; 3],
+}
+
+/// Fait taire les nombres minuscules qui ralentissent le processeur à la fin des échos.
+struct Rapide(u64);
+impl Rapide {
+    fn nouveau() -> Rapide {
+        #[cfg(target_arch = "x86_64")]
+        unsafe {
+            let mut a = 0u32;
+            std::arch::asm!("stmxcsr [{}]", in(reg) &mut a, options(nostack));
+            let b = a | 0x8040;
+            std::arch::asm!("ldmxcsr [{}]", in(reg) &b, options(nostack));
+            Rapide(a as u64)
+        }
+        #[cfg(target_arch = "aarch64")]
+        unsafe {
+            let a: u64;
+            std::arch::asm!("mrs {}, fpcr", out(reg) a);
+            std::arch::asm!("msr fpcr, {}", in(reg) a | 1 << 24);
+            Rapide(a)
+        }
+    }
+}
+impl Drop for Rapide {
+    fn drop(&mut self) {
+        #[cfg(target_arch = "x86_64")]
+        unsafe { let a = self.0 as u32; std::arch::asm!("ldmxcsr [{}]", in(reg) &a, options(nostack)); }
+        #[cfg(target_arch = "aarch64")]
+        unsafe { std::arch::asm!("msr fpcr, {}", in(reg) self.0); }
+    }
+}
+
+impl Moteur {
+    pub fn nouveau(sr: f32) -> (Arc<Commun>, Moteur) {
+        let (ev, rx) = sync_channel(2048);
+        let (tv, vus) = sync_channel(4096);
+        let commun = Arc::new(Commun {
+            p: Valeurs::default(), touches: std::array::from_fn(|_| AtomicU8::new(0)), niveaux: Default::default(), temps: AtomicU32::new(0), tempo: AtomicU32::new(120f32.to_bits()),
+            hote_joue: AtomicU32::new(0), boutons: BOUTONS.map(AtomicU8::new), apprend: AtomicU8::new(255), ev, vus: Mutex::new(vus), morceau: Mutex::new(None), tour: AtomicU32::new(0), fini: AtomicU32::new(0), sr: AtomicU32::new(sr.to_bits()),
+        });
+        let mut m = Moteur {
+            sr, commun: commun.clone(), rx, vus: tv, tables: Tables::commune(), voix: std::array::from_fn(|_| Voix::default()), fx: Effets::nouveaux(sr), nature: Nature::nouvelle(sr),
+            p: std::array::from_fn(|i| LISTE[i].defaut), e: [0.0; 10], tenues: Vec::with_capacity(128), pedale: false, inflexion: 0.0, molette: 0.0, pression: 0.0, expression: 1.0,
+            age: 1, horloge: 0, tempo: 120.0, temps: 0.0, hote: false, arpege: 0, pas: i64::MIN, rang: 0, en_arpege: None, lecture: None, tour: 0, pos: 0.0, suivante: 0,
+            calme: 1e9, lp_loin: [0.0; 2], mesure: [0.0; 3],
+        };
+        m.cale();
+        (commun, m)
+    }
+
+    /// Change la fréquence d'échantillonnage. À appeler hors du rendu.
+    pub fn frequence(&mut self, sr: f32) {
+        if sr == self.sr { return; }
+        self.sr = sr;
+        self.commun.sr.store(sr.to_bits(), Relaxed);
+        self.fx = Effets::nouveaux(sr);
+        self.nature = Nature::nouvelle(sr);
+        for v in &mut self.voix { *v = Voix::default(); }
+        self.cale();
+    }
+
+    /// Prend les réglages tout de suite, sans transition.
+    pub fn cale(&mut self) {
+        for i in 0..N { self.p[i] = self.commun.p.lit(i); }
+        self.e = self.effets_du_lieu(cran(LIEU, self.p[LIEU]));
+    }
+
+    fn effets_du_lieu(&self, l: usize) -> [f32; 10] {
+        let l = &LIEUX[l];
+        [l.ensemble, l.echo.0, l.echo.1, l.echo.2, l.salle.0, l.salle.1, l.salle.2, l.salle.3, l.salle.4, l.salle.5]
+    }
+
+    fn montre(&self, quoi: Quoi) { let _ = self.vus.try_send(Vu { quand: self.horloge, quoi }); }
+
+    // ------------------------------------------------------------ notes
+
+    fn mono(&self, lieu: usize) -> bool { LIEUX[lieu].timbre.glisse.is_some() && self.p[ACCORDS] < 0.25 }
+
+    fn declenche(&mut self, touche: u8, vel: f32) {
+        let lieu = cran(LIEU, self.p[LIEU]);
+        let (ton, mineur) = params::tonalite(self.p[TONALITE]);
+        let seule = !self.voix.iter().any(|v| v.tenue());
+        self.nature.note(touche, seule, gamme(ton, mineur));
+        self.montre(Quoi::Note(touche, vel));
+        self.commun.touches[touche as usize].store((vel * 127.0) as u8 | 1, Relaxed);
+        self.calme = 0.0;
+        self.age += 1;
+        if self.mono(lieu) && let Some(v) = self.voix.iter_mut().find(|v| v.tenue() && v.lieu as usize == lieu) {
+            let avant = v.touche;
+            v.glisse_vers(touche);
+            if avant != touche { self.commun.touches[avant as usize].store(0, Relaxed); self.montre(Quoi::Fin(avant)); }
+            return;
+        }
+        // trop de voix : la plus faible s'efface vite, une libre prend la suite
+        if self.voix.iter().filter(|v| !v.libre() && v.etape != Etape::Meurt).count() >= PLEIN {
+            let k = (0..VOIX).filter(|&k| !self.voix[k].libre() && self.voix[k].etape != Etape::Meurt)
+                .min_by(|&a, &b| { let c = |k: usize| self.voix[k].env + if self.voix[k].tenue() { 10.0 + self.voix[k].age as f32 * 1e-6 } else { 0.0 }; c(a).total_cmp(&c(b)) });
+            if let Some(k) = k { self.voix[k].coupe(); }
+        }
+        let k = (0..VOIX).min_by(|&a, &b| { let c = |k: usize| if self.voix[k].libre() { -1.0 } else { self.voix[k].env }; c(a).total_cmp(&c(b)) }).unwrap();
+        self.voix[k].attaque(&LIEUX[lieu].timbre, lieu as u8, touche, vel, self.age);
+    }
+
+    fn lache(&mut self, touche: u8) {
+        if self.mono(cran(LIEU, self.p[LIEU])) && self.arpege == 0 {
+            // revient à la dernière touche encore tenue
+            if let Some(t) = self.tenues.iter().filter(|t| t.touche != touche).max_by_key(|t| t.ordre).map(|t| t.touche)
+                && let Some(v) = self.voix.iter_mut().find(|v| v.tenue() && v.touche == touche) {
+                v.glisse_vers(t);
+                self.commun.touches[touche as usize].store(0, Relaxed);
+                self.commun.touches[t as usize].store(90, Relaxed);
+                self.montre(Quoi::Fin(touche));
+                self.montre(Quoi::Note(t, 0.5));
+                return;
+            }
+        }
+        let mut une = false;
+        for v in &mut self.voix { if v.touche == touche && v.tenue() { v.relache(); une = true; } }
+        self.commun.touches[touche as usize].store(0, Relaxed);
+        if une { self.montre(Quoi::Fin(touche)); }
+    }
+
+    fn enleve(&mut self, i: usize) {
+        let t = self.tenues.remove(i);
+        if self.arpege > 0 { if self.tenues.is_empty() { self.stoppe_arpege(); } return; }
+        for &n in &t.jouees[..t.n] { if !self.tenues.iter().any(|a| a.jouees[..a.n].contains(&n)) { self.lache(n); } }
+    }
+
+    fn stoppe_arpege(&mut self) { if let Some(n) = self.en_arpege.take() { self.lache(n); } self.pas = i64::MIN; self.rang = 0; }
+
+    fn silence(&mut self) {
+        self.tenues.clear();
+        self.stoppe_arpege();
+        self.pedale = false;
+        for k in 0..VOIX { if self.voix[k].tenue() { let t = self.voix[k].touche; self.voix[k].relache(); self.montre(Quoi::Fin(t)); } }
+        for t in &self.commun.touches { t.store(0, Relaxed); }
+    }
+
+    /// `lecteur` : la note vient d'un morceau, elle n'est pas transformée en accord.
+    fn recoit(&mut self, e: Ev, lecteur: bool) {
+        self.montre(Quoi::Entree(e));
+        match e {
+            Ev::Note { touche, canal, id, vel } if vel <= 0.0 => self.recoit(Ev::Fin { touche, canal, id }, lecteur),
+            Ev::Note { touche, vel, .. } => {
+                let touche = touche.min(127);
+                if let Some(i) = self.tenues.iter().position(|t| t.touche == touche) { self.enleve(i); }
+                let mode = cran(ACCORDS, self.p[ACCORDS]);
+                let (ton, mineur) = params::tonalite(self.p[TONALITE]);
+                let (jouees, n) = if mode > 0 && !lecteur { accord(touche, mode, gamme(ton, mineur)) } else { ([touche; 5], 1) };
+                self.age += 1;
+                if self.tenues.len() == self.tenues.capacity() { self.enleve(0); }
+                if self.arpege > 0 && self.tenues.is_empty() && !self.hote { self.temps = 0.0; }
+                self.tenues.push(Tenue { touche, vel: vel.min(1.0), jouees, n, pedale: false, ordre: self.age });
+                if self.arpege == 0 {
+                    for (k, &t) in jouees[..n].iter().enumerate() {
+                        for v in &mut self.voix { if v.tenue() && v.touche == t && LIEUX[v.lieu as usize].timbre.glisse.is_none() { v.relache(); } }
+                        self.declenche(t, vel.min(1.0) * if k == 0 { 1.0 } else { 0.86 });
+                    }
+                }
+            }
+            Ev::Fin { touche, .. } => {
+                if let Some(i) = self.tenues.iter().position(|t| t.touche == touche && !t.pedale) { if self.pedale { self.tenues[i].pedale = true; } else { self.enleve(i); } }
+            }
+            Ev::Pedale(p) => {
+                self.pedale = p;
+                if !p { while let Some(i) = self.tenues.iter().position(|t| t.pedale) { self.enleve(i); } }
+            }
+            Ev::Inflexion(v) => self.inflexion = v.clamp(-1.0, 1.0) * 2.0,
+            Ev::Molette(v) => self.molette = v.clamp(0.0, 1.0),
+            Ev::Pression(v) => self.pression = v.clamp(0.0, 1.0),
+            Ev::PressionTouche(t, x) => for v in &mut self.voix { if v.touche == t { v.pression = x.clamp(0.0, 1.0); } },
+            Ev::Expression(v) => self.expression = v.clamp(0.0, 1.0),
+            Ev::Reglage(i, v) => { let i = (i as usize).min(N - 1); self.commun.p.ecrit(i, v); if LISTE[i].pas > 0 { self.p[i] = v; } }
+            Ev::Bouton(..) => {}
+            Ev::Silence => self.silence(),
+            Ev::Arrete => { self.silence(); for v in &mut self.voix { v.coupe(); } self.fx.vide(); }
+        }
+    }
+
+    // ------------------------------------------------------------ temps
+
+    /// Joue ce qui tombe maintenant (morceau, arpège) et raccourcit le bloc pour que la suite tombe juste.
+    fn musique(&mut self, n: usize) -> usize {
+        let mut n = n;
+        let par_ech = self.tempo / 60.0 / self.sr as f64;
+        if let Some(m) = self.lecture.take() {
+            let v = if m.secondes { 1.0 / self.sr as f64 } else { par_ech };
+            loop {
+                while self.suivante < m.notes.len() && m.notes[self.suivante].0 <= self.pos + v * 0.5 { let e = m.notes[self.suivante].1; self.suivante += 1; self.recoit(e, !m.brut); }
+                if self.pos + v * 0.5 < m.duree { break; }
+                if !m.boucle { self.commun.fini.store(1, Relaxed); self.silence(); self.pos = f64::MIN; break; }
+                self.pos -= m.duree;
+                self.suivante = 0;
+            }
+            if self.pos != f64::MIN {
+                let but = m.notes.get(self.suivante).map_or(m.duree, |x| x.0.min(m.duree));
+                n = n.min((((but - self.pos) / v).round() as usize).max(1));
+                self.pos += n as f64 * v;
+                self.lecture = Some(m);
+            }
+        }
+        let c = cran(ARPEGE, self.p[ARPEGE]);
+        if c != self.arpege {
+            // on change de mode sans laisser de note coincée
+            for k in 0..VOIX { if self.voix[k].tenue() { let t = self.voix[k].touche; self.lache(t); } }
+            self.en_arpege = None;
+            self.pas = i64::MIN;
+            self.arpege = c;
+        }
+        if c > 0 && !self.tenues.is_empty() {
+            let pas = [1.0, 1.0, 0.5, 1.0 / 3.0, 0.25][c];
+            let x = self.temps / pas + 1e-6;
+            let k = x.floor() as i64;
+            if k != self.pas {
+                self.pas = k;
+                if let Some(t) = self.en_arpege.take() { self.lache(t); }
+                let (mut l, mut nb, mut vel) = ([0u8; 24], 0, 0.0f32);
+                for t in &self.tenues { vel = vel.max(t.vel); for &x in &t.jouees[..t.n] { if nb < 12 && !l[..nb].contains(&x) { l[nb] = x; nb += 1; } } }
+                l[..nb].sort_unstable();
+                for i in 0..nb { l[nb + i] = l[i].saturating_add(12).min(127); }
+                // monte puis redescend, sans répéter les bouts
+                let tour = (4 * nb - 2).max(1);
+                let r = self.rang % tour;
+                let t = l[if r < 2 * nb { r } else { tour - r }];
+                self.rang += 1;
+                let fort = if (self.temps + 1e-3).fract() < 0.01 { 1.0 } else if k % 2 == 0 { 0.82 } else { 0.68 };
+                self.declenche(t, vel * fort);
+                self.en_arpege = Some(t);
+            }
+            let reste = ((x.floor() + 1.0) * pas - self.temps) / par_ech;
+            n = n.min((reste.ceil() as usize).max(1));
+        }
+        self.temps += n as f64 * par_ech;
+        n
+    }
+
+    // ------------------------------------------------------------ rendu
+
+    fn reglages(&self, l: usize) -> Reglages {
+        let (t, d) = (&LIEUX[l].timbre, &LIEUX[l].depart);
+        let p = &self.p;
+        let b = p[ECLOSION];
+        let plus = ((b - d[1]) / (1.0 - d[1]).max(0.01)).clamp(0.0, 1.0);
+        let longue = 1.0 + 2.6 * plus;
+        Reglages {
+            sr: self.sr,
+            attaque: 0.0015 + 3.0 * b * b * b,
+            extinction: t.enveloppe.1 * longue,
+            maintien: t.enveloppe.2 + (1.0 - t.enveloppe.2) * plus.powf(0.7),
+            relache: t.enveloppe.3 * longue * if b < d[1] { 0.4 + 0.6 * b / d[1] } else { 1.0 },
+            coupure: t.filtre.0 * ((p[LUMIERE] - 0.5) * 5.0).exp2(),
+            lumiere: p[LUMIERE],
+            desaccord: t.desaccord * (0.15 + 2.1 * p[DERIVE]),
+            derive: 26.0 * p[DERIVE] * p[DERIVE],
+            vibrato: t.vibrato.1 * (0.3 + 1.75 * p[DERIVE]),
+            duree: longue,
+        }
+    }
+
+    fn bloc(&mut self, g: &mut [f32], d: &mut [f32]) {
+        let n = g.len();
+        let c = &self.commun.p;
+        let k = 1.0 - (-(n as f32) / (0.03 * self.sr)).exp();
+        for i in 0..N { let v = c.lit(i); if LISTE[i].pas > 0 { self.p[i] = v } else { self.p[i] += (v - self.p[i]) * k } }
+        let but = self.effets_du_lieu(cran(LIEU, self.p[LIEU]));
+        let lent = 1.0 - (-(n as f32) / (0.22 * self.sr)).exp();
+        for i in 0..10 { self.e[i] += (but[i] - self.e[i]) * lent; }
+
+        let mut bus = [[0.0f32; BLOC]; 2];
+        let mut r = [None; 8];
+        let mut actif = false;
+        for k in 0..VOIX {
+            if self.voix[k].libre() { continue; }
+            actif = true;
+            let l = self.voix[k].lieu as usize;
+            let r = *r[l].get_or_insert_with(|| self.reglages(l));
+            self.voix[k].rend(&LIEUX[l].timbre, &r, self.tables, self.inflexion, self.molette, self.pression, &mut bus, n);
+        }
+        if self.voix.iter().any(|v| v.tenue() && v.env > 0.02) { self.nature.tient(); }
+        if !actif && self.calme > 1.5 && self.nature.dort() {
+            g.fill(0.0);
+            d.fill(0.0);
+            for m in &mut self.mesure { *m *= 0.98; }
+            self.publie();
+            return;
+        }
+
+        let p = &self.p;
+        let dist = p[DISTANCE];
+        let mut x: [[f32; 2]; BLOC] = std::array::from_fn(|i| [bus[0][i], bus[1][i]]);
+        let x = &mut x[..n];
+        self.fx.ensemble.traite(x, self.e[0]);
+        let mut envoi = [[0.0f32; 2]; BLOC];
+        let mut echo = [[0.0f32; 2]; BLOC];
+        let e = &self.e;
+        self.fx.echo.traite(x, &mut echo[..n], e[1] * 60.0 / self.tempo as f32, e[2] * (dist * 2.2).min(1.5), e[3], 0.3 + p[DERIVE]);
+        // plus loin : moins de son direct, moins d'aigus, plus de salle
+        let direct = (dist * 1.28).cos();
+        let lp = 1.0 - (-std::f32::consts::TAU * (19_000.0 * (-3.4 * (dist - 0.35).max(0.0)).exp2()).min(0.45 * self.sr) / self.sr).exp();
+        let mouille = e[9] * dist.powf(1.15) * 0.85;
+        for i in 0..n { for k in 0..2 {
+            envoi[i][k] = x[i][k] * mouille;
+            self.lp_loin[k] += (x[i][k] - self.lp_loin[k]) * lp;
+            x[i][k] = self.lp_loin[k] * direct;
+        } }
+        let mut foret = [[0.0f32; 2]; BLOC];
+        self.nature.rend(n, [p[VENT], p[EAU], p[OISEAUX], p[NUIT]], LIEUX[cran(LIEU, p[LIEU])].eau, &mut foret, &mut envoi);
+        let mut salle = [[0.0f32; 2]; BLOC];
+        self.fx.salle.traite(&envoi[..n], &mut salle[..n], e[4], e[5] * (0.6 + 0.8 * dist), e[6], e[7], e[8]);
+        for i in 0..n { for k in 0..2 { x[i][k] += salle[i][k] + foret[i][k]; } }
+        self.fx.souvenir.traite(x, p[MEMOIRE], self.nature.eveil());
+        let v = (p[VOLUME] / 0.75).powi(2) * self.expression.powf(1.4);
+        for y in x.iter_mut() { y[0] *= v; y[1] *= v; }
+        self.fx.sortie.traite(x);
+
+        let mut crete = 0.0f32;
+        let (a, b) = (1.0 - (-1.0 / (0.05 * self.sr)).exp(), 1.0 - (-std::f32::consts::TAU * 150.0 / self.sr).exp());
+        for (i, y) in x.iter().enumerate() {
+            (g[i], d[i]) = (y[0], y[1]);
+            let m = (y[0] + y[1]) * 0.5;
+            crete = crete.max(m.abs());
+            self.mesure[0] += (m * m - self.mesure[0]) * a;
+            self.mesure[2] += (m - self.mesure[2]) * b;
+            self.mesure[1] += (self.mesure[2] * self.mesure[2] - self.mesure[1]) * a;
+        }
+        self.calme = if crete > 2e-5 || actif { 0.0 } else { self.calme + n as f32 / self.sr };
+        if let Some((q, pan, f)) = self.nature.signal.take() { self.montre(if q == 0 { Quoi::Goutte(pan, f) } else { Quoi::Oiseau(pan, f) }); }
+        self.publie();
+    }
+
+    fn publie(&self) {
+        let c = &self.commun;
+        let m = [self.mesure[0].max(0.0).sqrt(), self.mesure[1].max(0.0).sqrt(), self.nature.rafale, self.nature.eveil()];
+        for (a, v) in c.niveaux.iter().zip(m) { a.store(v.to_bits(), Relaxed); }
+        c.temps.store(((self.temps % 1024.0) as f32).to_bits(), Relaxed);
+        c.tempo.store((self.tempo as f32).to_bits(), Relaxed);
+        c.hote_joue.store(self.hote as u32, Relaxed);
+    }
+
+    /// Remplit un bloc. `evs` : événements de l'hôte, triés, avec leur place dans le bloc.
+    pub fn rend(&mut self, g: &mut [f32], d: &mut [f32], evs: &[(u32, Ev)], hote: Option<Hote>) {
+        let _rapide = Rapide::nouveau();
+        self.p[TEMPO] = self.commun.p.lit(TEMPO);
+        for i in [LIEU, ACCORDS, ARPEGE, TONALITE] { self.p[i] = self.commun.p.lit(i); }
+        match hote {
+            Some(h) if h.tempo > 1.0 => { self.tempo = h.tempo; self.hote = h.joue; if h.joue { self.temps = h.temps; } }
+            _ => { self.tempo = bpm(self.p[TEMPO]) as f64; self.hote = false; }
+        }
+        let tour = self.commun.tour.load(Relaxed);
+        // shortcut: l'ancien morceau est libéré ici, à passer à l'écran s'il devient énorme
+        if tour != self.tour && let Some(m) = self.commun.morceau.try_lock().ok().map(|m| m.clone()) {
+            (self.tour, self.lecture, self.pos, self.suivante) = (tour, m, 0.0, 0);
+            self.silence();
+        }
+        while let Ok(e) = self.rx.try_recv() { self.recoit(e, false); }
+        let (total, mut i, mut j) = (g.len(), 0, 0);
+        while i < total {
+            while j < evs.len() && evs[j].0 as usize <= i { self.recoit(evs[j].1, false); j += 1; }
+            let mut n = BLOC.min(total - i);
+            if let Some(e) = evs.get(j) { n = n.min(e.0 as usize - i); }
+            n = self.musique(n);
+            self.bloc(&mut g[i..i + n], &mut d[i..i + n]);
+            self.horloge += n as u64;
+            i += n;
+        }
+        for e in &evs[j..] { self.recoit(e.1, false); }
+    }
+}
+
+#[cfg(test)]
+mod essais {
+    use super::*;
+
+    fn note(touche: u8) -> Ev { Ev::Note { touche, vel: 0.8, canal: 0, id: -1 } }
+    fn fin(touche: u8) -> Ev { Ev::Fin { touche, canal: 0, id: -1 } }
+    fn tourne(m: &mut Moteur, secondes: f32, evs: &[(u32, Ev)]) -> f32 {
+        let n = (m.sr * secondes) as usize;
+        let (mut g, mut d) = (vec![0.0; n], vec![0.0; n]);
+        m.rend(&mut g, &mut d, evs, None);
+        assert!(g.iter().chain(&d).all(|v| v.is_finite() && v.abs() <= 1.0));
+        g[n * 3 / 4..].iter().fold(0.0, |a, v| a.max(v.abs()))
+    }
+
+    /// Chaque lieu sonne, à toutes les fréquences, puis se tait complètement.
+    #[test]
+    fn sonne_puis_se_tait() {
+        for sr in [44_100.0, 48_000.0, 96_000.0, 192_000.0] {
+            for l in 0..8 {
+                if sr > 48_000.0 && l % 3 != 0 { continue; }
+                let (c, mut m) = Moteur::nouveau(sr);
+                c.p.ecrit(LIEU, valeur(LIEU, l));
+                for (k, v) in LIEUX[l].depart.iter().enumerate() { c.p.ecrit(LUMIERE + k, *v); }
+                m.cale();
+                assert_eq!(tourne(&mut m, 0.1, &[]), 0.0);
+                assert!(tourne(&mut m, 0.8, &[(10, note(60)), (200, note(64))]) > 0.02, "{} muet", LIEUX[l].nom.0);
+                tourne(&mut m, 40.0, &[(0, fin(60)), (900, fin(64))]);
+                assert_eq!(tourne(&mut m, 0.5, &[]), 0.0, "{} ne s'arrête pas", LIEUX[l].nom.0);
+            }
+        }
+    }
+
+    #[test]
+    fn pedale_arpege_et_accords() {
+        let (c, mut m) = Moteur::nouveau(48_000.0);
+        let tenues = |m: &Moteur| m.voix.iter().filter(|v| v.tenue()).count();
+        tourne(&mut m, 0.1, &[(0, Ev::Pedale(true)), (1, note(60)), (900, fin(60))]);
+        assert_eq!(tenues(&m), 1);
+        tourne(&mut m, 0.1, &[(0, Ev::Pedale(false))]);
+        assert_eq!(tenues(&m), 0);
+        c.p.ecrit(ACCORDS, 0.5);
+        tourne(&mut m, 0.1, &[(0, note(58))]);
+        let mut l: Vec<u8> = m.voix.iter().filter(|v| v.tenue()).map(|v| v.touche).collect();
+        l.sort();
+        assert_eq!(l, [58, 62, 65], "si bémol majeur en ré mineur");
+        c.p.ecrit(ARPEGE, 1.0);
+        tourne(&mut m, 2.0, &[]);
+        assert!(tenues(&m) <= 1);
+        tourne(&mut m, 0.2, &[(0, fin(58))]);
+        assert_eq!((tenues(&m), m.tenues.len()), (0, 0));
+        // un déluge de notes ne laisse rien de coincé
+        for k in 0..400u32 { tourne(&mut m, 0.004, &[(k % 90, note((k * 7 % 128) as u8)), (100, fin((k * 5 % 128) as u8))]); }
+        tourne(&mut m, 0.2, &[(0, Ev::Silence)]);
+        assert_eq!((tenues(&m), m.tenues.len()), (0, 0));
+        assert!(c.touches.iter().all(|t| t.load(Relaxed) == 0));
+    }
+}

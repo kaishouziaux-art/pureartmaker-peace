@@ -1,0 +1,13 @@
+# Le même programme, version Intel
+taille 1600 900
+touche 8
+attends 1500
+appuie 50 57 62 65
+attends 900
+capture @intel.png
+lache 50 57 62 65
+dossier @films_intel
+touche ctrl+e
+attends 500
+clic 695 484
+attends_export

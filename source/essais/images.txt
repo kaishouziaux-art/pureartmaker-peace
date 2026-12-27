@@ -1,0 +1,61 @@
+# Les images du site : la fenêtre, puis chaque lieu en musique. @ : dossier des images.
+taille 1920 1080
+langue en
+
+touche 1
+attends 1200
+touche espace
+attends 7800
+capture @PeaceMelody.png
+attends 4200
+photo 1920 1080 @PeaceMelody-Clearing.png
+touche espace
+
+touche 2
+attends 1200
+touche espace
+attends 8300
+photo 1920 1080 @PeaceMelody-Dawn.png
+touche espace
+
+touche 3
+attends 1200
+touche espace
+attends 12000
+photo 1920 1080 @PeaceMelody-Spring.png
+touche espace
+
+touche 4
+attends 1200
+touche espace
+attends 21400
+photo 1920 1080 @PeaceMelody-Mist.png
+touche espace
+
+touche 5
+attends 1200
+touche espace
+attends 5200
+photo 1920 1080 @PeaceMelody-Rain.png
+touche espace
+
+touche 6
+attends 1200
+touche espace
+attends 8300
+photo 1920 1080 @PeaceMelody-Fireflies.png
+touche espace
+
+touche 7
+attends 1200
+touche espace
+attends 8300
+photo 1920 1080 @PeaceMelody-Mirror.png
+touche espace
+
+touche 8
+attends 1200
+touche espace
+attends 5200
+photo 1920 1080 @PeaceMelody-River.png
+touche espace

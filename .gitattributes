@@ -1,0 +1,3 @@
+# les memes fins de ligne partout, sauf pour ce que Windows execute
+* text=auto eol=lf
+*.cmd text eol=crlf

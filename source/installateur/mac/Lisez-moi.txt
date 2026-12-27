@@ -1,0 +1,109 @@
+PEACE MELODY, LE PLUGIN POUR MAC
+Pure Art Maker
+
+Un synthé dans la forêt : 8 lieux, 8 sons, des oiseaux qui chantent juste.
+
+
+INSTALLER
+
+1. Double-clique sur le fichier zip : il en sort un dossier. Garde-le entier.
+2. Ferme tes logiciels de musique.
+3. Double-clique sur « Installer.command ».
+
+Le Mac refuse la première fois, parce que le plugin n'a pas de signature
+payante d'Apple. C'est normal :
+
+   a. Clique sur « Terminé » (surtout pas « Placer dans la corbeille »).
+   b. Ouvre Réglages Système > Confidentialité et sécurité, descends en bas,
+      et clique sur « Ouvrir quand même » à côté de « Installer.command ».
+   c. Donne ton mot de passe ou ton empreinte : l'installation démarre.
+
+Si ça bloque encore, ce chemin marche toujours :
+
+   a. Ouvre l'application Terminal.
+   b. Tape   bash   puis un espace.
+   c. Glisse « Installer.command » dans la fenêtre du Terminal.
+   d. Appuie sur Entrée.
+
+Si le Mac demande si le Terminal peut lire tes Téléchargements, réponds Oui.
+
+
+OÙ LE TROUVER
+
+FL Studio         Options > Manage plugins > Find installed plugins.
+                  Puis clique sur le + du Channel Rack et prends Peace Melody.
+Ableton Live      Live > Réglages > Plug-ins : active les dossiers système VST3.
+                  Puis glisse Peace Melody sur une piste MIDI.
+Les autres        Cubase, Studio One, Bitwig, REAPER… : tout logiciel de
+                  musique qui lit les instruments VST3.
+                  Logic Pro et GarageBand n'en lisent pas : le plugin n'y
+                  apparaît pas. L'app Peace Melody, elle, marche toute seule.
+
+
+JOUER
+
+1. Choisis un lieu à gauche. Chaque lieu a son son, son paysage et sa nature :
+   Clairière, Aube, Source, Brume, Pluie, Lucioles, Miroir, Rivière.
+2. Joue sur ton clavier MIDI, ou clique sur les touches.
+3. Fais monter les gouttes de rosée sur les brins d'herbe :
+      Lumière     ouvre le son et lève le soleil
+      Éclosion    les notes s'ouvrent lentement et durent
+      Dérive      les notes flottent, un peu désaccordées
+      Distance    joue de loin, entre les arbres
+      Mémoire     comme un vieil enregistrement retrouvé
+      Vent, Eau, Oiseaux   de vrais sons de nature, dans ta tonalité
+      Nuit        le soleil se couche, les animaux de la nuit s'éveillent
+4. « Accords » : un doigt joue tout un accord, toujours juste.
+   « Arpège » : tiens un accord, les notes se suivent au tempo.
+
+Double-clique sur un brin d'herbe pour revenir au réglage du lieu.
+
+
+AVEC UN CLAVIER MIDI
+
+Force des touches, pédale, molettes, pression : tout marche tout de suite.
+Les boutons 21 à 29 du clavier (CC 21 à 29) règlent les neuf brins d'herbe.
+Pour un autre bouton, passe par ton logiciel. Dans FL Studio : bouge un brin
+d'herbe, puis Tools > Last tweaked > Link to controller, et tourne le bouton.
+
+
+DANS FL STUDIO
+
+1. Ouvre Peace Melody dans le Channel Rack.
+2. Joue, ou écris tes notes dans le Piano roll.
+3. L'arpège, les échos et la lumière suivent le tempo du projet.
+4. Pour automatiser : bouge un brin d'herbe, puis Tools > Last tweaked >
+   Create automation clip.
+5. Pour une vidéo : l'app Peace Melody ouvre tes fichiers MIDI et les
+   exporte en MP4 avec le son, en 16:9, 9:16 et 1:1.
+
+
+RETIRER
+
+« Désinstaller.command », de la même façon que l'installation.
+
+
+macOS 11 ou plus récent, Mac Apple (M1 et suivants) ou Intel. Rien d'autre
+à installer.
+
+
+IN ENGLISH
+
+1. Double-click the zip file and keep the folder whole. Close your music software.
+2. Double-click "Installer.command".
+   The Mac refuses the first time, because it has no paid Apple signature.
+   Click "Done", open System Settings > Privacy & Security, scroll down, and
+   click "Open Anyway".
+   Still blocked? Open Terminal, type   bash   and a space, drop
+   "Installer.command" into the window, and press Return.
+FL Studio: Options > Manage plugins > Find installed plugins, then add Peace
+   Melody with the + of the Channel Rack.
+Ableton Live: Settings > Plug-ins, turn on the VST3 system folders.
+Logic Pro and GarageBand do not read VST3: use the Peace Melody app instead.
+
+Pick a place on the left: each place has its own sound, landscape and nature.
+Play your MIDI keyboard, then slide the dew drops up the blades of grass.
+Double-click a blade to go back to the setting of the place.
+MIDI: velocity, pedal and wheels work right away. CC 21 to 29 move the nine
+blades of grass.
+To remove the plugin: "Désinstaller.command", in the same way.

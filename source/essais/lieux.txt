@@ -1,0 +1,51 @@
+# Les huit lieux, joués au clavier. @ : dossier des résultats, % : ce dossier
+taille 1600 900
+langue en
+touche 1
+attends 2200
+appuie 50 57 62 65 69
+attends 900
+capture @lieu1.png
+lache 50 57 62 65 69
+touche 2
+attends 2200
+appuie 50 57 62 65 69
+attends 900
+capture @lieu2.png
+lache 50 57 62 65 69
+touche 3
+attends 2200
+appuie 50 57 62 65 69
+attends 900
+capture @lieu3.png
+lache 50 57 62 65 69
+touche 4
+attends 2200
+appuie 50 57 62 65 69
+attends 900
+capture @lieu4.png
+lache 50 57 62 65 69
+touche 5
+attends 2200
+appuie 50 57 62 65 69
+attends 900
+capture @lieu5.png
+lache 50 57 62 65 69
+touche 6
+attends 2200
+appuie 50 57 62 65 69
+attends 900
+capture @lieu6.png
+lache 50 57 62 65 69
+touche 7
+attends 2200
+appuie 50 57 62 65 69
+attends 900
+capture @lieu7.png
+lache 50 57 62 65 69
+touche 8
+attends 2200
+appuie 50 57 62 65 69
+attends 900
+capture @lieu8.png
+lache 50 57 62 65 69

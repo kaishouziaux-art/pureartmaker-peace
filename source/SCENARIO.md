@@ -1,0 +1,91 @@
+# Peace Melody : l'option cachée `--scenario`
+
+```
+PeaceMelody.exe --scenario fichier.txt
+```
+
+L'app joue toute seule les actions du fichier, sans fenêtre à l'écran, puis se ferme. Sur Mac :
+`"Peace Melody.app/Contents/MacOS/PeaceMelody" --scenario fichier.txt`.
+
+- Une action par ligne. Une ligne qui commence par `#` est un commentaire. Le fichier est en UTF-8.
+- Le temps est simulé : `attends 5000` avance de 5 secondes, mais l'attente réelle est bien plus courte.
+- Au départ : 1600 x 900, en anglais, lieu Clearing.
+- Code de sortie 0 si tout va bien. Sinon 1, et l'erreur est dans `fichier.erreur.txt`, à côté du scénario.
+- Rien n'est lu ni gardé dans les vrais réglages. Aucun son ne sort des enceintes.
+
+## Les actions
+
+| Action | Ce qu'elle fait |
+|---|---|
+| `taille 1600 900` | taille de la fenêtre, en pixels |
+| `langue en` ou `langue fr` | langue de l'écran |
+| `attends 800` | laisse passer 800 ms |
+| `bouge 800 450 300` | amène la souris là, en 300 ms (la durée est facultative) |
+| `clic 1143 62` | clic |
+| `double 392 546` | double clic : le brin d'herbe revient au réglage du lieu |
+| `droit 392 546` | clic droit : le brin d'herbe attend un bouton du clavier MIDI |
+| `glisse 392 662 392 480 600` | glisse d'un point à l'autre, en 600 ms |
+| `molette 392 546 3` | trois crans de molette vers le haut (négatif : vers le bas) |
+| `bouton 21 0.8` | tourne le bouton MIDI 21 (valeur de 0 à 1) |
+| `appuie 50 57 62 0.7` | enfonce des touches MIDI (60 = do du milieu) ; force à la fin, si on veut |
+| `lache 50 57 62` | relâche ces touches |
+| `pedale oui` ou `pedale non` | pédale de maintien |
+| `touche espace` | touche de l'ordinateur : `espace` (écouter), `r` (enregistrer), `ctrl+e` (exporter), `echap`, `1` à `8` (lieux), `gauche` et `droite` (une octave plus bas, plus haut), ou une lettre du piano |
+| `ouvre C:\dossier\morceau.mid` | ouvre un fichier MIDI |
+| `dossier C:\sortie` | dossier où vont les exports |
+| `attends_export` | attend la fin de l'export en cours |
+| `capture C:\image.png` | photo de la fenêtre entière |
+| `photo 1920 1080 C:\image.png` | photo du paysage seul, à la taille voulue |
+| `filme C:\demo.mp4` puis `coupe` | filme la fenêtre entière, avec le son, à 60 images par seconde |
+| `boutons C:\liste.txt` | écrit le nom et la place de tous les boutons visibles |
+| `ferme_panneau` | revient à la forêt |
+
+Exemples prêts à jouer : le dossier `essais`.
+
+## La place des boutons, en 1600 x 900
+
+Le tableau vaut quand le lieu choisi est Clearing. Avec un autre lieu, les noms de la liste de gauche se décalent un peu :
+pour changer de lieu à coup sûr, utilise `touche 1` à `touche 8`. En 1920 x 1080, tout est multiplié par 1,2. Pour une autre
+taille, demande la liste avec `boutons`.
+
+**Lieux** : Clearing 143,191. Dawn 135,264. Spring 135,301. Mist 135,338. Rain 135,375. Fireflies 135,412. Mirror 135,449. River 135,486.
+
+**En haut à droite** : Listen 1143,62. Record 1276,62. Export 1399,62. Settings 1513,62. Open a MIDI file 1495,103.
+
+**Réglages de droite** :
+
+| | |
+|---|---|
+| Chords | Off 1335,167. Chords 1399,167. Dreamy 1486,167 |
+| Arpeggio | Off 1335,215. 1/4 1378,215. 1/8 1423,215. 1/8T 1473,215. 1/16 1528,215 |
+| Key | 1368,262 (ouvre la liste) |
+| Tempo | 1375,310 (glisse vers le haut ou le bas) |
+| Volume | 1430,355 (glisse de gauche à droite) |
+
+**Brins d'herbe** : la goutte monte de y = 662 (0 %) à y = 440 (100 %).
+
+| Light | Bloom | Drift | Distance | Memory | Wind | Water | Birds | Night |
+|---|---|---|---|---|---|---|---|---|
+| x 392 | x 494 | x 596 | x 698 | x 800 | x 902 | x 1004 | x 1106 | x 1208 |
+
+**Panneau Export** : Video 16:9 695,298. Video 9:16 695,360. Video 1:1 695,422. Sound 695,484. Notes 695,546. Show in folder (à la fin) 800,646. Back to the forest 800,840.
+
+**Panneau Settings** : English 750,431. Français 755,471. Licenses 755,571. Back to the forest 800,840.
+
+**Panneau Key** : majeur en x = 650, mineur en x = 950 ; do en y = 253, puis 39 pixels par demi-ton.
+
+## Une démo pour le site
+
+```
+taille 1920 1080
+langue en
+filme C:\demo.mp4
+touche 1
+touche espace
+attends 9000
+touche 6
+attends 9000
+touche espace
+attends 2000
+coupe
+```

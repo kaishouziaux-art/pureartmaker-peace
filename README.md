@@ -1,0 +1,30 @@
+# PEACE
+
+Des instruments calmes, nés de la vraie nature. Premier de la gamme : **Peace Melody**, un synthé dans la forêt.
+
+Ce dépôt est privé : ce sont des logiciels payants.
+
+## Ce qu'on livre (dossier `livraison`)
+
+| Logiciel | Ce qu'il fait | App Windows | App Mac | Plugin Windows | Plugin Mac |
+|---|---|---|---|---|---|
+| **Peace Melody** 1.0.0 | 8 lieux, 8 sons, des oiseaux qui chantent juste | [PeaceMelody.exe](livraison/PeaceMelody.exe) | [PeaceMelody_Mac.zip](livraison/PeaceMelody_Mac.zip) | [PeaceMelody_Plugin.zip](livraison/PeaceMelody_Plugin.zip) | [PeaceMelody_Plugin_Mac.zip](livraison/PeaceMelody_Plugin_Mac.zip) |
+
+- `livraison/images` : la fenêtre en 1920 x 1080, et une image par lieu.
+- `livraison/fiche.json` : les textes pour le site.
+
+**App Windows** (10 ou 11) : un seul fichier, on double-clique. Au premier lancement, Windows peut afficher « Windows a protégé
+votre ordinateur », parce que le logiciel n'a pas de signature payante : « Informations complémentaires », puis « Exécuter quand même ».
+
+**App Mac** (macOS 11 ou plus récent, Apple ou Intel) : on dézippe et on glisse « Peace Melody » dans Applications. Le Mac refuse
+la première fois : « Terminé », puis Réglages Système > Confidentialité et sécurité > « Ouvrir quand même ».
+
+**Plugin** (VST3, pour FL Studio, Ableton Live et les autres) : on dézippe, on ferme ses logiciels de musique, puis on lance
+`Installer.cmd` (Windows) ou `Installer.command` (Mac). Pour le retirer : `Désinstaller`. Tout est expliqué dans `Lisez-moi.txt`.
+
+## Le code (dossier `source`)
+
+Tout est écrit en Rust. La marche à suivre pour refaire les versions Windows et Mac est dans [source/README.md](source/README.md).
+La liste des commandes pour tester ou filmer le logiciel tout seul est dans [source/SCENARIO.md](source/SCENARIO.md).
+
+Ne perds jamais ce dossier : sans lui, on ne peut plus rien corriger.

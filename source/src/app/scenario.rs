@@ -1,0 +1,131 @@
+//! --scenario fichier.txt : joue des gestes tout seul, hors de l'écran, en temps simulé. Pour tester, et pour filmer les démos du site.
+//! La liste des commandes est dans SCENARIO.md.
+use super::App;
+use super::export::{PAR_IMAGE, SR};
+use crate::boucle::{Boucle, Entree, Hote, Raccourci};
+use crate::son::{Ev, Moteur};
+use crate::sys;
+use crate::vue::ui::{Fait, Panneau, Souris};
+use crate::vue::{gpu::{Format, Tex}, png::png};
+use std::path::{Path, PathBuf};
+
+struct Scene { b: Boucle<App>, m: Moteur, cible: Tex, film: Option<sys::Film>, souris: (f32, f32) }
+
+impl Scene {
+    fn avance(&mut self, images: usize) -> Result<(), String> {
+        for _ in 0..images {
+            let (mut g, mut d) = ([0.0; PAR_IMAGE], [0.0; PAR_IMAGE]);
+            self.m.rend(&mut g, &mut d, &[], None);
+            self.b.tic(1.0 / 60.0, Some(self.cible), true);
+            if let Some(f) = &mut self.film { f.image(&self.b.vue.gpu.lit(self.cible))?; f.son(&g, &d)?; }
+        }
+        Ok(())
+    }
+    fn souris(&mut self, s: Souris) { let (x, y) = self.souris; self.b.entree(Entree::Souris(x, y, s)); }
+    /// Une main ne va jamais tout droit à vitesse constante.
+    fn bouge(&mut self, x: f32, y: f32, ms: f32) -> Result<(), String> {
+        let ((a, b), n) = (self.souris, (ms * 0.06).round().max(1.0) as usize);
+        for i in 1..=n {
+            let t = i as f32 / n as f32;
+            let t = t * t * (3.0 - 2.0 * t);
+            self.souris = (a + (x - a) * t, b + (y - b) * t);
+            self.souris(Souris::Bouge);
+            self.avance(1)?;
+        }
+        Ok(())
+    }
+    fn clic(&mut self, double: bool) -> Result<(), String> {
+        self.souris(Souris::Appuie { double });
+        self.avance(5)?;
+        self.souris(Souris::Lache);
+        self.avance(2)
+    }
+    fn taille(&mut self, l: u32, h: u32) {
+        let g = &mut self.b.vue.gpu;
+        g.jette(self.cible);
+        self.cible = g.texture(l, h, Format::Rgba8, true, false, None);
+        self.b.entree(Entree::Taille(l, h));
+    }
+
+    fn commande(&mut self, ligne: &str) -> Result<(), String> {
+        let (nom, reste) = ligne.split_once(char::is_whitespace).unwrap_or((ligne, ""));
+        let reste = reste.trim();
+        let mots: Vec<&str> = reste.split_whitespace().collect();
+        let n = |i: usize| -> Result<f32, String> { mots.get(i).and_then(|m| m.parse().ok()).ok_or_else(|| format!("nombre attendu : {ligne}")) };
+        let ou = |i: usize, d: f32| mots.get(i).and_then(|m| m.parse().ok()).unwrap_or(d);
+        match nom {
+            "taille" => self.taille((n(0)? as u32).clamp(320, 7680), (n(1)? as u32).clamp(240, 4320)),
+            "langue" => { let app = &mut self.b.hote; app.fait(Fait::Langue(reste == "fr")); app.etat.lettres = if reste == "fr" { "QZSEDFTGYHUJKOLPM" } else { "AWSEDFTGYHUJKOLP;" }.chars().collect(); }
+            "attends" => self.avance((n(0)? * 0.06).round() as usize)?,
+            "bouge" => self.bouge(n(0)?, n(1)?, ou(2, 300.0))?,
+            "clic" | "double" => { self.souris = (n(0)?, n(1)?); self.souris(Souris::Bouge); self.avance(1)?; self.clic(false)?; if nom == "double" { self.clic(true)?; } }
+            "glisse" => {
+                self.souris = (n(0)?, n(1)?);
+                self.souris(Souris::Bouge);
+                self.avance(1)?;
+                self.souris(Souris::Appuie { double: false });
+                self.bouge(n(2)?, n(3)?, ou(4, 500.0))?;
+                self.souris(Souris::Lache);
+                self.avance(1)?;
+            }
+            "droit" => { self.souris = (n(0)?, n(1)?); self.souris(Souris::Bouge); self.souris(Souris::Droit); self.avance(1)?; }
+            "bouton" => { self.b.hote.commun.envoie(Ev::Bouton(n(0)? as u8, n(1)?)); self.avance(1)?; }
+            "molette" => { self.souris = (n(0)?, n(1)?); self.souris(Souris::Bouge); self.souris(Souris::Molette(n(2)?)); self.avance(1)?; }
+            // un clavier MIDI
+            "appuie" => { for m in &mots[..mots.len().saturating_sub((mots.last().is_some_and(|m| m.contains('.'))) as usize)] { let touche = m.parse().map_err(|_| format!("note attendue : {ligne}"))?; self.b.hote.commun.envoie(Ev::Note { touche, vel: mots.last().filter(|m| m.contains('.')).and_then(|m| m.parse().ok()).unwrap_or(0.75), canal: 0, id: -1 }); } }
+            "lache" => { for m in &mots { let touche = m.parse().map_err(|_| format!("note attendue : {ligne}"))?; self.b.hote.commun.envoie(Ev::Fin { touche, canal: 0, id: -1 }); } }
+            "pedale" => self.b.hote.commun.envoie(Ev::Pedale(reste == "oui")),
+            "touche" => {
+                let r = match reste.to_lowercase().as_str() {
+                    "espace" => Raccourci::Espace, "echap" => Raccourci::Echap, "gauche" | "bas" => Raccourci::Octave(-1), "droite" | "haut" => Raccourci::Octave(1),
+                    "r" => Raccourci::Enregistre, "ctrl+e" => Raccourci::Exporte,
+                    s => {
+                        if let Some(k) = s.parse::<u8>().ok().filter(|k| (1..=8).contains(k)) { self.b.entree(Entree::Raccourci(Raccourci::Lieu(k - 1))); return Ok(()); }
+                        let k = self.b.hote.etat.lettres.iter().position(|l| l.to_lowercase().to_string() == s).ok_or_else(|| format!("touche inconnue : {ligne}"))? as u8;
+                        self.b.entree(Entree::Piano(k, true));
+                        self.avance((ou(1, 300.0) * 0.06) as usize)?;
+                        self.b.entree(Entree::Piano(k, false));
+                        return Ok(());
+                    }
+                };
+                self.b.entree(Entree::Raccourci(r));
+            }
+            "ouvre" => self.b.entree(Entree::Fichier(PathBuf::from(reste))),
+            "dossier" => self.b.hote.dossier = PathBuf::from(reste),
+            "attends_export" => while self.b.hote.exporte_encore() { std::thread::sleep(std::time::Duration::from_millis(16)); self.b.hote.regarde_export(); },
+            "capture" => { let (l, h) = self.b.taille; self.avance(1)?; std::fs::write(reste, png(l, h, &self.b.vue.gpu.lit(self.cible))).map_err(|e| format!("{e} : {ligne}"))?; }
+            // le paysage seul, sans interface, au format demandé
+            "photo" => { let (l, h) = (n(0)? as u32, n(1)? as u32); let c = self.b.hote.commun.clone(); let i = self.b.vue.image(l, h, 1.0 / 60.0, &c, &[]); std::fs::write(mots[2..].join(" "), png(l, h, &i)).map_err(|e| format!("{e} : {ligne}"))?; }
+            "filme" => { let (l, h) = self.b.taille; self.film = Some(sys::Film::ouvre(Path::new(reste), l, h)?); }
+            "coupe" => if let Some(f) = self.film.take() { f.ferme()?; },
+            "boutons" => {
+                self.avance(1)?;
+                let mut s = format!("Fenetre {} x {}, panneau {:?}\n", self.b.taille.0, self.b.taille.1, self.b.vue.ui.panneau);
+                for (nom, x, y) in self.b.vue.ui.carte() { s += &format!("{x:5} {y:5}  {nom}\n"); }
+                let avant = std::fs::read_to_string(reste).unwrap_or_default();
+                std::fs::write(reste, avant + &s + "\n").map_err(|e| format!("{e} : {ligne}"))?;
+            }
+            "ferme_panneau" => self.b.vue.ui.panneau = Panneau::Aucun,
+            _ => return Err(format!("commande inconnue : {ligne}")),
+        }
+        Ok(())
+    }
+}
+
+pub fn joue(fichier: &Path) -> Result<(), String> {
+    let texte = std::fs::read_to_string(fichier).map_err(|e| format!("{} : {e}", fichier.display()))?;
+    let (commun, mut m) = Moteur::nouveau(SR as f32);
+    super::premier(&commun);
+    m.cale();
+    let mut gpu = sys::carte()?;
+    let cible = gpu.texture(1600, 900, Format::Rgba8, true, false, None);
+    let mut s = Scene { b: Boucle::nouvelle(gpu, App::nouvelle(commun, false), (1600, 900)), m, cible, film: None, souris: (-1.0, -1.0) };
+    s.commande("langue en")?;
+    for (k, l) in texte.trim_start_matches('\u{feff}').lines().enumerate() {
+        let l = l.trim();
+        if l.is_empty() || l.starts_with('#') { continue; }
+        s.commande(l).map_err(|e| format!("ligne {} : {e}", k + 1))?;
+    }
+    if let Some(f) = s.film.take() { f.ferme()?; }
+    Ok(())
+}

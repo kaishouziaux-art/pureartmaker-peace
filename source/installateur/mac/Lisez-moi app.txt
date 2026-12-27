@@ -1,0 +1,58 @@
+PEACE MELODY, L'APP POUR MAC
+Pure Art Maker
+
+Un synthé dans la forêt : 8 lieux, 8 sons, des oiseaux qui chantent juste.
+
+
+OUVRIR
+
+1. Double-clique sur le fichier zip : il en sort un dossier.
+2. Glisse « Peace Melody » dans ton dossier Applications.
+3. Double-clique dessus.
+
+Le Mac refuse la première fois, parce que l'app n'a pas de signature payante
+d'Apple. C'est normal :
+
+   a. Clique sur « Terminé » (surtout pas « Placer dans la corbeille »).
+   b. Ouvre Réglages Système > Confidentialité et sécurité, descends en bas,
+      et clique sur « Ouvrir quand même » à côté de « Peace Melody ».
+   c. Donne ton mot de passe ou ton empreinte : l'app s'ouvre.
+
+Ensuite, elle s'ouvre toujours normalement.
+
+
+JOUER
+
+Branche un clavier MIDI, joue avec le clavier du Mac, ou clique sur les
+touches. « Écouter » joue un petit morceau écrit pour chaque lieu.
+Glisse un fichier MIDI dans la fenêtre pour l'entendre dans la forêt.
+
+
+EXPORTER
+
+« Exporter » fait une vidéo MP4 avec le son (16:9, 9:16 ou 1:1), un son WAV
+ou un fichier MIDI. Tout arrive dans un dossier « Peace Melody », avec tes
+vidéos : « Voir dans le dossier » l'ouvre tout de suite.
+
+
+RETIRER
+
+Mets « Peace Melody » à la corbeille.
+
+
+macOS 11 ou plus récent, Mac Apple (M1 et suivants) ou Intel. Rien d'autre
+à installer.
+
+
+IN ENGLISH
+
+1. Double-click the zip file and drop "Peace Melody" into Applications.
+2. Double-click it.
+   The Mac refuses the first time, because it has no paid Apple signature.
+   Click "Done", open System Settings > Privacy & Security, scroll down, and
+   click "Open Anyway".
+
+Plug in a MIDI keyboard, play with the keys of the Mac, or click the keys.
+"Listen" plays a short piece made for each place. Drop a MIDI file on the
+window to hear it in the forest. "Export" makes an MP4 video with its sound,
+a WAV or a MIDI file.

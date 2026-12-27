@@ -1,0 +1,39 @@
+# Tous les écrans, un fichier MIDI avec des accents, un faux, un absent, puis plusieurs tailles
+taille 1600 900
+langue en
+attends 1200
+capture @accueil.png
+clic 1513 62
+attends 900
+capture @reglages.png
+clic 800 840
+attends 400
+clic 1399 62
+attends 900
+capture @export.png
+clic 800 840
+attends 400
+clic 1368 262
+attends 900
+capture @tonalite.png
+touche echap
+attends 400
+langue fr
+ouvre %Été à l'étang.mid
+attends 2500
+capture @midi_fr.png
+ouvre %lieux.txt
+attends 400
+capture @faux_midi.png
+ouvre %absent.mid
+attends 400
+capture @absent.png
+glisse 1208 662 1208 440 300
+attends 1500
+capture @nuit.png
+taille 900 540
+attends 600
+capture @petite.png
+photo 3840 2160 @4k.png
+photo 1080 1920 @vertical.png
+photo 1080 1080 @carre.png

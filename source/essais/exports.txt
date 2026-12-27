@@ -1,0 +1,38 @@
+# Les cinq exports du morceau d'un lieu, puis d'une prise au clavier
+taille 1600 900
+langue en
+dossier @films
+touche 5
+attends 800
+touche ctrl+e
+attends 500
+clic 695 298
+attends_export
+clic 695 360
+attends_export
+clic 695 422
+attends_export
+clic 695 484
+attends_export
+clic 695 546
+attends_export
+attends 400
+capture @fini.png
+clic 800 840
+attends 400
+touche r
+attends 600
+appuie 50 57 62 0.6
+attends 1200
+lache 50 57 62
+appuie 53 60 65 0.8
+attends 1200
+lache 53 60 65
+attends 600
+touche r
+attends 400
+touche ctrl+e
+attends 500
+clic 695 422
+attends_export
+capture @prise.png
