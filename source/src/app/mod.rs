@@ -10,6 +10,7 @@ use crate::sys;
 use crate::vue::texte::lisible;
 use crate::vue::ui::{Etat, Fait, Format, Travail};
 use export::{Commande, Echec, Suivi};
+use std::ffi::OsStr;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::Ordering::Relaxed;
@@ -134,7 +135,7 @@ impl App {
         };
         self.arrete();
         (self.prise, self.etat.prise, self.message) = (None, None, None);
-        let fichier = p.file_stem().map_or(String::new(), |n| n.to_string_lossy().into_owned());
+        let fichier = p.file_stem().map_or(String::new(), a_lire);
         let nom = if !lisible(&fichier) { self.dit("MIDI file", "Fichier MIDI") } else if fichier.chars().count() > 28 { fichier.chars().take(27).chain(['…']).collect() } else { fichier.clone() };
         let t = m.notes.iter().take_while(|n| n.0 <= 0.0).filter_map(|n| match n.1 { Ev::Reglage(_, v) => Some(v), _ => None }).last().unwrap_or(LISTE[TEMPO].defaut);
         self.prend(nom, fichier, m, t);
@@ -175,7 +176,7 @@ impl App {
         self.export = None;
         self.etat.travail = match r {
             Ok(p) => {
-                let s = p.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned());
+                let s = p.file_name().map_or(String::new(), a_lire);
                 self.annonce(&format!("Saved: {s}"), &format!("Enregistré : {s}"));
                 self.fichier = Some(p);
                 Travail::Fini(s)
@@ -276,7 +277,7 @@ impl Hote for App {
         if self.regarde <= 0.0 {
             self.regarde = 0.5;
             // les deux derniers dossiers du chemin suffisent pour s'y retrouver
-            let mut l: Vec<_> = self.dossier.components().filter(|c| *c != Component::RootDir).map(|c| c.as_os_str().to_string_lossy()).collect();
+            let mut l: Vec<_> = self.dossier.components().filter(|c| *c != Component::RootDir).map(|c| a_lire(c.as_os_str())).collect();
             self.etat.dossier = l.split_off(l.len().saturating_sub(2)).join(std::path::MAIN_SEPARATOR_STR);
             if let Some(m) = &self.midi { let o = &m.oreille; (self.etat.midi, self.etat.clavier, self.etat.pris) = (o.noms(), o.clavier(), o.pris()); }
             if let Some(s) = &self.son { let l = s.sorties(); self.etat.sorties.truncate(1); self.etat.sorties.extend(l); self.etat.sortie = s.choix(); }
@@ -284,6 +285,12 @@ impl Hote for App {
         &self.etat
     }
 }
+
+/// Un nom de fichier, tel qu'on le lit.
+fn a_lire(n: &OsStr) -> String { sys::recolle(&n.to_string_lossy()) }
+/// Le Finder donne « Été » avec ses accents à part.
+#[test]
+fn accents_d_un_mac() { for n in ["E\u{301}te\u{301} a\u{300} l'e\u{301}tang", "Été à l'étang"] { assert_eq!(a_lire(n.as_ref()), "Été à l'étang"); } }
 
 /// Le tout premier lancement : la clairière, avec ses réglages.
 pub fn premier(commun: &Commun) { for (p, v) in commun.p.va(0, true, true) { commun.p.ecrit(p, v); } }

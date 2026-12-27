@@ -16,7 +16,7 @@ use crate::vue::gpu::Gpu;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicIsize, AtomicU32, Ordering::{Relaxed, SeqCst}};
 use windows::Win32::Foundation::*;
-use windows::Win32::Globalization::GetUserDefaultUILanguage;
+use windows::Win32::Globalization::{GetUserDefaultUILanguage, NormalizationC, NormalizeString};
 use windows::Win32::System::Com::*;
 use windows::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext};
 use windows::Win32::UI::Input::KeyboardAndMouse::{MAPVK_VK_TO_CHAR, MAPVK_VSC_TO_VK_EX, MapVirtualKeyW};
@@ -40,6 +40,13 @@ pub fn lettres() -> Vec<char> {
 }
 
 pub fn francais() -> bool { unsafe { GetUserDefaultUILanguage() & 0x3FF == 0x0C } }
+
+/// Un fichier venu d'un Mac a ses accents à part de leur lettre. Les recolle, sinon la police ne sait pas les écrire.
+pub fn recolle(s: &str) -> String {
+    let mut o = vec![0; s.len() * 3 + 1];
+    let n = unsafe { NormalizeString(NormalizationC, &s.encode_utf16().collect::<Vec<_>>(), Some(&mut o)) };
+    if n > 0 { String::from_utf16_lossy(&o[..n as usize]) } else { s.into() }
+}
 
 fn dossier(id: &GUID) -> PathBuf {
     unsafe {

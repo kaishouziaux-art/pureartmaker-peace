@@ -93,6 +93,8 @@ pub struct Commun {
     pub fini: AtomicU32,
     /// Un bit par réglage repris à la main depuis que le morceau est ouvert : le morceau n'y touche plus.
     pub mains: AtomicU64,
+    /// Les mêmes, depuis le dernier tour du moteur : un hôte qui dormait va encore les répéter.
+    frais: AtomicU64,
     /// Le clavier dit que son glissé est allumé (CC 65). Beaucoup n'en disent rien.
     porte: AtomicBool,
 }
@@ -104,7 +106,7 @@ impl Commun {
         let (tv, vus) = sync_channel(4096);
         let commun = Arc::new(Commun {
             p: Valeurs::default(), touches: std::array::from_fn(|_| AtomicU8::new(0)), niveaux: Default::default(), temps: AtomicU32::new(0), tempo: AtomicU32::new(120f32.to_bits()),
-            hote_joue: AtomicBool::new(false), vivant: AtomicU64::new(0), debut: Instant::now(), boutons: BOUTONS.map(AtomicU8::new), apprend: AtomicU8::new(255), eveille: AtomicBool::new(false), ev, vus: Mutex::new(vus), morceau: Mutex::new(None), tour: AtomicU32::new(0), fini: AtomicU32::new(0), mains: AtomicU64::new(0), porte: AtomicBool::new(true), sr: AtomicU32::new(sr.to_bits()),
+            hote_joue: AtomicBool::new(false), vivant: AtomicU64::new(0), debut: Instant::now(), boutons: BOUTONS.map(AtomicU8::new), apprend: AtomicU8::new(255), eveille: AtomicBool::new(false), ev, vus: Mutex::new(vus), morceau: Mutex::new(None), tour: AtomicU32::new(0), fini: AtomicU32::new(0), mains: AtomicU64::new(0), frais: AtomicU64::new(0), porte: AtomicBool::new(true), sr: AtomicU32::new(sr.to_bits()),
         });
         (commun, rx, tv)
     }
@@ -131,7 +133,7 @@ impl Commun {
     /// La musique du projet défile. Un hôte qui dort n'a pas pu dire qu'elle s'arrêtait.
     pub fn hote_joue(&self) -> bool { self.hote_joue.load(Relaxed) && !self.dort() }
     /// La main tourne un réglage : elle le reprend au morceau et à l'automatisation.
-    pub fn tourne(&self, p: usize, v: f32) { self.p.ecrit(p, v); self.mains.fetch_or(1 << p, Relaxed); self.p.pilote.fetch_and(!(1 << p), Relaxed); }
+    pub fn tourne(&self, p: usize, v: f32) { self.p.ecrit(p, v); for m in [&self.mains, &self.frais] { m.fetch_or(1 << p, Relaxed); } self.p.pilote.fetch_and(!(1 << p), Relaxed); }
 }
 
 /// La forme d'une note dans un lieu, Éclosion comprise : attaque, déclin, maintien, relâche, puis de combien tout s'allonge. Les durées sont des constantes de temps.
@@ -686,7 +688,7 @@ impl Moteur {
     /// Remplit un bloc. `evs` : événements de l'hôte, triés, avec leur place dans le bloc.
     pub fn rend(&mut self, g: &mut [f32], d: &mut [f32], evs: &[(u32, Ev)], hote: Option<Hote>) {
         let _rapide = Rapide::nouveau();
-        let dormait = self.commun.dort();
+        let (dormait, frais) = (self.commun.dort(), self.commun.frais.swap(0, Relaxed));
         if dormait { self.hote = false; }
         let tour = self.commun.tour.load(Relaxed);
         // shortcut: l'ancien morceau est libéré ici, à passer à l'écran s'il devient énorme
@@ -703,7 +705,7 @@ impl Moteur {
             Some(h) if h.tempo > 1.0 => {
                 if h.joue && !self.hote {
                     // la musique du projet démarre : l'automatisation retrouve ses réglages, et l'écoute se tait d'un coup, pour ne pas finir dans un export
-                    self.commun.mains.store(0, Relaxed);
+                    self.commun.mains.store(frais, Relaxed);
                     if self.lecture.take().is_some() { self.recoit(Ev::Arrete, None); }
                 }
                 (self.tempo, self.hote, self.suit) = (h.tempo, h.joue, true);
@@ -820,6 +822,11 @@ mod essais {
         assert!(c.hote_joue() && !c.dort());
         std::thread::sleep(std::time::Duration::from_millis(300));
         assert!(c.dort() && !c.hote_joue());
+        // au réveil, l'hôte répète ce que la main vient de régler : ce n'est pas une courbe, et le lieu suivant amène bien le sien
+        c.tourne(ATTAQUE, 0.9);
+        dit(ATTAQUE, 0.9);
+        dit(LIEU, valeur(LIEU, 0));
+        assert_eq!(c.p.lit(ATTAQUE), origine(0, ATTAQUE));
     }
 
     #[test]

@@ -14,6 +14,7 @@ use crate::vue::gpu::Gpu;
 use crate::vue::metal::Metal;
 use block2::RcBlock;
 use dispatch2::DispatchQueue;
+use objc2::rc::autoreleasepool;
 use objc2::runtime::Sel;
 use objc2::{MainThreadMarker, MainThreadOnly, msg_send, sel};
 use objc2_app_kit::*;
@@ -54,6 +55,9 @@ pub fn lettres() -> Vec<char> {
 }
 
 pub fn francais() -> bool { NSLocale::preferredLanguages().firstObject().is_some_and(|l| l.to_string().starts_with("fr")) }
+
+/// Un Mac range les accents à part de leur lettre dans les noms de fichiers. Les recolle, sinon la police ne sait pas les écrire.
+pub fn recolle(s: &str) -> String { autoreleasepool(|_| NSString::from_str(s).precomposedStringWithCanonicalMapping().to_string()) }
 
 fn maison(d: &str) -> PathBuf { std::env::home_dir().unwrap_or_else(std::env::temp_dir).join(d) }
 pub fn dossier_videos() -> PathBuf { maison("Movies") }
