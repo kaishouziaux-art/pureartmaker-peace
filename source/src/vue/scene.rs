@@ -154,6 +154,8 @@ pub struct Scene {
     /// Ombre sous les textes : à gauche, à droite, en bas, force. Et le bas du bloc de droite.
     pub ombre: [f32; 4],
     pub bas: f32,
+    /// Où commencent les boutons du haut, en part de la largeur.
+    pub barre: f32,
     pub u: Uniformes,
 }
 
@@ -166,7 +168,7 @@ impl Scene {
         Scene {
             decors, progs, bruit, photo: gris, masque: noir, dim_photo: (4, 3), cibles: None, rx: None, pretes: None, lieu: 8, vise: 8, flash: 1.0, temps: 0.0, vent: 0.0, camera: [0.0; 2], regard: [0.0; 2], regard_doux: [0.0; 2],
             touches: [0.0; 128], tenues: [false; 128], age: [0.0; 128], eclats: Vec::new(), lueurs: Vec::new(), perles: Vec::new(), ronds: [[0.0; 4]; 8], rond: 0, energie: 0.0, graves: 0.0, eveil: 0.0, battement: 0.0, rafale: 0.12,
-            p: std::array::from_fn(|i| LISTE[i].defaut), h: 0x9E37_79B9, reste: [0.0; 4], ombre: [0.0; 4], bas: 0.0, u: [[0.0; 4]; U],
+            p: std::array::from_fn(|i| LISTE[i].defaut), h: 0x9E37_79B9, reste: [0.0; 4], ombre: [0.0; 4], bas: 0.0, barre: 0.72, u: [[0.0; 4]; U],
         }
     }
 
@@ -476,7 +478,7 @@ impl Scene {
         u[12] = [d.lueur[0] / (1.0 + 0.7 * plus), d.lueur[1] * (1.0 + 2.5 * plus), d.lueur[2], d.lueur[3]];
         u[13] = self.ombre;
         u[14] = d.teinte;
-        u[15] = [d.horizon, 0.0, (-0.4 - finesse).exp2().max(1.0), self.bas];
+        u[15] = [d.horizon, self.barre, (-0.4 - finesse).exp2().max(1.0), self.bas];
         u[16..24].copy_from_slice(&self.ronds);
         for k in 0..16 { self.u[24 + k] = self.lueurs.get(k).map_or([0.0; 4], |l| [l.x, l.y, l.prof, l.e]); }
         // les touches les plus fortes de la clairière montent en faisceaux

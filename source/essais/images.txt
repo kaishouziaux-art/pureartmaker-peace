@@ -59,3 +59,27 @@ touche espace
 attends 5200
 photo 1920 1080 @PeaceMelody-River.png
 touche espace
+
+# La branche : la feuille Bell, tirée vers le haut pendant que la musique joue
+touche 3
+attends 1200
+clic 1216 74
+attends 1800
+touche espace
+attends 4300
+glisse 616 548 640 420 500
+attends 260
+capture @PeaceMelody-Sculpt.png
+touche espace
+touche echap
+
+# La liste des sons
+touche 7
+attends 1200
+clic 1052 74
+attends 900
+touche espace
+attends 5200
+bouge 560 690 200
+attends 500
+capture @PeaceMelody-Sounds.png

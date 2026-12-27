@@ -467,7 +467,7 @@ impl Ui {
             if s > 0.5 { self.nom_du_son(&mut p, commun, i, y + 44.0, (s * 2.0 - 1.0) * vif, commun.p.cran(LIEU) == i); }
         }
 
-        self.droite(&mut p, commun, etat, vl, vif);
+        scene.barre = self.droite(&mut p, commun, etat, vl, vif) / vl;
 
         if sculpte {
             // derrière une liste, il fait plus sombre que derrière la branche
@@ -534,7 +534,8 @@ impl Ui {
         self.zone(Zone::Nature, [x - 12.0, base, x + lg + 14.0, base + 42.0]);
     }
 
-    fn droite(&mut self, p: &mut Pinceau, commun: &Commun, etat: &Etat, vl: f32, vif: f32) {
+    /// Rend là où commencent les boutons du haut.
+    fn droite(&mut self, p: &mut Pinceau, commun: &Commun, etat: &Etat, vl: f32, vif: f32) -> f32 {
         let fr = etat.fr;
         let dit = |en: &'static str, f: &'static str| if fr { f } else { en };
         // en haut : ce qu'on fait
@@ -547,7 +548,7 @@ impl Ui {
         boutons.push((Zone::Fait(Fait::Ecoute), if etat.joue { "Stop" } else { dit("Listen", "Écouter") }, 1));
         boutons.push((Zone::Panneau(Panneau::Branche), dit("Sculpt", "Sculpter"), 4));
         boutons.push((Zone::Panneau(Panneau::Sons), dit("Sounds", "Sons"), 5));
-        self.barre(p, etat, boutons, vl, vif);
+        let bord = self.barre(p, etat, boutons, vl, vif);
         // dessous : d'où vient le morceau
         if etat.app {
             let c = self.chaud(Zone::Fait(Fait::Ouvre));
@@ -614,10 +615,11 @@ impl Ui {
             while largeur(Police::Texte, 20.0, &s) > 226.0 { s.pop(); if !s.ends_with('…') { s.pop(); s.push('…'); } }
             p.texte(Police::Texte, 20.0, axe, y, Cale::Gauche, voile(if etat.midi.is_empty() { CLAIR } else { VERT }, if etat.midi.is_empty() { 0.86 } else { 1.0 } * vif), &s);
         }
+        bord
     }
 
-    /// Les boutons du haut, de droite à gauche. Signe : 1 écouter, 2 enregistrer, 3 exporter, 4 sculpter, 5 les sons.
-    fn barre(&mut self, p: &mut Pinceau, etat: &Etat, boutons: Vec<(Zone, &str, u8)>, vl: f32, vif: f32) {
+    /// Les boutons du haut, de droite à gauche. Signe : 1 écouter, 2 enregistrer, 3 exporter, 4 sculpter, 5 les sons. Rend leur bord gauche.
+    fn barre(&mut self, p: &mut Pinceau, etat: &Etat, boutons: Vec<(Zone, &str, u8)>, vl: f32, vif: f32) -> f32 {
         let mut x = vl - MARGE;
         let fait = if let Travail::EnCours(v) = etat.travail { Some((v, format!("{} %", (v * 100.0) as u32))) } else { None };
         for (z, nom, signe) in boutons {
@@ -647,6 +649,7 @@ impl Ui {
             self.zone(z, [x - 12.0, 36.0, droite + 12.0, 88.0]);
             x -= 40.0;
         }
+        x + 40.0
     }
 
     fn clavier(&mut self, p: &mut Pinceau, scene: &Scene, commun: &Commun, etat: &Etat, vl: f32, vh: f32) {
