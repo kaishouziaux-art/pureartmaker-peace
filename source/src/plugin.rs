@@ -9,7 +9,7 @@ use crate::vue::ui::{Etat, Fait};
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::ffi::{CStr, c_char, c_void};
-use std::sync::atomic::Ordering::Relaxed;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 use vst3::Steinberg::Vst::*;
 use vst3::Steinberg::*;
@@ -27,7 +27,7 @@ fn long(s: &str, d: &mut [char16]) { d.fill(0); let n = d.len() - 1; for (b, a) 
 
 // ------------------------------------------------------------ ce que tout le monde partage
 
-struct Partage { commun: Arc<Commun>, a_dire: Mutex<VecDeque<Fait>>, hote: Mutex<Option<ComPtr<IComponentHandler>>>, taille: Mutex<(i32, i32)>, fr: bool }
+struct Partage { commun: Arc<Commun>, a_dire: Mutex<VecDeque<Fait>>, hote: Mutex<Option<ComPtr<IComponentHandler>>>, taille: Mutex<(i32, i32)>, fr: AtomicBool }
 // l'hôte n'est appelé que depuis le fil de sa fenêtre
 unsafe impl Send for Partage {}
 unsafe impl Sync for Partage {}
@@ -38,7 +38,7 @@ impl Partage {
         let h = self.hote.lock().ok().and_then(|h| h.clone());
         let l = self.a_dire.lock().map(|mut a| std::mem::take(&mut *a)).unwrap_or_default();
         let Some(h) = h else { return };
-        for f in l { unsafe { match f { Fait::Debut(p) => h.beginEdit(p as u32), Fait::Valeur(p, v) => h.performEdit(p as u32, v as f64), Fait::Fin(p) => h.endEdit(p as u32), _ => 0 }; } }
+        for f in l { unsafe { match f { Fait::Debut(p) => h.beginEdit(p as u32), Fait::Valeur(p, v) => h.performEdit(p as u32, v as f64), Fait::Fin(p) => h.endEdit(p as u32), Fait::Langue(_) => h.restartComponent((RestartFlags_::kParamTitlesChanged | RestartFlags_::kParamValuesChanged) as i32), _ => 0 }; } }
     }
 }
 
@@ -64,9 +64,15 @@ impl Hote for Pont {
                 if let Fait::Valeur(p, v) = f { self.p.commun.p.ecrit(p, v); }
                 if let Ok(mut a) = self.p.a_dire.lock() { a.push_back(f); }
             }
-            Fait::Lieu(l, neuf) => for (p, v) in self.p.commun.p.va(l, neuf, true) { for f in [Fait::Debut(p), Fait::Valeur(p, v), Fait::Fin(p)] { self.fait(f); } },
+            Fait::Lieu(l, neuf) => {
+                let c = self.p.commun.clone();
+                let mut v: Vec<(usize, f32)> = c.p.va(l, neuf, true).into_iter().filter(|&(p, x)| x != c.p.lit(p)).collect();
+                // le lieu d'abord, pour que la suite soit à lui, et encore à la fin : un logiciel propose d'automatiser le dernier réglage touché
+                if v.first().is_some_and(|x| x.0 == LIEU) { v.push(v[0]); }
+                for (p, x) in v { for f in [Fait::Debut(p), Fait::Valeur(p, x), Fait::Fin(p)] { self.fait(f); } }
+            }
             Fait::Ecoute => self.ecoute(!self.etat.joue),
-            Fait::Langue(fr) => { self.etat.fr = fr; app::retient_langue(fr); }
+            Fait::Langue(fr) => { self.etat.fr = fr; self.p.fr.store(fr, Relaxed); app::retient_langue(fr); if let Ok(mut a) = self.p.a_dire.lock() { a.push_back(f); } }
             Fait::Licences => app::licences(),
             f => joue(&self.p.commun, f),
         }
@@ -222,10 +228,10 @@ impl IAudioProcessorTrait for Plugin {
                     for k in 0..q.getPointCount() {
                         let (mut quand, mut v) = (0, 0.0);
                         if q.getPoint(k, &mut quand, &mut v) != kResultOk { continue; }
-                        // juste avant les notes du même instant
+                        // juste avant les notes du même instant, et le lieu avant ses réglages
                         if let Some(e) = commande(id, v as f32) && evs.len() < evs.capacity() {
                             let quand = (quand.max(0) as usize).min(n.saturating_sub(1)) as u32;
-                            let k = evs.iter().position(|x| x.0 > quand || (x.0 == quand && matches!(x.1, Ev::Note { .. } | Ev::Fin { .. }))).unwrap_or(evs.len());
+                            let k = evs.iter().position(|x| x.0 > quand || (x.0 == quand && match x.1 { Ev::Note { .. } | Ev::Fin { .. } => true, Ev::Reglage(p, _) => id == LIEU && p as usize != LIEU, _ => false })).unwrap_or(evs.len());
                             evs.insert(k, (quand, e));
                         }
                     }
@@ -247,7 +253,7 @@ impl IAudioProcessorTrait for Plugin {
     }
     /// Le temps que la salle et la forêt mettent à se taire.
     // la note qui s'éteint, puis l'écho entre les arbres
-    unsafe fn getTailSamples(&self) -> u32 { let c = &self.p.commun; (f32::from_bits(c.sr.load(Relaxed)) * (10.0 + 7.0 * enveloppe(c.p.cran(LIEU), |i| c.p.lit(i))[3]).max(15.0)) as u32 }
+    unsafe fn getTailSamples(&self) -> u32 { let c = &self.p.commun; (f32::from_bits(c.sr.load(Relaxed)) * (10.0 + 7.0 * enveloppe(c.p.cran(LIEU), |i| c.p.lit(i))[3] + son::echo_meurt(c)).max(15.0)) as u32 }
 }
 
 impl IProcessContextRequirementsTrait for Plugin {
@@ -272,7 +278,7 @@ impl IEditControllerTrait for Plugin {
     unsafe fn getParameterInfo(&self, i: i32, info: *mut ParameterInfo) -> tresult {
         let (Some(p), false) = (LISTE.get(i as usize), info.is_null()) else { return kInvalidArgument };
         let o = unsafe { &mut *info };
-        let nom = if self.p.fr { p.fr } else { p.en };
+        let nom = if self.p.fr.load(Relaxed) { p.fr } else { p.en };
         o.id = i as u32;
         long(nom, &mut o.title);
         long(nom, &mut o.shortTitle);
@@ -286,7 +292,7 @@ impl IEditControllerTrait for Plugin {
     }
     unsafe fn getParamStringByValue(&self, id: ParamID, v: ParamValue, s: *mut String128) -> tresult {
         if id as usize >= N || s.is_null() { return kInvalidArgument; }
-        long(&texte(id as usize, v as f32, self.p.fr), unsafe { &mut *s });
+        long(&texte(id as usize, v as f32, self.p.fr.load(Relaxed)), unsafe { &mut *s });
         kResultOk
     }
     unsafe fn getParamValueByString(&self, id: ParamID, s: *mut TChar, v: *mut ParamValue) -> tresult {
@@ -301,7 +307,9 @@ impl IEditControllerTrait for Plugin {
     unsafe fn getParamNormalized(&self, id: ParamID) -> ParamValue { if (id as usize) < N { self.p.commun.p.lit(id as usize) as f64 } else { 0.0 } }
     unsafe fn setParamNormalized(&self, id: ParamID, v: ParamValue) -> tresult {
         if id as usize >= N { return kInvalidArgument; }
-        self.p.commun.p.ecrit(id as usize, v as f32);
+        // pendant la lecture, l'hôte rafraîchit ainsi son affichage, un peu en retard : les vraies valeurs passent par `process`
+        let c = &self.p.commun;
+        if c.hote_joue.load(Relaxed) == 0 { c.p.ecrit(id as usize, v as f32); if id as usize == LIEU { c.p.rejoint(); } }
         kResultOk
     }
     unsafe fn setComponentHandler(&self, h: *mut IComponentHandler) -> tresult {
@@ -404,7 +412,7 @@ impl IPluginFactoryTrait for Fabrique {
         let r = std::panic::catch_unwind(|| {
             let (commun, moteur) = Moteur::nouveau(44_100.0);
             app::premier(&commun);
-            let p = Arc::new(Partage { commun, a_dire: Mutex::default(), hote: Mutex::new(None), taille: Mutex::new(TAILLE), fr: app::langue() });
+            let p = Arc::new(Partage { commun, a_dire: Mutex::default(), hote: Mutex::new(None), taille: Mutex::new(TAILLE), fr: app::langue().into() });
             ComWrapper::new(Plugin { p, moteur: Mutex::new((moteur, Vec::with_capacity(8192))) }).to_com_ptr::<FUnknown>().unwrap()
         });
         let Ok(o) = r else { return kInternalError };

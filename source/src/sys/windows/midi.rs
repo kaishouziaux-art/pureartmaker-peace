@@ -1,6 +1,6 @@
 //! Les claviers MIDI sur Windows : tous ouverts, tout le temps, même branchés après.
 use super::bluetooth;
-use crate::midi::{Oreille, a_ecouter, laisse_finir, message};
+use crate::midi::{Oreille, a_ecouter, laisse_finir};
 use crate::son::Commun;
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use windows::Win32::Devices::DeviceAndDriverInstallation::*;
 use windows::Win32::Media::Audio::*;
-use windows::Win32::Media::{MMSYSERR_ALLOCATED, MMSYSERR_NODRIVER};
+use windows::Win32::Media::{MMSYSERR_ALLOCATED, MMSYSERR_NODRIVER, MMSYSERR_NOMEM};
 use windows::core::PCWSTR;
 
 pub struct Midi { pub oreille: Arc<Oreille>, arret: Arc<AtomicBool>, fil: Option<std::thread::JoinHandle<()>> }
@@ -23,9 +23,9 @@ impl Drop for Entree { fn drop(&mut self) { unsafe { midiInReset(self.h); midiIn
 
 unsafe extern "system" fn recu(_: HMIDIIN, quoi: u32, entree: usize, m: usize, _: usize) {
     // 0x3C3 : un message court est arrivé
-    if quoi == 0x3C3 && let Some(e) = message(&[m as u8, (m >> 8) as u8, (m >> 16) as u8]) {
+    if quoi == 0x3C3 {
         let x = unsafe { &*(entree as *const Entree) };
-        x.oreille.recoit(x.k, e);
+        x.oreille.recoit(x.k, &[m as u8, (m >> 8) as u8, (m >> 16) as u8]);
     }
 }
 
@@ -60,7 +60,8 @@ impl Midi {
                     // une entrée qui refuse est retentée à chaque tour, sans déranger les autres
                     match unsafe { midiInOpen(&mut e.h, place, Some(recu as *const () as usize), Some(ici), CALLBACK_FUNCTION) } {
                         0 => if unsafe { midiInStart(e.h) } == 0 { ouverts.push(e); },
-                        MMSYSERR_ALLOCATED => pris = Some(e.nom.clone()),
+                        // selon le pilote, « déjà pris » ou « plus de mémoire » : un autre logiciel tient le clavier
+                        MMSYSERR_ALLOCATED | MMSYSERR_NOMEM => pris = Some(e.nom.clone()),
                         _ => {}
                     }
                 }

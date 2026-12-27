@@ -47,7 +47,11 @@ pub fn oublie_classe() { unsafe { let _ = UnregisterClassW(&classe(), Some(modul
 
 impl Fenetre {
     /// Dans la fenêtre d'un hôte VST3.
-    pub fn dans<H: Hote + Send + 'static>(parent: *mut std::ffi::c_void, l: i32, h: i32, hote: H, parle: Box<dyn Fn()>) -> Option<Fenetre> { Fenetre::ouvre(Some(HWND(parent)), l, h, hote, parle, |_| {}, |_| {}).ok() }
+    pub fn dans<H: Hote + Send + 'static>(parent: *mut std::ffi::c_void, l: i32, h: i32, hote: H, parle: Box<dyn Fn()>) -> Option<Fenetre> {
+        // l'hôte peut lâcher le plugin pendant qu'une image se décode ou qu'un nom s'écrit : ce code reste en mémoire
+        unsafe { let _ = GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, PCWSTR(module as *const () as *const u16), &mut HMODULE::default()); }
+        Fenetre::ouvre(Some(HWND(parent)), l, h, hote, parle, |_| {}, |_| {}).ok()
+    }
 
     /// `parent` : la fenêtre de l'hôte, sinon une vraie fenêtre. `parle` : appelé sur le fil de la fenêtre après un message PARLE.
     pub fn ouvre<H: Hote + Send + 'static>(parent: Option<HWND>, l: i32, h: i32, hote: H, parle: Box<dyn Fn()>, avant: impl FnOnce(&mut Boucle<H>) + Send + 'static, apres: impl FnOnce(Boucle<H>) + Send + 'static) -> Result<Fenetre> {
@@ -152,8 +156,7 @@ unsafe fn clavier(hwnd: HWND, lien: *const Lien, oui: bool) {
             return;
         }
         if (*lien).app || (*lien).ferme.load(Relaxed) || ecrit.replace(true) { return; }
-        // l'hôte peut nous fermer pendant qu'on lit : `lien` n'existe alors plus, et ce code doit rester en mémoire
-        let _ = GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, PCWSTR(clavier as *const () as *const u16), &mut HMODULE::default());
+        // l'hôte peut nous fermer pendant qu'on lit : `lien` n'existe alors plus
         let avant = SetFocus(Some(hwnd)).or_else(|_| GetParent(hwnd)).unwrap_or_default();
         if ecrit.get() { (*lien).avant.set(avant); }
         let mut m = MSG::default();
@@ -209,6 +212,8 @@ unsafe extern "system" fn ecoute(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> 
             0x2A3 => { lien.dedans.set(false); lien.dit(Entree::Souris(-1.0, -1.0, Souris::Sort)); return LRESULT(0); }
             WM_LBUTTONDOWN | WM_LBUTTONDBLCLK => { SetCapture(hwnd); if lien.app { let _ = SetFocus(Some(hwnd)); } lien.dit(Entree::Souris(x, y, Souris::Appuie { double: msg == WM_LBUTTONDBLCLK })); return LRESULT(0); }
             WM_LBUTTONUP => { let _ = ReleaseCapture(); lien.dit(Entree::Souris(x, y, Souris::Lache)); return LRESULT(0); }
+            // une autre fenêtre nous prend la souris bouton enfoncé : on n'entendra jamais qu'il se relève
+            WM_CAPTURECHANGED if l.0 != hwnd.0 as isize => { lien.dit(Entree::Souris(-1.0, -1.0, Souris::Lache)); lien.dit(Entree::Souris(-1.0, -1.0, Souris::Sort)); return LRESULT(0); }
             WM_RBUTTONDOWN => { lien.dit(Entree::Souris(x, y, Souris::Droit)); return LRESULT(0); }
             WM_MOUSEWHEEL => { let mut q = POINT { x: x as i32, y: y as i32 }; let _ = ScreenToClient(hwnd, &mut q); lien.dit(Entree::Souris(q.x as f32, q.y as f32, Souris::Molette((w.0 >> 16) as i16 as f32 / 120.0))); return LRESULT(0); }
             WM_SETCURSOR if l.0 as u16 as u32 == HTCLIENT => { SetCursor(LoadCursorW(None, if lien.main.load(Relaxed) { IDC_HAND } else { IDC_ARROW }).ok()); return LRESULT(1); }

@@ -18,7 +18,7 @@ use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, OnceLock};
 
-struct Lien { tx: Sender<Entree>, main: Arc<AtomicBool>, app: bool, couche: Retained<CAMetalLayer>, cachee: Arc<AtomicBool>, ecrit: Cell<bool> }
+struct Lien { tx: Sender<Entree>, main: Arc<AtomicBool>, app: bool, couche: Retained<CAMetalLayer>, cachee: Arc<AtomicBool>, ecrit: Cell<bool>, /** À qui rendre le clavier ensuite. */ avant: Cell<Option<Retained<NSResponder>>> }
 impl Lien { fn dit(&self, e: Entree) { let _ = self.tx.send(e); } }
 
 pub struct Fenetre { pub vue: Retained<NSView>, pub fenetre: Option<Retained<NSWindow>>, lien: *mut Lien, fin: Arc<AtomicBool>, fil: Option<std::thread::JoinHandle<()>> }
@@ -204,7 +204,7 @@ impl Fenetre {
         couche.setOpaque(true);
         let (tx, rx) = channel();
         let (main, fin, cachee) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
-        let lien = Box::into_raw(Box::new(Lien { tx, main: main.clone(), app: parent.is_none(), couche: couche.clone(), cachee: cachee.clone(), ecrit: false.into() }));
+        let lien = Box::into_raw(Box::new(Lien { tx, main: main.clone(), app: parent.is_none(), couche: couche.clone(), cachee: cachee.clone(), ecrit: false.into(), avant: Default::default() }));
         let vue: Retained<NSView> = unsafe {
             let v: Allocated<NSView> = msg_send![classe(), alloc];
             let v: Retained<NSView> = msg_send![v, initWithFrame: cadre];
@@ -261,7 +261,11 @@ impl Vue {
     fn clavier(self, oui: bool) {
         let (Some(l), Some(f)) = (lien(&self.0).filter(|l| !l.app), self.0.window()) else { return };
         l.ecrit.set(oui);
-        f.makeFirstResponder(if oui { Some(&self.0) } else { None });
+        if oui { l.avant.set(f.firstResponder()); f.makeFirstResponder(Some(&self.0)); return; }
+        // la personne a pu cliquer ailleurs entre-temps : on ne reprend rien à personne
+        let nous = f.firstResponder().is_some_and(|r| std::ptr::eq(&*r as *const _ as *const c_void, &*self.0 as *const _ as *const c_void));
+        let avant = l.avant.take().filter(|r| r.downcast_ref::<NSView>().is_none_or(|v| v.window().is_some_and(|w| w == f)));
+        if nous && !f.makeFirstResponder(avant.as_deref()) { f.makeFirstResponder(None); }
     }
 }
 

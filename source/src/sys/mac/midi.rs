@@ -30,7 +30,7 @@ extern "C" fn recu(liste: *const u8, oreille: *mut c_void, k: *mut c_void) {
         let mut p = liste.add(4);
         for _ in 0..(liste as *const u32).read_unaligned() {
             let n = (p.add(8) as *const u16).read_unaligned() as usize;
-            messages(std::slice::from_raw_parts(p.add(10), n), |e| o.recoit(k as usize, e));
+            messages(std::slice::from_raw_parts(p.add(10), n), |m| o.recoit(k as usize, m));
             p = p.add(10 + n);
             // sur les puces Apple, chaque paquet commence à une adresse multiple de quatre
             if cfg!(target_arch = "aarch64") { p = p.add(p.align_offset(4)); }

@@ -151,6 +151,7 @@ pub fn tourne<H: Hote>(toile: &impl Toile, rx: Receiver<Entree>, mut b: Boucle<H
     }
     // la fenêtre se ferme : les derniers gestes comptent, et un nom en train de s'écrire est gardé
     for e in rx.try_iter() { b.entree(e); }
+    b.entree(Entree::Souris(-1.0, -1.0, Souris::Lache));
     b.vue.ui.finit(&b.commun);
     b
 }

@@ -220,6 +220,8 @@ pub struct Ui {
     plume: Option<(String, String)>,
     /// Un mot de l'interface elle-même, à la place de la ligne d'aide.
     avis: Option<(&'static str, f32)>,
+    /// Le dernier réglage tourné à la molette, sa valeur et le moment : la suite part de là, même si l'hôte nous renvoie encore l'ancienne.
+    roule: Option<(usize, f32, f32)>,
 }
 
 /// Écrit et dessine en points.
@@ -286,7 +288,7 @@ impl Ui {
         Ui {
             panneau: Panneau::Aucun, octave: 60, souris: [-1.0; 2], dessus: Zone::Rien, tient: Tient::Rien, fond: 0.0, dernier: Panneau::Export, vus: [0.0; N], tremble: [0.0; N], chauds: Vec::new(), lignes: [0.0; 8], choisi: [0.0; 8],
             temps: 0.0, dit: String::new(), dit_vu: 0.0, e: 1.0, zones: Vec::new(), neuve: true, fr: false, app: false, avant: 8, tempo: None, page: Default::default(), page_vu: 0.0, fini: false, tremble_pose: 0.0, v_pose: 0.0, branche: Branche::default(),
-            gestes: Gestes::default(), morceau: None, apprend: false, sons: sons::tous(), famille: None, familles: [1.0; 7], liste_vu: 0.0, retouche: 0.0, efface: None, plume: None, avis: None,
+            gestes: Gestes::default(), morceau: None, apprend: false, sons: sons::tous(), famille: None, familles: [1.0; 7], liste_vu: 0.0, retouche: 0.0, efface: None, plume: None, avis: None, roule: None,
         }
     }
 
@@ -402,8 +404,10 @@ impl Ui {
             }
             Souris::Molette(d) => {
                 let (p, pas) = match z { Zone::Brin(i) => (BRINS[i], 0.03), Zone::Volume => (VOLUME, 0.03), Zone::Tempo => (TEMPO, 1.0 / 280.0), Zone::Panneau(Panneau::Tonalite) => (TONALITE, 1.0 / 23.0), Zone::Feuille(i) => (FEUILLES[i], if LISTE[FEUILLES[i]].pas > 0 { valeur(FEUILLES[i], 1) } else { 0.03 }), Zone::Noeud(j) => (NOEUDS[j], 0.03), _ => return o };
-                let v = (commun.p.lit(p) + d * pas).clamp(0.0, 1.0);
                 if self.occupe() { return o; }
+                let ici = self.roule.filter(|r| r.0 == p && self.temps - r.2 < 0.3).map_or(commun.p.lit(p), |r| r.1);
+                let v = (ici + d * pas).clamp(0.0, 1.0);
+                self.roule = Some((p, v, self.temps));
                 if p != VOLUME { self.retiens_molette(commun); }
                 regle(p, if p == TEMPO { rond(v) } else { v }, &mut o);
             }
@@ -637,7 +641,7 @@ impl Ui {
         y += 48.0;
         if etat.app {
             nom(p, y, "MIDI");
-            let s = match (&etat.clavier, etat.midi.len()) { (Some(s), _) => s.clone(), _ if etat.pris.is_some() => dit("Used by another app", "Pris par un autre logiciel").to_string(), (_, 0) => dit("Plug in a keyboard", "Branche un clavier").to_string(), (_, 1) => etat.midi[0].clone(), (_, n) => format!("{n} {}", dit("inputs ready", "entrées prêtes")) };
+            let s = match (&etat.clavier, etat.midi.len()) { (Some(s), _) => s.clone(), (_, 0) if etat.pris.is_some() => dit("Used by another app", "Pris par un autre logiciel").to_string(), (_, 0) => dit("Plug in a keyboard", "Branche un clavier").to_string(), (_, 1) => etat.midi[0].clone(), (_, n) => format!("{n} {}", dit("inputs ready", "entrées prêtes")) };
             let mut s = s;
             while largeur(Police::Texte, 20.0, &s) > 226.0 { s.pop(); if !s.ends_with('…') { s.pop(); s.push('…'); } }
             p.texte(Police::Texte, 20.0, axe, y, Cale::Gauche, voile(if etat.midi.is_empty() { CLAIR } else { VERT }, if etat.midi.is_empty() { 0.86 } else { 1.0 } * vif), &s);
@@ -731,21 +735,25 @@ impl Ui {
                 titre(p, dit("Settings", "Réglages"));
                 let axe = cx - 90.0;
                 let mut y = haut + 130.0;
+                // beaucoup de claviers et de sorties : les lignes se serrent, pour finir au-dessus du retour à la forêt
+                let k = if etat.app { ((vh - 110.0 - y) /(40.0 * (6 + etat.sorties.len().min(7) + etat.midi.len().min(4)) as f32 + 60.0)).min(1.0) } else { 1.0 };
                 let mut groupe = |ui: &mut Ui, nom: &str, lignes: Vec<(Option<Fait>, String, bool)>| {
-                    p.texte(Police::Texte, 22.0, axe - 26.0, y, Cale::Droite, voile(CLAIR, a * 0.72), nom);
+                    p.texte(Police::Texte, 22.0 * k, axe - 26.0, y, Cale::Droite, voile(CLAIR, a * 0.72), nom);
                     for (f, s, oui) in lignes {
                         let c = f.map_or(0.0, |f| ui.chaud(Zone::Fait(f)));
-                        let lg = p.texte(Police::Titre, 30.0, axe, y, Cale::Gauche, voile(if oui { VERT } else { CLAIR }, a * if oui { 1.0 } else { 0.74 + 0.26 * c }), &s);
-                        if let Some(f) = f && ui.panneau == Panneau::Reglages { ui.zone(Zone::Fait(f), [axe - 12.0, y - 28.0, axe + lg + 12.0, y + 11.0]); }
-                        y += 40.0;
+                        let lg = p.texte(Police::Titre, 30.0 * k, axe, y, Cale::Gauche, voile(if oui { VERT } else { CLAIR }, a * if oui { 1.0 } else { 0.74 + 0.26 * c }), &s);
+                        if let Some(f) = f && ui.panneau == Panneau::Reglages { ui.zone(Zone::Fait(f), [axe - 12.0, y - 28.0 * k, axe + lg + 12.0, y + 11.0 * k]); }
+                        y += 40.0 * k;
                     }
-                    y += 20.0;
+                    y += 20.0 * k;
                 };
                 if etat.app {
                     groupe(self, dit("Sound output", "Sortie du son"), etat.sorties.iter().enumerate().take(7).map(|(k, s)| (Some(Fait::Sortie(k)), s.clone(), k == etat.sortie)).collect());
                     let mut m: Vec<_> = etat.midi.iter().take(4).map(|s| (None, s.clone(), true)).collect();
                     if let Some(s) = &etat.pris { m.push((None, format!("{s}{}", dit(": used by another app", " : pris par un autre logiciel")), false)); }
                     if m.is_empty() { m.push((None, dit("Plug in a keyboard, it works right away", "Branche un clavier, il marche tout de suite").to_string(), false)); }
+                    // sur Windows 10, un clavier ne parle qu'à un logiciel à la fois
+                    if cfg!(windows) && !etat.midi.is_empty() { m.push((None, dit("Silent in FL Studio? Close this app first", "Muet dans FL Studio ? Ferme d'abord cette app").to_string(), false)); }
                     m.push((None, dit("Right-click a blade of grass to link it to a knob", "Clic droit sur un brin d'herbe : lie-le à un bouton du clavier").to_string(), false));
                     groupe(self, "MIDI", m);
                 }

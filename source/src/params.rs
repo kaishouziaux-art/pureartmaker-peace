@@ -1,7 +1,7 @@
 //! Les réglages : une seule liste pour l'app, le plugin, l'automatisation et la sauvegarde.
 //! Toutes les valeurs sont entre 0 et 1, comme le veut VST3. `vrai` et `norme` font le passage vers les secondes, les octaves ou les cents.
 use crate::son::lieux::LIEUX;
-use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
+use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering::Relaxed};
 use std::sync::{Mutex, MutexGuard};
 
 pub struct Param {
@@ -245,14 +245,16 @@ fn retenu(lieu: usize) -> Retenu { RETENUS.map(|i| origine(lieu, i)) }
 /// Valeurs partagées entre le son, l'image et l'hôte.
 pub struct Valeurs {
     v: [AtomicU32; N],
-    /// Jamais touché par le son.
+    /// Le son n'y touche que si l'hôte change de lieu, et n'attend jamais.
     lieux: Mutex<[Retenu; 8]>,
     /// Le son choisi dans chaque lieu, par son nom anglais. Vide : celui du lieu.
     noms: Mutex<[String; 8]>,
+    /// Le lieu à qui sont les réglages du moment : l'hôte peut changer de lieu sans eux.
+    ici: AtomicUsize,
 }
 
 impl Default for Valeurs {
-    fn default() -> Valeurs { Valeurs { v: std::array::from_fn(|i| AtomicU32::new(origine(0, i).to_bits())), lieux: Mutex::new(std::array::from_fn(retenu)), noms: Default::default() } }
+    fn default() -> Valeurs { Valeurs { v: std::array::from_fn(|i| AtomicU32::new(origine(0, i).to_bits())), lieux: Mutex::new(std::array::from_fn(retenu)), noms: Default::default(), ici: AtomicUsize::new(0) } }
 }
 
 impl Valeurs {
@@ -267,17 +269,33 @@ impl Valeurs {
     /// Change de lieu : celui qu'on quitte garde ses réglages, l'autre retrouve les siens. Rend les réglages à prendre, le lieu en premier.
     /// `neuf` : ceux d'origine. `libre` : faux quand un morceau est ouvert, l'arpège et le tempo du moment sont alors les siens, pas ceux du lieu.
     pub fn va(&self, lieu: usize, neuf: bool, libre: bool) -> Vec<(usize, f32)> {
-        let (mut l, ici) = (self.lieux(), self.cran(LIEU));
+        let mut l = self.lieux();
+        let ici = self.ici.swap(lieu, Relaxed);
         for (k, p) in RETENUS.into_iter().enumerate() { if libre || !matches!(p, ARPEGE | TEMPO) { l[ici][k] = self.lit(p); } }
         if neuf { l[lieu] = retenu(lieu); self.nomme(lieu, ""); }
         std::iter::once((LIEU, valeur(LIEU, lieu))).chain(RETENUS.into_iter().zip(l[lieu])).collect()
+    }
+    /// Un morceau a changé de lieu, et ses réglages suivent : ils sont à ce lieu-là.
+    pub fn apporte(&self) { self.ici.store(self.cran(LIEU), Relaxed); }
+    /// L'hôte a changé le lieu, et rien d'autre : celui qu'on quitte garde ses réglages, l'autre retrouve les siens. N'attend jamais : faux si c'est occupé.
+    pub fn rejoint(&self) -> bool {
+        let (lieu, ici) = (self.cran(LIEU), self.ici.load(Relaxed));
+        if lieu == ici { return true; }
+        let Ok(mut l) = self.lieux.try_lock() else { return false };
+        // le tempo est celui du projet
+        for (k, p) in RETENUS.into_iter().enumerate() { if p != TEMPO { l[ici][k] = self.lit(p); } }
+        self.ici.store(lieu, Relaxed);
+        for (p, v) in RETENUS.into_iter().zip(l[lieu]) { if p != TEMPO { self.ecrit(p, v); } }
+        true
     }
 
     /// Sauvegarde lisible : une ligne par réglage, puis une par lieu. Les commandes MIDI n'y sont pas.
     pub fn sauve(&self) -> String {
         let mut s = String::from("PEACE MELODY 1\n");
         for (i, p) in LISTE.iter().enumerate().filter(|(i, _)| reglable(*i)) { s += &format!("{}={}\n", p.cle, self.lit(i)); }
-        for (k, l) in self.lieux().iter().enumerate() { s += &format!("lieu{k}={}\n", l.map(|v| v.to_string()).join(" ")); }
+        // une copie : le son peut en avoir besoin pendant qu'on écrit
+        let lieux = *self.lieux();
+        for (k, l) in lieux.iter().enumerate() { s += &format!("lieu{k}={}\n", l.map(|v| v.to_string()).join(" ")); }
         for (k, n) in self.noms().iter().enumerate().filter(|n| !n.1.is_empty()) { s += &format!("son{k}={n}\n"); }
         s
     }
@@ -294,9 +312,10 @@ impl Valeurs {
         for i in (0..N).filter(|i| reglable(*i)) {
             match cherche(LISTE[i].cle).and_then(|v| v.trim().parse().ok()) {
                 Some(v) => self.ecrit(i, v),
-                None => if let Some(k) = RETENUS.iter().position(|r| *r == i) { self.ecrit(i, l[self.cran(LIEU)][k]); }
+                None => self.ecrit(i, RETENUS.iter().position(|r| *r == i).map_or_else(|| origine(self.cran(LIEU), i), |k| l[self.cran(LIEU)][k])),
             }
         }
+        self.apporte();
         true
     }
 }
@@ -305,6 +324,7 @@ impl Valeurs {
 fn aller_retour() {
     let (a, b) = (Valeurs::default(), Valeurs::default());
     a.ecrit(LIEU, valeur(LIEU, 6));
+    a.apporte();
     a.ecrit(NUIT, 0.123);
     a.ecrit(NATURE, 0.0);
     assert!(b.charge(&a.sauve()));
@@ -337,11 +357,24 @@ fn aller_retour() {
     } }
 }
 
+/// L'hôte automatise le lieu : chacun garde quand même ce qu'on y a sculpté.
+#[test]
+fn lieu_change_par_l_hote() {
+    let v = Valeurs::default();
+    v.ecrit(CLOCHE, 0.9);
+    v.ecrit(LIEU, valeur(LIEU, 3));
+    assert!(v.rejoint() && v.lit(CLOCHE) == origine(3, CLOCHE));
+    v.ecrit(LIEU, valeur(LIEU, 0));
+    assert!(v.rejoint() && v.lit(CLOCHE) == 0.9);
+    assert_eq!(v.va(3, false, true)[12 + CLOCHE - ATTAQUE], (CLOCHE, origine(3, CLOCHE)));
+}
+
 /// Un projet de la version 1.0, qui ne connaît pas la branche, garde le son de son lieu.
 #[test]
 fn projet_de_la_1_0() {
     let v = Valeurs::default();
     v.ecrit(CLOCHE, 0.9);
+    v.ecrit(NATURE, 0.0);
     assert!(v.charge("PEACE MELODY 1\nlieu=0.42857143\nlumiere=0.7\nvolume=0.75\nlieu3=0.45 0.56 0.5 0.65 0.2 0.5 0 0.15 0 0 0.157\nfenetre=1200 675\n"));
     assert_eq!((v.cran(LIEU), v.lit(LUMIERE), v.cran(NATURE)), (3, 0.7, 1));
     for i in ATTAQUE..N { assert_eq!(v.lit(i), origine(3, i), "{}", LISTE[i].cle); }

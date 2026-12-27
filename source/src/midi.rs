@@ -15,24 +15,41 @@ pub struct Oreille {
     derniere: AtomicUsize,
     /// La dernière frappe de chaque touche : son moment, son entrée et sa force.
     frappes: [AtomicU64; 128],
+    /// L'entrée dont la dernière frappe de cette touche était un double, ou zéro : sa fin ne compte pas non plus.
+    doubles: [AtomicUsize; 128],
+    /// Les canaux d'où viennent les notes de chaque entrée.
+    canaux: Mutex<Vec<(usize, u16)>>,
 }
 
 impl Oreille {
-    pub fn nouvelle(commun: Arc<Commun>) -> Oreille { Oreille { commun, debut: Instant::now(), entrees: Default::default(), derniere: AtomicUsize::new(0), frappes: std::array::from_fn(|_| AtomicU64::new(0)) } }
+    pub fn nouvelle(commun: Arc<Commun>) -> Oreille { Oreille { commun, debut: Instant::now(), entrees: Default::default(), derniere: AtomicUsize::new(0), frappes: std::array::from_fn(|_| AtomicU64::new(0)), doubles: std::array::from_fn(|_| AtomicUsize::new(0)), canaux: Default::default() } }
 
-    /// Un message de l'entrée `k`.
-    pub fn recoit(&self, k: usize, e: Ev) { if !self.double(k, e, self.debut.elapsed().as_millis() as u64) { self.commun.envoie(e); } }
+    /// Un message de l'entrée `k`, tel que le clavier l'envoie. Les numéros d'entrée partent de un.
+    pub fn recoit(&self, k: usize, m: &[u8]) {
+        let Some(mut e) = message(m) else { return };
+        if self.doigt(k, m[0] & 15, e) || self.double(k, e, self.debut.elapsed().as_millis() as u64) { return; }
+        // deux claviers peuvent tenir la même touche : chacun finit la sienne
+        if let Ev::Note { id, .. } | Ev::Fin { id, .. } = &mut e { *id = k as i32; }
+        self.commun.envoie(e);
+    }
+
+    /// Un clavier MPE (Seaboard, LinnStrument…) donne un canal à chaque doigt, jamais le premier. Le geste d'un seul doigt plierait toutes les notes : on le laisse.
+    fn doigt(&self, k: usize, canal: u8, e: Ev) -> bool {
+        let Ok(mut l) = self.canaux.lock() else { return false };
+        let i = l.iter().position(|x| x.0 == k).unwrap_or_else(|| { l.push((k, 0)); l.len() - 1 });
+        if let Ev::Note { .. } = e { l[i].1 |= 1 << canal; }
+        canal > 0 && l[i].1 & 1 == 0 && l[i].1.count_ones() > 2 && matches!(e, Ev::Bouton(74, _) | Ev::Inflexion(_) | Ev::Pression(_))
+    }
 
     /// Un clavier à deux entrées, ou relié à la fois par un fil et sans fil, envoie chaque note deux fois : la première seule compte, avec sa fin à elle.
     fn double(&self, k: usize, e: Ev, ms: u64) -> bool {
         let (Ev::Note { touche, .. } | Ev::Fin { touche, .. }) = e else { return false };
-        let frappe = &self.frappes[touche as usize & 127];
-        let avant = frappe.load(Relaxed);
-        let autre = avant as u32 >> 8 != k as u32;
-        let Ev::Note { vel, .. } = e else { return autre };
+        let (frappe, double) = (&self.frappes[touche as usize & 127], &self.doubles[touche as usize & 127]);
+        let etait = double.compare_exchange(k, 0, Relaxed, Relaxed).is_ok();
+        let Ev::Note { vel, .. } = e else { return etait };
         self.derniere.store(k, Relaxed);
-        let force = (vel * 127.0) as u64;
-        if autre && avant & 255 == force && ms - (avant >> 32).min(ms) < 30 { return true; }
+        let (avant, force) = (frappe.load(Relaxed), (vel * 127.0) as u64);
+        if avant as u32 >> 8 != k as u32 && avant & 255 == force && ms - (avant >> 32).min(ms) < 30 { double.store(k, Relaxed); return true; }
         frappe.store(ms << 32 | (k as u64) << 8 | force, Relaxed);
         false
     }
@@ -51,9 +68,16 @@ impl Oreille {
     pub fn pris(&self) -> Option<String> { self.entrees.lock().ok()?.1.clone() }
 }
 
+/// Sur Windows, l'entrée « studio » de ces claviers n'a qu'un numéro. L'Oxygen Pro d'abord : sa deuxième est une vraie prise MIDI.
+const STUDIO: [(&str, &str); 4] = [("oxygen pro", "3"), ("oxygen", "2"), ("keylab", "2"), ("launchkey", "2")];
+
 /// Les entrées à écouter. Beaucoup de claviers en ont une pour les boutons d'un studio (DAW, Mackie…) : ses messages ressemblent à des notes et n'en sont pas. On la laisse, sauf s'il n'y a qu'elle.
 pub fn a_ecouter<T>(mut l: Vec<T>, nom: impl Fn(&T) -> &str) -> Vec<T> {
-    let studio = |x: &T| nom(x).split(|c: char| !c.is_alphanumeric()).any(|m| ["daw", "mcu", "hui", "mackie"].contains(&m.to_lowercase().as_str()));
+    let studio = |x: &T| {
+        let n = nom(x).to_lowercase();
+        n.split(|c: char| !c.is_alphanumeric()).any(|m| ["daw", "mcu", "hui", "mackie"].contains(&m))
+            || n.strip_prefix("midiin").and_then(|r| r.split_once(" (")).is_some_and(|(k, a)| STUDIO.iter().find(|s| a.contains(s.0)).is_some_and(|s| s.1 == k))
+    };
     if !l.iter().all(studio) { l.retain(|x| !studio(x)); }
     l
 }
@@ -66,7 +90,9 @@ pub fn laisse_finir(fil: std::thread::JoinHandle<()>) {
 #[test]
 fn entrees_a_ecouter() {
     let garde = |l: &[&'static str]| a_ecouter(l.to_vec(), |x| x);
-    assert_eq!(garde(&["KeyLab 61 DAW", "KeyLab 61 MIDI", "MIDIIN2 (KeyLab 61)", "Dawson Piano"]), ["KeyLab 61 MIDI", "MIDIIN2 (KeyLab 61)", "Dawson Piano"]);
+    assert_eq!(garde(&["KeyLab 61 DAW", "KeyLab 61 MIDI", "Dawson Piano"]), ["KeyLab 61 MIDI", "Dawson Piano"]);
+    assert_eq!(garde(&["KeyLab mkII 61", "MIDIIN2 (KeyLab mkII 61)", "Launchkey MK4 37 MIDI", "MIDIIN2 (Launchkey MK4 37 MIDI)"]), ["KeyLab mkII 61", "Launchkey MK4 37 MIDI"]);
+    assert_eq!(garde(&["Oxygen Pro 49", "MIDIIN2 (Oxygen Pro 49)", "MIDIIN3 (Oxygen Pro 49)", "MIDIIN2 (Autre)"]), ["Oxygen Pro 49", "MIDIIN2 (Oxygen Pro 49)", "MIDIIN2 (Autre)"]);
     assert_eq!(garde(&["Komplete Kontrol DAW - 1"]), ["Komplete Kontrol DAW - 1"]);
 }
 
@@ -77,7 +103,7 @@ fn notes_en_double() {
     // (entrée, force ou 0 pour la fin, moment), et si le message est un double
     for (k, force, ms, double) in [
         (1, 90, 5, false), (2, 90, 6, true), (1, 0, 100, false), (2, 0, 101, true), // deux entrées qui disent la même chose
-        (1, 90, 200, false), (1, 90, 210, false), (2, 70, 211, false), (1, 0, 212, true), (2, 0, 213, false), // une note répétée, puis reprise sur un autre clavier
+        (1, 90, 200, false), (1, 90, 210, false), (2, 70, 211, false), (1, 0, 212, false), (2, 0, 213, false), // une note répétée, puis reprise sur un autre clavier : chacun finit la sienne
         (3, 70, 229, true), (3, 70, 260, false),
     ] {
         let e = message(&[0x90, 60, force]).unwrap();
@@ -97,6 +123,18 @@ fn notes_en_double() {
     }
 }
 
+#[test]
+fn clavier_mpe() {
+    let (commun, rx, _vus) = Commun::nouveau(48_000.0);
+    let o = Oreille::nouvelle(commun);
+    let recu = |k, l: &[[u8; 3]]| { for m in l { o.recoit(k, m); } rx.try_iter().collect::<Vec<_>>() };
+    // un clavier ordinaire garde sa molette, quel que soit son canal
+    assert_eq!(recu(1, &[[0x94, 60, 90], [0x94, 64, 90], [0x94, 67, 90], [0xE4, 127, 127]]).last(), Some(&Ev::Inflexion(1.0)));
+    // un canal par doigt : seul le premier canal plie toutes les notes
+    let l = recu(2, &[[0x91, 60, 80], [0x92, 64, 80], [0x93, 67, 80], [0xE2, 0, 0], [0xD3, 90, 0], [0xB1, 74, 10], [0xE0, 127, 127]]);
+    assert!(matches!(l[..], [Ev::Note { id: 2, canal: 1, .. }, Ev::Note { .. }, Ev::Note { .. }, Ev::Inflexion(_)]), "{l:?}");
+}
+
 /// Un message court, tel qu'un clavier l'envoie.
 pub fn message(m: &[u8]) -> Option<Ev> {
     let (&s, a, b) = (m.first()?, *m.get(1).unwrap_or(&0) & 127, *m.get(2).unwrap_or(&0) & 127);
@@ -105,7 +143,8 @@ pub fn message(m: &[u8]) -> Option<Ev> {
         0x90 if b > 0 => Ev::Note { touche: a, vel: v, canal, id: -1 },
         0x80 | 0x90 => Ev::Fin { touche: a, canal, id: -1 },
         0xA0 => Ev::PressionTouche(a, v),
-        0xB0 => match a { 1 => Ev::Molette(v), 11 => Ev::Expression(v), 64 => Ev::Pedale(b >= 64), 120 => Ev::Arrete, 121 => Ev::Repos, 123..=127 => Ev::Silence, 0 | 6 | 32 | 38 | 96..=101 => return None, _ => Ev::Bouton(a, v) },
+        // 88 : des pianos y mettent le détail de la force, à chaque note
+        0xB0 => match a { 1 => Ev::Molette(v), 11 => Ev::Expression(v), 64 => Ev::Pedale(b >= 64), 120 => Ev::Arrete, 121 => Ev::Repos, 123..=127 => Ev::Leve, 0 | 6 | 32 | 38 | 88 | 96..=101 => return None, _ => Ev::Bouton(a, v) },
         0xD0 => Ev::Pression(a as f32 / 127.0),
         0xE0 => Ev::Inflexion(((b as i32 * 128 + a as i32 - 8192) as f32 / 8191.0).max(-1.0)),
         _ => return None,
@@ -113,10 +152,10 @@ pub fn message(m: &[u8]) -> Option<Ev> {
 }
 
 /// Sépare les messages d'un paquet : le Mac en met parfois plusieurs bout à bout.
-pub fn messages(mut m: &[u8], mut f: impl FnMut(Ev)) {
+pub fn messages(mut m: &[u8], mut f: impl FnMut(&[u8])) {
     while let Some(&s) = m.first() {
         let n = match s { 0x80..=0xBF | 0xE0..=0xEF | 0xF2 => 3, 0xC0..=0xDF | 0xF1 | 0xF3 => 2, 0xF0 => m.iter().position(|o| *o == 0xF7).map_or(m.len(), |k| k + 1), _ => 1 };
-        if n <= m.len() && let Some(e) = message(&m[..n]) { f(e); }
+        if n <= m.len() { f(&m[..n]); }
         m = &m[n.min(m.len())..];
     }
 }
@@ -134,7 +173,7 @@ impl<'a> Lecteur<'a> {
 pub enum Refus { PasMidi, Batterie }
 
 /// Ce qu'il y a dans un fichier, compté en tics : division, tempos (microsecondes par temps), notes et gestes, fin, et s'il y a de la batterie.
-struct Contenu { division: u32, tempos: Vec<(u64, f64)>, gestes: Vec<(u64, Ev)>, fin: u64, batterie: bool }
+struct Contenu { division: u32, tempos: Vec<(u64, f64)>, /** Quand, sur quel canal, et quoi. */ gestes: Vec<(u64, u8, Ev)>, fin: u64, batterie: bool }
 
 fn contenu(d: &[u8]) -> Option<Contenu> {
     let mut f = Lecteur(d);
@@ -165,7 +204,7 @@ fn contenu(d: &[u8]) -> Option<Contenu> {
                     0x80..=0xEF => {
                         let m = if matches!(statut & 0xF0, 0xC0 | 0xD0) { [statut, p.octet()?, 0] } else { [statut, p.octet()?, p.octet()?] };
                         // le canal 10 est celui de la batterie : ce n'est pas une mélodie
-                        if statut & 15 == 9 { batterie = true; } else if let Some(e) = message(&m) { gestes.push((t, e)); }
+                        if statut & 15 == 9 { batterie = true; } else if let Some(e) = message(&m) { gestes.push((t, statut & 15, e)); }
                     }
                     _ => return None,
                 }
@@ -176,9 +215,41 @@ fn contenu(d: &[u8]) -> Option<Contenu> {
     Some(Contenu { division, tempos, gestes, fin, batterie })
 }
 
+/// Remet les gestes dans l'ordre. Dans un fichier à plusieurs instruments, la pédale d'un canal ne tient que ses notes à lui, et ses molettes ne tordent pas celles des autres.
+fn en_ordre(mut l: Vec<(u64, u8, Ev)>) -> Vec<(u64, Ev)> {
+    l.sort_by_key(|g| g.0);
+    // une note finie au moment où elle commence dure un tic, sinon sa fin passerait avant elle
+    let mut debuts = std::collections::HashMap::<(u8, u8), std::collections::VecDeque<u64>>::new();
+    for g in &mut l {
+        match g.2 {
+            Ev::Note { touche, .. } => debuts.entry((g.1, touche)).or_default().push_back(g.0),
+            Ev::Fin { touche, .. } => if debuts.get_mut(&(g.1, touche)).and_then(|d| d.pop_front()) == Some(g.0) { g.0 += 1; },
+            _ => {}
+        }
+    }
+    l.sort_by_key(|g| (g.0, !matches!(g.2, Ev::Fin { .. })));
+    let canaux = l.iter().filter(|g| matches!(g.2, Ev::Note { .. })).fold(0u16, |c, g| c | 1 << g.1);
+    if canaux.count_ones() < 2 { return l.into_iter().map(|g| (g.0, g.2)).collect(); }
+    let (mut o, mut pedales, mut tenues, dernier) = (Vec::with_capacity(l.len()), 0u16, Vec::<(u8, u8)>::new(), l.last().map_or(0, |g| g.0));
+    let fin = |t: u64, (canal, touche): (u8, u8)| (t, Ev::Fin { touche, canal, id: -1 });
+    for (t, c, e) in l {
+        match e {
+            Ev::Pedale(true) => pedales |= 1 << c,
+            Ev::Pedale(false) | Ev::Repos => { pedales &= !(1 << c); o.extend(tenues.extract_if(.., |x| x.0 == c).map(|x| fin(t, x))); }
+            Ev::Fin { touche, .. } if pedales >> c & 1 == 1 => if !tenues.contains(&(c, touche)) { tenues.push((c, touche)); },
+            Ev::Note { touche, .. } => { o.extend(tenues.extract_if(.., |x| *x == (c, touche)).map(|x| fin(t, x))); o.push((t, e)); }
+            Ev::Fin { .. } => o.push((t, e)),
+            _ => {}
+        }
+    }
+    o.extend(tenues.into_iter().map(|x| fin(dernier, x)));
+    o
+}
+
 /// Lit un fichier MIDI. Le morceau est en temps, avec ses changements de tempo.
 pub fn lit(d: &[u8]) -> Result<Morceau, Refus> {
     let Contenu { division, mut tempos, gestes, fin, batterie } = contenu(d).ok_or(Refus::PasMidi)?;
+    let gestes = en_ordre(gestes);
     // certains fichiers comptent en images de film : on les lit à 120 temps par minute
     let ppq = if division & 0x8000 != 0 { tempos.clear(); ((256 - (division >> 8 & 255)) * (division & 255)).max(1) as f64 * 0.5 } else { (division & 0x7FFF).max(1) as f64 };
     if !tempos.iter().any(|t| t.0 == 0) { tempos.insert(0, (0, 500_000.0)); }
@@ -224,6 +295,18 @@ pub fn ecrit(notes: &[(f64, u8, f32)], tempos: &[(f64, f32)], nom: &str) -> Vec<
     o.extend((p.len() as u32).to_be_bytes());
     o.extend(p);
     o
+}
+
+/// Deux instruments : la pédale et le volume de l'un ne touchent pas l'autre. Une note sans durée s'arrête quand même.
+#[test]
+fn fichier_a_deux_instruments() {
+    let piste = |l: &[u8]| [b"MTrk".to_vec(), (l.len() as u32 + 4).to_be_bytes().to_vec(), l.to_vec(), vec![0, 0xFF, 0x2F, 0]].concat();
+    let a = piste(&[0, 0xB0, 64, 127, 0, 0x90, 60, 90, 96, 0x80, 60, 0, 96, 0xB0, 64, 0, 0, 0xB0, 11, 0]);
+    let b = piste(&[0, 0x91, 48, 90, 0x83, 0x60, 0x81, 48, 0, 0, 0x91, 50, 90, 0, 0x81, 50, 0]);
+    let m = lit(&[b"MThd\0\0\0\x06\0\x01\0\x02\0\x60".to_vec(), a, b].concat()).unwrap();
+    let l: Vec<(f64, Ev)> = m.notes.into_iter().filter(|n| !matches!(n.1, Ev::Reglage(..))).collect();
+    assert!(l.iter().all(|n| matches!(n.1, Ev::Note { .. } | Ev::Fin { .. })) && matches!(l[5].1, Ev::Fin { touche: 50, .. }), "{l:?}");
+    assert_eq!(l.iter().map(|n| (n.0 * 100.0).round() / 100.0).collect::<Vec<_>>(), [0.0, 0.0, 2.0, 5.0, 5.0, 5.01]);
 }
 
 #[test]

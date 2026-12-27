@@ -33,9 +33,7 @@ impl Prise {
             if let Ev::Reglage(_, x) = e && regle(e) == TEMPO { v = bpm(x) as f64 / 60.0 / sr; }
             notes.push((t, e));
         }
-        let duree = t + 0.3 * sr * v;
-        notes.push((duree - 0.01, Ev::Silence));
-        Some(Morceau { notes, duree, boucle: false, brut: true })
+        Some(Morceau { notes, duree: t + 0.3 * sr * v, boucle: false, brut: true })
     }
 }
 
@@ -63,6 +61,8 @@ pub struct App {
     message: Option<(String, f32)>,
     /// Réglage qui attend un bouton du clavier.
     apprend: Option<usize>,
+    /// La pédale et les molettes, telles que les mains les ont laissées : une prise commence avec elles.
+    tenus: [Option<Ev>; 5],
     /// Absents dans un scénario : ni carte son, ni clavier, ni vraie fenêtre.
     pub son: Option<sys::Son>,
     pub midi: Option<sys::Midi>,
@@ -75,7 +75,7 @@ impl App {
     pub fn nouvelle(commun: Arc<Commun>, fr: bool) -> App {
         App {
             commun, etat: Etat { app: true, fr, lettres: sys::lettres(), sorties: vec![(if fr { "Celle de l'ordinateur" } else { "Computer default" }).into()], ..Default::default() },
-            prise: None, source: None, joue: None, export: None, fichier: None, message: None, apprend: None, son: None, midi: None, dossier: sys::dossier_videos().join("Peace Melody"), regarde: 0.0,
+            prise: None, source: None, joue: None, export: None, fichier: None, message: None, apprend: None, tenus: [None; 5], son: None, midi: None, dossier: sys::dossier_videos().join("Peace Melody"), regarde: 0.0,
         }
     }
 
@@ -224,14 +224,19 @@ impl Hote for App {
     fn dossier(&mut self, p: PathBuf) { self.dossier = p; self.regarde = 0.0; }
 
     fn etat(&mut self, dt: f32, vus: &[Vu]) -> &Etat {
-        if let Some(p) = &mut self.prise {
-            for v in vus { if let Quoi::Entree(e) = v.quoi {
+        for v in vus { if let Quoi::Entree(e) = v.quoi {
+            if let Some(p) = &mut self.prise {
                 if p.debut.is_none() {
-                    if let Ev::Note { .. } = e { p.debut = Some(v.quand); } else if let Ev::Reglage(i, x) = e { if let Some(d) = p.depart.get_mut(i as usize) { *d = x; } continue; }
+                    if let Ev::Note { .. } = e { p.debut = Some(v.quand); p.evs = self.tenus.iter().flatten().map(|e| (v.quand, *e)).collect(); }
+                    else if let Ev::Reglage(i, x) = e && let Some(d) = p.depart.get_mut(i as usize) { *d = x; }
                 }
                 // shortcut: une heure de jeu au plus, à écrire sur le disque si quelqu'un en veut davantage
                 if p.debut.is_some() && p.evs.len() < 2_000_000 { p.evs.push((v.quand, e)); }
-            } }
+            }
+            let k = match e { Ev::Pedale(_) => 0, Ev::Molette(_) => 1, Ev::Inflexion(_) => 2, Ev::Pression(_) => 3, Ev::Expression(_) => 4, Ev::Repos => { self.tenus = [None; 5]; continue; } Ev::Silence | Ev::Arrete => { self.tenus[0] = None; continue; } _ => continue };
+            self.tenus[k] = Some(e);
+        } }
+        if let Some(p) = &mut self.prise {
             if p.debut.is_some() { p.duree += dt; }
             self.etat.prise = Some(p.duree);
         }
@@ -340,5 +345,17 @@ fn prise_en_temps() {
     // une seconde à 60, puis une seconde à 180 : quatre temps. Le volume n'y est pas, et le lieu, qui n'a pas bougé, non plus
     assert_eq!(m.notes[..2].iter().map(|n| n.1).collect::<Vec<_>>(), [Ev::Reglage(LUMIERE as u8, 0.5), Ev::Reglage(TEMPO as u8, tempo(60.0))]);
     let t: Vec<f64> = m.notes[2..].iter().map(|n| (n.0 * 100.0).round() / 100.0).collect();
-    assert_eq!(t, [0.12, 1.12, 1.12, 4.12, 5.01]);
+    assert_eq!(t, [0.12, 1.12, 1.12, 4.12]);
+}
+
+/// La pédale et la molette posées avant la première note font partie de la prise.
+#[test]
+fn prise_avec_sa_pedale() {
+    let mut a = App::nouvelle(Moteur::nouveau(48_000.0).0, false);
+    let vu = |quand, e| Vu { quand, quoi: Quoi::Entree(e) };
+    let note = Ev::Note { touche: 60, vel: 0.8, canal: 0, id: -1 };
+    a.etat(0.01, &[vu(1, Ev::Molette(0.4)), vu(2, Ev::Pedale(true))]);
+    a.fait(Fait::Enregistre);
+    a.etat(0.01, &[vu(5, Ev::Expression(0.7)), vu(9, note)]);
+    assert_eq!(a.prise.unwrap().evs, [(9, Ev::Pedale(true)), (9, Ev::Molette(0.4)), (9, Ev::Expression(0.7)), (9, note)]);
 }

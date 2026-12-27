@@ -28,7 +28,7 @@ fn ouvre(id: HSTRING, nom: &str, port: MidiInPort, k: usize, debut: Instant, o: 
         let mut m = vec![0; b.Length()? as usize];
         DataReader::FromBuffer(&b)?.ReadBytes(&mut m)?;
         p.store(debut.elapsed().as_secs(), Relaxed);
-        messages(&m, |e| o.recoit(k, e));
+        messages(&m, |m| o.recoit(k, m));
         Ok(())
     }))?;
     // « FP-30X MIDI (Bluetooth MIDI IN) »
@@ -50,6 +50,8 @@ pub fn ecoute(o: Arc<Oreille>, arret: Arc<AtomicBool>) {
                 let neuve = MidiInPort::FromIdAsync(&id).and_then(|f| f.join());
                 // la neuve garde le numéro de l'ancienne : un accord tenu n'est pas coupé
                 let k = place.map_or_else(|| { suivant += 1; suivant }, |i| ouverts.remove(i).k);
+                // elle a pu être refusée parce que l'ancienne tenait encore le clavier
+                let neuve = if place.is_some() { neuve.or_else(|_| MidiInPort::FromIdAsync(&id).and_then(|f| f.join())) } else { neuve };
                 if let Ok(c) = neuve.and_then(|port| ouvre(id, &nom, port, k, debut, &o)) { ouverts.push(c); }
             }
             o.montre(1, ouverts.iter().map(|c| (c.k, c.nom.clone())).collect(), None);

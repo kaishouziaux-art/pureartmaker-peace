@@ -13,6 +13,7 @@ use nature::Nature;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering::Relaxed};
 use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 use tables::Tables;
 use voix::{BLOC, Etape, Reglages, Voix, coef, svf};
 
@@ -36,6 +37,8 @@ pub enum Ev {
     Repos,
     /// Relâche tout, en douceur.
     Silence,
+    /// Plus aucune touche n'est enfoncée, dit le clavier : ce que la pédale tient continue.
+    Leve,
     /// Coupe tout, effets compris.
     Arrete,
 }
@@ -87,6 +90,8 @@ pub struct Commun {
     pub fini: AtomicU32,
     /// Un bit par réglage repris à la main depuis que le morceau est ouvert : le morceau n'y touche plus.
     pub mains: AtomicU64,
+    /// Le clavier dit que son glissé est allumé (CC 65). Beaucoup n'en disent rien.
+    porte: AtomicBool,
 }
 
 impl Commun {
@@ -96,15 +101,21 @@ impl Commun {
         let (tv, vus) = sync_channel(4096);
         let commun = Arc::new(Commun {
             p: Valeurs::default(), touches: std::array::from_fn(|_| AtomicU8::new(0)), niveaux: Default::default(), temps: AtomicU32::new(0), tempo: AtomicU32::new(120f32.to_bits()),
-            hote_joue: AtomicU32::new(0), boutons: BOUTONS.map(AtomicU8::new), apprend: AtomicU8::new(255), eveille: AtomicBool::new(false), ev, vus: Mutex::new(vus), morceau: Mutex::new(None), tour: AtomicU32::new(0), fini: AtomicU32::new(0), mains: AtomicU64::new(0), sr: AtomicU32::new(sr.to_bits()),
+            hote_joue: AtomicU32::new(0), boutons: BOUTONS.map(AtomicU8::new), apprend: AtomicU8::new(255), eveille: AtomicBool::new(false), ev, vus: Mutex::new(vus), morceau: Mutex::new(None), tour: AtomicU32::new(0), fini: AtomicU32::new(0), mains: AtomicU64::new(0), porte: AtomicBool::new(true), sr: AtomicU32::new(sr.to_bits()),
         });
         (commun, rx, tv)
     }
     pub fn envoie(&self, e: Ev) {
         let e = if let Ev::Bouton(cc, v) = e {
+            if cc == 65 { self.porte.store(v >= 0.5, Relaxed); }
             let (b, p) = (&self.boutons[cc as usize & 127], self.apprend.swap(255, Relaxed));
             if p != 255 { for b in &self.boutons { let _ = b.compare_exchange(p, 255, Relaxed, Relaxed); } b.store(p, Relaxed); }
-            match b.load(Relaxed) { 255 => return, p => { self.mains.fetch_or(1 << p, Relaxed); Ev::Reglage(p, v) } }
+            match b.load(Relaxed) {
+                255 => return,
+                // des claviers envoient sans cesse la durée du glissé, même quand ils l'ont éteint
+                p if cc == 5 && p as usize == GLISSE && !self.porte.load(Relaxed) => return,
+                p => { self.mains.fetch_or(1 << p, Relaxed); Ev::Reglage(p, v) }
+            }
         } else { e };
         let _ = self.ev.try_send(e);
     }
@@ -126,6 +137,19 @@ pub fn enveloppe(lieu: usize, v: impl Fn(usize) -> f32) -> [f32; 5] {
         vrai(RELACHE, v(RELACHE)) * longue * if b < d { 0.4 + 0.6 * b / d } else { 1.0 },
         longue,
     ]
+}
+
+/// Ce que l'écho a de plus que celui du lieu, de 0 à 1, puis la part du son qui revient à chaque fois.
+fn rebond(lieu: usize, echo: f32) -> (f32, f32) {
+    let (d, part) = (origine(lieu, ECHO), LIEUX[lieu].echo.2);
+    let plus = ((echo - d) / (1.0 - d)).max(0.0);
+    (plus, part + (0.78 - part) * plus)
+}
+/// Combien de secondes l'écho met à disparaître.
+pub fn echo_meurt(c: &Commun) -> f32 {
+    let v = c.p.lit(ECHO);
+    let pas = (ECHOS[c.p.cran(TEMPS_ECHO)] * 60.0 / f32::from_bits(c.tempo.load(Relaxed))).min(2.5);
+    if v > 0.0 { pas * 0.001f32.ln() / rebond(c.p.cran(LIEU), v).1.ln() } else { 0.0 }
 }
 
 pub fn gamme(ton: u8, mineur: bool) -> u16 {
@@ -165,7 +189,7 @@ const VOIX: usize = 32;
 const PLEIN: usize = 24;
 
 #[derive(Clone, Copy)]
-struct Tenue { touche: u8, vel: f32, jouees: [u8; 5], n: usize, pedale: bool, ordre: u64 }
+struct Tenue { touche: u8, canal: u8, id: i32, vel: f32, jouees: [u8; 5], n: usize, pedale: bool, /** Elle vient du morceau, pas des doigts. */ morceau: bool, ordre: u64 }
 
 pub struct Moteur {
     pub sr: f32,
@@ -187,7 +211,14 @@ pub struct Moteur {
     inflexion: f32,
     molette: f32,
     pression: f32,
+    /// Ce que la pédale d'expression demande, et là où on en est : sans cela, elle grésille.
     expression: f32,
+    expression_vue: f32,
+    /// Un fichier ou une prise a pu laisser les molettes de travers : elles se remettent droites au prochain geste.
+    remet: bool,
+    /// La fin d'une frappe trop courte, qui attend le tour suivant, et le moment du dernier tour.
+    attend: Option<Ev>,
+    dernier: Instant,
     age: u64,
     horloge: u64,
     // tempo et arpège
@@ -247,7 +278,7 @@ impl Moteur {
         let (commun, rx, tv) = Commun::nouveau(sr);
         let mut m = Moteur {
             sr, commun: commun.clone(), rx, vus: tv, tables: Tables::commune(), voix: std::array::from_fn(|_| Voix::default()), fx: Effets::nouveaux(sr), nature: Nature::nouvelle(sr),
-            p: [0.0; N], ici: 0, branches: std::array::from_fn(|l| std::array::from_fn(|k| origine(l, ATTAQUE + k))), e: [0.0; 10], tenues: Vec::with_capacity(128), pedale: false, inflexion: 0.0, molette: 0.0, pression: 0.0, expression: 1.0,
+            p: [0.0; N], ici: 0, branches: std::array::from_fn(|l| std::array::from_fn(|k| origine(l, ATTAQUE + k))), e: [0.0; 10], tenues: Vec::with_capacity(128), pedale: false, inflexion: 0.0, molette: 0.0, pression: 0.0, expression: 1.0, expression_vue: 1.0, remet: false, attend: None, dernier: Instant::now(),
             age: 1, horloge: 0, tempo: 120.0, temps: 0.0, hote: false, suit: false, arpege: 0, pas: i64::MIN, rang: 0, en_arpege: None, lecture: None, tour: 0, pos: 0.0, suivante: 0,
             calme: 1e9, lp_loin: [0.0; 2], eclat: [[0.0; 2]; 2], mesure: [0.0; 3],
         };
@@ -265,6 +296,8 @@ impl Moteur {
 
     /// Repart du silence : plus rien ne sonne, pas même la fin d'un écho. À appeler hors du rendu.
     pub fn repart(&mut self) {
+        self.hote = false;
+        self.commun.hote_joue.store(0, Relaxed);
         self.silence();
         (self.fx, self.nature) = (Effets::nouveaux(self.sr), Nature::nouvelle(self.sr));
         for v in &mut self.voix { *v = Voix::default(); }
@@ -278,6 +311,7 @@ impl Moteur {
         self.ici = cran(LIEU, self.p[LIEU]);
         self.branches[self.ici].copy_from_slice(&self.p[ATTAQUE..]);
         self.e = self.effets_du_lieu();
+        self.expression_vue = self.expression;
     }
 
     /// On vient d'arriver dans un lieu : sa branche est prise d'un coup, celle qu'on quitte reste à ses notes.
@@ -289,12 +323,9 @@ impl Moteur {
         self.branches[l].copy_from_slice(&self.p[ATTAQUE..]);
     }
 
-    /// Ce que l'écho a de plus que celui du lieu, de 0 à 1.
-    fn echo_en_plus(&self) -> f32 { let d = origine(self.ici, ECHO); ((self.p[ECHO] - d) / (1.0 - d)).max(0.0) }
-
     fn effets_du_lieu(&self) -> [f32; 10] {
         let l = &LIEUX[self.ici];
-        let retour = l.echo.2 + (0.78 - l.echo.2) * self.echo_en_plus();
+        let retour = rebond(self.ici, self.p[ECHO]).1;
         [l.ensemble, ECHOS[cran(TEMPS_ECHO, self.p[TEMPS_ECHO])], 0.9 * self.p[ECHO] * self.p[ECHO], retour, l.salle.0, l.salle.1, l.salle.2, l.salle.3, l.salle.4, l.salle.5]
     }
 
@@ -332,7 +363,8 @@ impl Moteur {
     }
 
     fn lache(&mut self, touche: u8) {
-        if self.mono() && self.arpege == 0 {
+        // un accord joué avant d'arriver dans un lieu qui glisse a plusieurs voix : chacune finit avec sa touche
+        if self.mono() && self.arpege == 0 && self.voix.iter().filter(|v| v.tenue()).count() == 1 {
             // revient à la dernière touche encore tenue
             if let Some(t) = self.tenues.iter().filter(|t| t.touche != touche).max_by_key(|t| t.ordre).map(|t| t.touche)
                 && let Some(v) = self.voix.iter_mut().find(|v| v.tenue() && v.touche == touche) {
@@ -355,12 +387,21 @@ impl Moteur {
         if self.arpege > 0 { if self.tenues.is_empty() { self.stoppe_arpege(); } return; }
         for &n in &t.jouees[..t.n] { if !self.tenues.iter().any(|a| a.jouees[..a.n].contains(&n)) { self.lache(n); } }
     }
+    /// Une touche se lève : sa note s'en va, ou reste si la pédale la tient.
+    fn leve(&mut self, i: usize) { if self.pedale { self.tenues[i].pedale = true; } else { self.enleve(i); } }
+    /// Relâche une voix, et le dit.
+    fn eteint(&mut self, k: usize) { let t = self.voix[k].touche; self.voix[k].relache(); self.commun.touches[t as usize].store(0, Relaxed); self.montre(Quoi::Fin(t)); }
+    /// Un morceau s'arrête : ses notes s'en vont, celles des doigts restent.
+    fn quitte(&mut self, m: &Morceau) {
+        if m.brut { self.marche(false); self.remet = true; }
+        while let Some(i) = self.tenues.iter().position(|t| t.morceau) { self.enleve(i); }
+    }
 
     /// Change de mode d'arpège sans laisser de note coincée. À faire avant de recevoir des notes : elles seraient jouées dans l'ancien mode.
     fn regle_arpege(&mut self) {
         let c = cran(ARPEGE, self.p[ARPEGE]);
         if c == self.arpege { return; }
-        for k in 0..VOIX { if self.voix[k].tenue() { let t = self.voix[k].touche; self.lache(t); } }
+        for k in 0..VOIX { if self.voix[k].tenue() { self.eteint(k); } }
         self.en_arpege = None;
         self.pas = i64::MIN;
         self.arpege = c;
@@ -372,7 +413,7 @@ impl Moteur {
         self.tenues.clear();
         self.stoppe_arpege();
         self.pedale = false;
-        for k in 0..VOIX { if self.voix[k].tenue() { let t = self.voix[k].touche; self.voix[k].relache(); self.montre(Quoi::Fin(t)); } }
+        for k in 0..VOIX { if self.voix[k].tenue() { self.eteint(k); } }
         for t in &self.commun.touches { t.store(0, Relaxed); }
     }
 
@@ -381,30 +422,37 @@ impl Moteur {
         if !p { while let Some(i) = self.tenues.iter().position(|t| t.pedale) { self.enleve(i); } }
     }
 
-    /// `lecteur` : la note vient d'un morceau, elle n'est pas transformée en accord.
-    fn recoit(&mut self, e: Ev, lecteur: bool) {
+    /// `morceau` : celui d'où vient le message, sinon il vient des doigts ou de l'hôte.
+    fn recoit(&mut self, e: Ev, morceau: Option<&Morceau>) {
+        // seulement maintenant, pour ne pas faire revenir la fin d'un morceau qui s'éteint doucement
+        if self.remet && !matches!(e, Ev::Fin { .. } | Ev::Reglage(..)) { self.remet = false; self.recoit(Ev::Repos, None); }
         self.montre(Quoi::Entree(e));
+        let du = morceau.is_some();
         match e {
-            Ev::Note { touche, canal, id, vel } if vel <= 0.0 => self.recoit(Ev::Fin { touche, canal, id }, lecteur),
-            Ev::Note { touche, vel, .. } => {
+            Ev::Note { touche, canal, id, vel } if vel <= 0.0 => self.recoit(Ev::Fin { touche, canal, id }, morceau),
+            Ev::Note { touche, vel, canal, id } => {
                 let touche = touche.min(127);
-                if let Some(i) = self.tenues.iter().position(|t| t.touche == touche) { self.enleve(i); }
+                // la même touche deux fois à la fois, sur deux claviers ou deux pistes : son canal ou son numéro les distingue
+                let autre = |t: &Tenue| t.morceau != du || t.canal != canal || (t.id >= 0 && id >= 0 && t.id != id);
+                while let Some(i) = self.tenues.iter().position(|t| t.touche == touche && (t.pedale || !autre(t))) { self.enleve(i); }
                 let mode = cran(ACCORDS, self.p[ACCORDS]);
                 let (ton, mineur) = params::tonalite(self.p[TONALITE]);
-                let (jouees, n) = if mode > 0 && !lecteur { accord(touche, mode, gamme(ton, mineur)) } else { ([touche; 5], 1) };
+                let (jouees, n) = if mode > 0 && morceau.is_none_or(|m| m.brut) { accord(touche, mode, gamme(ton, mineur)) } else { ([touche; 5], 1) };
                 self.age += 1;
                 if self.tenues.len() == self.tenues.capacity() { self.enleve(0); }
                 if self.arpege > 0 && self.tenues.is_empty() && !self.hote { self.temps = 0.0; }
-                self.tenues.push(Tenue { touche, vel: vel.min(1.0), jouees, n, pedale: false, ordre: self.age });
+                self.tenues.push(Tenue { touche, canal, id, vel: vel.min(1.0), jouees, n, pedale: false, morceau: du, ordre: self.age });
                 if self.arpege == 0 {
                     for (k, &t) in jouees[..n].iter().enumerate() {
-                        if !self.mono() { for v in &mut self.voix { if v.tenue() && v.touche == t { v.relache(); } } }
+                        if !self.mono() { for v in 0..VOIX { if self.voix[v].tenue() && self.voix[v].touche == t { self.eteint(v); } } }
                         self.declenche(t, vel.min(1.0) * if k == 0 { 1.0 } else { 0.86 });
                     }
                 }
             }
-            Ev::Fin { touche, .. } => {
-                if let Some(i) = self.tenues.iter().position(|t| t.touche == touche && !t.pedale) { if self.pedale { self.tenues[i].pedale = true; } else { self.enleve(i); } }
+            Ev::Fin { touche, canal, id } => {
+                // la sienne d'abord, mais une fin n'est jamais perdue : des logiciels se trompent de numéro, et une note resterait coincée
+                let i = (0..self.tenues.len()).filter(|&i| { let t = &self.tenues[i]; t.touche == touche && !t.pedale && t.morceau == du }).min_by_key(|&i| { let t = &self.tenues[i]; (id < 0 || t.id != id, t.canal != canal, t.ordre) });
+                if let Some(i) = i { self.leve(i); }
             }
             Ev::Pedale(p) => self.marche(p),
             Ev::Repos => {
@@ -415,10 +463,15 @@ impl Moteur {
             Ev::Inflexion(v) => self.inflexion = v.clamp(-1.0, 1.0) * 2.0,
             Ev::Molette(v) => self.molette = v.clamp(0.0, 1.0),
             Ev::Pression(v) => self.pression = v.clamp(0.0, 1.0),
-            Ev::PressionTouche(t, x) => for v in &mut self.voix { if v.touche == t { v.pression = x.clamp(0.0, 1.0); } },
+            Ev::PressionTouche(t, x) => {
+                // un accord joué d'un seul doigt appuie d'un bloc
+                let (l, n) = self.tenues.iter().find(|a| a.touche == t).map_or(([t; 5], 1), |a| (a.jouees, a.n));
+                for v in &mut self.voix { if l[..n].contains(&v.touche) { v.pression = x.clamp(0.0, 1.0); } }
+            }
             Ev::Expression(v) => self.expression = v.clamp(0.0, 1.0),
-            Ev::Reglage(i, v) => { let i = (i as usize).min(N - 1); self.commun.p.ecrit(i, v); if LISTE[i].pas > 0 { self.p[i] = v; } if i == TEMPO && !self.suit { self.tempo = bpm(v) as f64; } if i == ARPEGE { self.regle_arpege(); } }
+            Ev::Reglage(i, v) => { let i = (i as usize).min(N - 1); self.commun.p.ecrit(i, v); if LISTE[i].pas > 0 { self.p[i] = v; } if i == TEMPO && !self.suit { self.tempo = bpm(v) as f64; } if i == LIEU && du { self.commun.p.apporte(); } if i == ARPEGE { self.regle_arpege(); } }
             Ev::Bouton(..) => {}
+            Ev::Leve => while let Some(i) = self.tenues.iter().position(|t| !t.pedale && t.morceau == du) { self.leve(i); },
             Ev::Silence => self.silence(),
             Ev::Arrete => { self.silence(); for v in &mut self.voix { v.coupe(); } self.fx.vide(); }
         }
@@ -436,10 +489,10 @@ impl Moteur {
             loop {
                 while let Some(&(quand, e)) = m.notes.get(self.suivante) && quand <= self.pos + self.par_ech() * 0.5 {
                     self.suivante += 1;
-                    if !matches!(e, Ev::Reglage(p, _) if self.commun.mains.load(Relaxed) >> p & 1 == 1) { self.recoit(e, !m.brut); }
+                    if !matches!(e, Ev::Reglage(p, _) if self.commun.mains.load(Relaxed) >> p & 1 == 1) { self.recoit(e, Some(&*m)); }
                 }
                 if self.pos + self.par_ech() * 0.5 < m.duree { break; }
-                if !m.boucle { self.commun.fini.store(1, Relaxed); self.silence(); self.pos = f64::MIN; break; }
+                if !m.boucle { self.commun.fini.store(1, Relaxed); self.quitte(&m); self.pos = f64::MIN; break; }
                 self.pos -= m.duree;
                 self.suivante = 0;
             }
@@ -533,6 +586,7 @@ impl Moteur {
         let c = &self.commun.p;
         let k = 1.0 - (-(n as f32) / (0.03 * self.sr)).exp();
         for i in 0..N { let v = c.lit(i); if LISTE[i].pas > 0 { self.p[i] = v } else { self.p[i] += (v - self.p[i]) * k } }
+        self.expression_vue += (self.expression - self.expression_vue) * k;
         self.arrive();
         self.branches[self.ici].copy_from_slice(&self.p[ATTAQUE..]);
         let but = self.effets_du_lieu();
@@ -575,7 +629,7 @@ impl Moteur {
         let mut echo = [[0.0f32; 2]; BLOC];
         // Distance éloigne aussi l'écho, sauf celui qu'on demande en plus
         let loin = (dist * 2.2).min(1.5);
-        let loin = loin + (1.0 - loin).max(0.0) * self.echo_en_plus();
+        let loin = loin + (1.0 - loin).max(0.0) * rebond(self.ici, p[ECHO]).0;
         let e = &self.e;
         self.fx.echo.traite(x, &mut echo[..n], e[1] * 60.0 / self.tempo as f32, e[2] * loin, e[3], 0.3 + p[DERIVE]);
         // plus loin : moins de son direct, moins d'aigus, plus de salle
@@ -594,7 +648,7 @@ impl Moteur {
         self.fx.salle.traite(&envoi[..n], &mut salle[..n], e[4], e[5] * (0.6 + 0.8 * dist), e[6], e[7], e[8]);
         for i in 0..n { for k in 0..2 { x[i][k] += salle[i][k] + foret[i][k]; } }
         self.fx.souvenir.traite(x, p[MEMOIRE], self.nature.eveil());
-        let v = (p[VOLUME] / 0.75).powi(2) * self.expression.powf(1.4);
+        let v = (p[VOLUME] / 0.75).powi(2) * self.expression_vue.powf(1.4);
         for y in x.iter_mut() { y[0] *= v; y[1] *= v; }
         self.fx.sortie.traite(x);
 
@@ -628,20 +682,35 @@ impl Moteur {
         let tour = self.commun.tour.load(Relaxed);
         // shortcut: l'ancien morceau est libéré ici, à passer à l'écran s'il devient énorme
         if tour != self.tour && let Some(m) = self.commun.morceau.try_lock().ok().map(|m| m.clone()) {
-            (self.tour, self.lecture, self.pos, self.suivante) = (tour, m, 0.0, 0);
-            self.silence();
+            (self.tour, self.pos, self.suivante) = (tour, 0.0, 0);
+            if let Some(a) = std::mem::replace(&mut self.lecture, m) { self.quitte(&a); }
         }
         // après le morceau : ses réglages sont écrits juste avant lui
         for i in [LIEU, ACCORDS, ARPEGE, TONALITE, TEMPO] { self.p[i] = self.commun.p.lit(i); }
         self.regle_arpege();
         match hote {
-            Some(h) if h.tempo > 1.0 => { (self.tempo, self.hote, self.suit) = (h.tempo, h.joue, true); if h.joue { self.temps = h.temps; } }
+            Some(h) if h.tempo > 1.0 => {
+                // la musique du projet démarre : l'écoute se tait d'un coup, pour ne pas finir dans un export
+                if h.joue && !self.hote && self.lecture.take().is_some() { self.recoit(Ev::Arrete, None); }
+                (self.tempo, self.hote, self.suit) = (h.tempo, h.joue, true);
+                if h.joue { self.temps = h.temps; }
+            }
             _ => (self.tempo, self.hote, self.suit) = (bpm(self.p[TEMPO]) as f64, false, false),
         }
-        while let Ok(e) = self.rx.try_recv() { self.recoit(e, false); }
+        // une frappe plus courte qu'un tour s'entend quand même : sa fin attend le tour suivant. Sauf si l'hôte dormait : ce qui s'est joué sans lui sortirait d'un coup
+        let (dormait, mut frappees) = (self.dernier.elapsed().as_millis() > 250, 0u128);
+        self.dernier = Instant::now();
+        while let Some(e) = self.attend.take().or_else(|| self.rx.try_recv().ok()) {
+            match e {
+                Ev::Note { touche, .. } => frappees |= 1 << (touche & 127),
+                Ev::Fin { touche, .. } if !dormait && frappees >> (touche & 127) & 1 == 1 => { self.attend = Some(e); break; }
+                _ => {}
+            }
+            self.recoit(e, None);
+        }
         let (total, mut i, mut j) = (g.len(), 0, 0);
         while i < total {
-            while j < evs.len() && evs[j].0 as usize <= i { self.recoit(evs[j].1, false); j += 1; }
+            while j < evs.len() && evs[j].0 as usize <= i { self.dit_l_hote(evs[j].1); j += 1; }
             let mut n = BLOC.min(total - i);
             if let Some(e) = evs.get(j) { n = n.min(e.0 as usize - i); }
             n = self.musique(n);
@@ -649,7 +718,13 @@ impl Moteur {
             self.horloge += n as u64;
             i += n;
         }
-        for e in &evs[j..] { self.recoit(e.1, false); }
+        for e in &evs[j..] { self.dit_l_hote(e.1); }
+    }
+
+    /// Un message du logiciel de musique. S'il change de lieu, celui qu'on quitte garde ses réglages, et l'autre retrouve les siens.
+    fn dit_l_hote(&mut self, e: Ev) {
+        self.recoit(e, None);
+        if matches!(e, Ev::Reglage(i, _) if i as usize == LIEU) && self.commun.p.rejoint() { self.p[ARPEGE] = self.commun.p.lit(ARPEGE); self.regle_arpege(); }
     }
 }
 
@@ -766,6 +841,83 @@ mod essais {
         c.joue(Some(Arc::new(Morceau { notes: vec![(0.0, note(60))], duree: 2.0, boucle: false, brut: true })));
         tourne(&mut m, 0.2, &[]);
         assert_eq!(m.voix.iter().filter(|v| v.tenue()).count(), 1);
+    }
+
+    fn tenues(m: &Moteur) -> usize { m.voix.iter().filter(|v| v.tenue()).count() }
+
+    /// Un accord tenu, puis un lieu où les notes glissent : rien ne reste coincé, dans quelque ordre qu'on lâche.
+    #[test]
+    fn accord_puis_lieu_qui_glisse() {
+        for ordre in [[60, 64, 67], [60, 67, 64], [64, 60, 67], [64, 67, 60], [67, 60, 64], [67, 64, 60]] {
+            let (c, mut m) = Moteur::nouveau(48_000.0);
+            let va = |l| for (p, v) in c.p.va(l, true, true) { c.p.ecrit(p, v); };
+            va(1);
+            tourne(&mut m, 0.1, &[(0, note(60)), (1, note(64)), (2, note(67))]);
+            va(5);
+            tourne(&mut m, 0.1, &[(900, fin(ordre[0])), (1800, fin(ordre[1])), (2700, fin(ordre[2]))]);
+            assert_eq!((tenues(&m), m.tenues.len()), (0, 0), "{ordre:?}");
+            assert!(c.touches.iter().all(|t| t.load(Relaxed) == 0), "{ordre:?}");
+        }
+    }
+
+    /// La même touche sur deux claviers ou deux pistes : la première fin ne coupe pas l'autre, et aucune ne se perd.
+    #[test]
+    fn meme_touche_deux_fois() {
+        let (n, f) = (|canal, id| Ev::Note { touche: 60, vel: 0.8, canal, id }, |canal, id| Ev::Fin { touche: 60, canal, id });
+        for (a, b, reste) in [((0, 1), (0, 2), 1), ((0, -1), (9, -1), 1), ((0, -1), (0, -1), 0)] {
+            let (_c, mut m) = Moteur::nouveau(48_000.0);
+            tourne(&mut m, 0.05, &[(0, n(a.0, a.1)), (9, n(b.0, b.1)), (99, f(a.0, a.1))]);
+            assert_eq!((tenues(&m), m.tenues.len()), (reste, reste), "{a:?} {b:?}");
+            // un numéro inconnu finit quand même une note
+            tourne(&mut m, 0.05, &[(0, f(3, 77))]);
+            assert_eq!((tenues(&m), m.tenues.len()), (0, 0));
+        }
+    }
+
+    /// Un morceau se termine : ses notes et ses molettes s'en vont, la note que le doigt tient reste.
+    #[test]
+    fn fin_du_morceau() {
+        let (c, mut m) = Moteur::nouveau(48_000.0);
+        tourne(&mut m, 0.1, &[(0, note(72))]);
+        c.joue(Some(Arc::new(Morceau { notes: vec![(0.0, note(60)), (0.1, Ev::Inflexion(1.0)), (0.1, Ev::Pedale(true)), (0.2, fin(60)), (0.3, Ev::Expression(0.0))], duree: 0.5, boucle: false, brut: true })));
+        tourne(&mut m, 0.5, &[]);
+        assert_eq!((c.fini.load(Relaxed), tenues(&m), m.tenues.len(), m.pedale, m.expression), (1, 1, 1, false, 0.0));
+        // la fin du morceau reste éteinte jusqu'au prochain geste
+        tourne(&mut m, 0.1, &[(0, fin(72))]);
+        assert_eq!(m.expression, 0.0);
+        tourne(&mut m, 0.1, &[(0, note(64))]);
+        assert_eq!((m.expression, m.inflexion, tenues(&m)), (1.0, 0.0, 1));
+        // de vieux claviers disent « plus aucune touche » dès qu'on lève la dernière : la pédale tient quand même
+        tourne(&mut m, 0.1, &[(0, Ev::Pedale(true)), (1, Ev::Leve)]);
+        assert_eq!((tenues(&m), m.tenues.len()), (1, 1));
+        tourne(&mut m, 0.1, &[(0, Ev::Pedale(false))]);
+        assert_eq!((tenues(&m), m.tenues.len()), (0, 0));
+    }
+
+    /// La musique du projet démarre pendant l'écoute : il ne reste que ses notes à elle.
+    #[test]
+    fn projet_qui_demarre() {
+        let (c, mut m) = Moteur::nouveau(48_000.0);
+        c.joue(Some(Arc::new(morceau(0, 2, true))));
+        let mut rend = |joue, evs: &[(u32, Ev)]| { let (mut g, mut d) = ([0.0; 480], [0.0; 480]); m.rend(&mut g, &mut d, evs, Some(Hote { tempo: 120.0, joue, temps: 0.0 })); m.tenues.iter().map(|t| t.touche).collect::<Vec<_>>() };
+        for _ in 0..100 { rend(false, &[]); }
+        assert_eq!(rend(true, &[(0, note(30))]), [30]);
+        c.joue(None);
+        assert_eq!(rend(true, &[]), [30]);
+    }
+
+    /// Une frappe plus courte qu'un tour du son s'entend quand même.
+    #[test]
+    fn frappe_tres_courte() {
+        let (c, mut m) = Moteur::nouveau(48_000.0);
+        tourne(&mut m, 0.005, &[]);
+        c.envoie(note(60));
+        c.envoie(fin(60));
+        tourne(&mut m, 0.005, &[]);
+        assert_eq!(tenues(&m), 1);
+        tourne(&mut m, 0.005, &[]);
+        assert_eq!((tenues(&m), m.tenues.len()), (0, 0));
+        assert!(m.voix.iter().any(|v| v.env > 0.0));
     }
 
     /// Un morceau suit ses changements de tempo, sauf si la main a repris le curseur.
