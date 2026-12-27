@@ -1,0 +1,39 @@
+# Fabrique et essaie les versions Mac sur un vrai Mac de GitHub.
+# À lancer à la main (onglet Actions > Versions Mac > Run workflow). Tout arrive dans la branche « mac » :
+# les deux zips dans « livraison », les images et les journaux dans « essais ».
+name: Versions Mac
+on: workflow_dispatch
+permissions:
+  contents: write
+defaults:
+  run:
+    shell: bash
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            source/target
+          key: mac-${{ hashFiles('source/Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: mac-${{ hashFiles('source/Cargo.lock') }}-
+      - name: Tests du code
+        run: |
+          mkdir -p "$RUNNER_TEMP/mac/essais"
+          { sw_vers; rustc --version; system_profiler SPDisplaysDataType; cd source; cargo test --profile rapide --lib -- --nocapture; } 2>&1 | tee "$RUNNER_TEMP/mac/essais/tests.txt"
+      - name: Fabrication
+        if: always()
+        run: bash source/outils/mac.sh "$RUNNER_TEMP/mac/livraison" 2>&1 | tee "$RUNNER_TEMP/mac/essais/fabrication.txt"
+      - name: Essais
+        if: always()
+        run: bash source/outils/mac_essais.sh "$RUNNER_TEMP/mac/livraison" "$RUNNER_TEMP/mac/essais" 2>&1 | tee "$RUNNER_TEMP/mac/essais/essais.txt"
+      - name: Résultats dans la branche « mac »
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/mac"; git init -q -b mac; git add -A
+          git -c user.name="Pure Art Maker" -c user.email=noreply@invalid commit -qm "Versions Mac (${{ job.status }})"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" mac
