@@ -25,7 +25,7 @@ jobs:
       matrix:
         machine: ${{ fromJSON(inputs.machines) }}
     runs-on: ${{ matrix.machine }}
-    timeout-minutes: 40
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
       - uses: actions/cache@v6
@@ -36,21 +36,27 @@ jobs:
           key: ${{ matrix.machine }}-${{ hashFiles('source/Cargo.lock') }}-${{ github.run_id }}
           restore-keys: ${{ matrix.machine }}-${{ hashFiles('source/Cargo.lock') }}-
       - name: Tests du code
+        timeout-minutes: 40
         run: |
           mkdir -p "$RUNNER_TEMP/mac/essais"
           { rustup update stable --no-self-update; sw_vers; rustc --version; system_profiler SPDisplaysDataType; cd source; cargo test --profile rapide --lib -- --nocapture; } 2>&1 | tee "$RUNNER_TEMP/mac/essais/tests.txt"
+      # pas « always() » ici : au bout du temps permis, l'étape ne s'arrêterait pas, et les résultats ne partiraient jamais
       - name: Fabrication
-        if: always()
+        if: ${{ !cancelled() }}
         run: bash source/outils/mac.sh "$RUNNER_TEMP/mac/livraison" 2>&1 | tee "$RUNNER_TEMP/mac/essais/fabrication.txt"
-      - name: Essais
-        if: always()
-        run: bash source/outils/mac_essais.sh "$RUNNER_TEMP/mac/livraison" "$RUNNER_TEMP/mac/essais" 2>&1 | tee "$RUNNER_TEMP/mac/essais/essais.txt"
-      - name: Résultats dans la branche de ce Mac
+      # une première fois avant les essais : des Mac de GitHub se figent en route
+      - &range
+        name: Résultats dans la branche de ce Mac
         if: always()
         run: |
           cd "$RUNNER_TEMP/mac"; git init -q -b ${{ matrix.machine }}; git add -A
           git -c user.name="Pure Art Maker" -c user.email=noreply@invalid commit -qm "Versions Mac (${{ job.status }})"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ${{ matrix.machine }}
+      - name: Essais
+        if: ${{ !cancelled() }}
+        timeout-minutes: 45
+        run: bash source/outils/mac_essais.sh "$RUNNER_TEMP/mac/livraison" "$RUNNER_TEMP/mac/essais" 2>&1 | tee "$RUNNER_TEMP/mac/essais/essais.txt"
+      - *range
   encore:
     needs: mac
     if: ${{ !cancelled() && needs.mac.result != 'success' && inputs.essai < 60 }}
