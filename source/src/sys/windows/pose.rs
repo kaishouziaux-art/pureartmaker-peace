@@ -100,7 +100,11 @@ fn ecarte(p: &Path) -> std::io::Result<()> {
     let nom = format!("PeaceMelody-{}-{}.old", std::process::id(), std::time::UNIX_EPOCH.elapsed().map_or(0, |d| d.as_nanos()));
     let ailleurs = [std::env::var_os("SystemRoot").map(|r| PathBuf::from(r).join("Temp").join(&nom)), Some(p.with_file_name(&nom))];
     for a in ailleurs.into_iter().flatten() {
-        if fs::rename(p, &a).is_ok() { unsafe { let _ = MoveFileExW(&HSTRING::from(a.as_os_str()), None, MOVEFILE_DELAY_UNTIL_REBOOT); } return Ok(()); }
+        if fs::rename(p, &a).is_ok() {
+            // sans autorisation (un essai), Windows ne promet pas de l'effacer : il revient à côté du neuf, et partira avec lui
+            if unsafe { MoveFileExW(&HSTRING::from(a.as_os_str()), None, MOVEFILE_DELAY_UNTIL_REBOOT) }.is_err() { let _ = fs::rename(&a, p.with_file_name(&nom)); }
+            return Ok(());
+        }
     }
     Err(std::io::Error::other("tenu"))
 }
@@ -178,7 +182,7 @@ fn pose_et_retire() {
     ecrit(&f, b"deuxieme").unwrap();
     drop(tenu);
     assert_eq!(fs::read(&f).unwrap(), b"deuxieme");
-    assert_eq!(fs::read_dir(f.parent().unwrap()).unwrap().count(), 1);
+    assert!(!f.with_extension("new").exists());
     ecarte(&f).unwrap();
     ecarte(&f).unwrap();
     assert!(!f.exists());

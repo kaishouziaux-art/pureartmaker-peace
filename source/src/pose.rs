@@ -53,7 +53,7 @@ impl Installeur {
         let etape = if retire && deja.is_none() { Etape::Absent } else { Etape::Attend };
         let mut i = Installeur {
             commun: Commun::nouveau(48_000.0).0, essai, attend: None, depuis: 0.0, vers: v, vitesse: 0.0, langue_choisie: false,
-            etat: Etat { fr, pose: Some(Pose { etape, retire, deja, plein, v, logiciel: sys::pose::logiciel(), rate: [""; 2] }), ..Default::default() },
+            etat: Etat { fr, pose: Some(Pose { etape, retire, deja, maj: false, plein, v, logiciel: sys::pose::logiciel(), rate: [""; 2] }), ..Default::default() },
         };
         i.jour();
         i
@@ -89,6 +89,7 @@ impl Installeur {
             return;
         };
         self.attend = None;
+        self.pose().maj = self.pose().deja == Some(false);
         // on ne croit que ce qui est vraiment sur le disque
         let deja = sys::pose::deja(self.essai.as_deref());
         self.pose().deja = deja;

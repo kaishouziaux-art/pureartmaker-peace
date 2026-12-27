@@ -12,6 +12,8 @@ pub struct Pose {
     pub retire: bool,
     /// Déjà sur l'ordinateur : cette version-ci (vrai), ou une autre.
     pub deja: Option<bool>,
+    /// Une autre version vient d'être remplacée : un logiciel ouvert joue encore l'ancienne.
+    pub maj: bool,
     /// Ce fichier porte le plugin. Sinon il ne sait que retirer.
     pub plein: bool,
     /// Place de la goutte : 0, c'est la nuit et rien n'est fait ; 1, il fait jour et tout est posé.
@@ -28,15 +30,23 @@ pub(super) struct Page { titre: &'static str, lignes: Vec<&'static str>, /** Les
 
 const LOGICIELS: [(&str, &str); 3] = [("FL Studio", "FL Studio"), ("Ableton Live", "Ableton Live"), ("Others", "Les autres")];
 
-fn etapes(logiciel: usize, fr: bool) -> Vec<&'static str> {
-    match (logiciel, fr) {
+fn etapes(logiciel: usize, fr: bool, maj: bool) -> Vec<&'static str> {
+    let rouvre = match (logiciel, fr) {
+        (0, false) => Some("Close FL Studio if it is open, then open it again"),
+        (0, true) => Some("Ferme FL Studio s'il est ouvert, puis rouvre-le"),
+        (1, false) => Some("Close Live if it is open, then open it again"),
+        (1, true) => Some("Ferme Live s'il est ouvert, puis rouvre-le"),
+        _ => None,
+    };
+    let suite = match (logiciel, fr) {
         (0, false) => vec!["Open the Options menu, then Manage plugins", "Click Find installed plugins, at the top left", "Click the star next to Peace Melody", "It is now under the + of the Channel Rack"],
         (0, true) => vec!["Ouvre le menu Options, puis Manage plugins", "Clique sur Find installed plugins, en haut à gauche", "Clique sur l'étoile à côté de Peace Melody", "Il est maintenant dans le + du Channel Rack"],
         (1, false) => vec!["Open the settings of Live, then Plug-Ins", "Turn on the VST3 system folders, then rescan", "Drop Peace Melody on a MIDI track"],
         (1, true) => vec!["Ouvre les réglages de Live, puis Plug-ins", "Active les dossiers système VST3, puis relance la recherche", "Glisse Peace Melody sur une piste MIDI"],
         (_, false) => vec!["Close your music software, then open it again", "If it asks, let it look for new VST3 plugins", "Add Peace Melody to an instrument track"],
         (_, true) => vec!["Ferme ton logiciel de musique, puis rouvre-le", "S'il demande, laisse-le chercher les plugins VST3", "Ajoute Peace Melody sur une piste d'instrument"],
-    }
+    };
+    rouvre.filter(|_| maj).into_iter().chain(suite).collect()
 }
 
 fn page(i: &Pose, fr: bool) -> Page {
@@ -49,7 +59,7 @@ fn page(i: &Pose, fr: bool) -> Page {
             let (titre, lignes) = match i.deja {
                 None => (d("The forest is asleep. Wake it up.", "La forêt dort. Réveille-la."), vec![d("A synth that grows in the forest: 8 places, 56 sounds.", "Un synthé qui pousse dans la forêt : 8 lieux, 56 sons."), d("For FL Studio, Ableton Live, Cubase and the others.", "Pour FL Studio, Ableton Live, Cubase et les autres.")]),
                 Some(false) => (d("A new version is here.", "Une nouvelle version est là."), vec![d("Your projects and your settings stay as they are.", "Tes projets et tes réglages ne changent pas.")]),
-                _ => (d("Peace Melody is already installed.", "Peace Melody est déjà installé."), etapes(i.logiciel, fr)),
+                _ => (d("Peace Melody is already installed.", "Peace Melody est déjà installé."), etapes(i.logiciel, fr, i.maj)),
             };
             Page { titre, lignes, etapes: i.deja == Some(true), bouton, sous: demande, lien: i.deja.map(|_| (Fait::Retire(true), d("Remove Peace Melody", "Retirer Peace Melody"))), fin: false }
         }
@@ -57,7 +67,7 @@ fn page(i: &Pose, fr: bool) -> Page {
         (Etape::Demande, _) => Page { titre: if cfg!(windows) { d("Windows asks for your permission.", "Windows te demande ton accord.") } else { d("Your Mac asks for your permission.", "Ton Mac te demande ton accord.") }, lignes: vec![if cfg!(windows) { d("Answer Yes.", "Réponds Oui.") } else { d("Type your password, or use your fingerprint.", "Tape ton mot de passe, ou pose ton doigt.") }], ..vide },
         (Etape::Pousse, false) => Page { titre: d("The forest is waking up.", "La forêt se réveille."), ..vide },
         (Etape::Pousse, true) => Page { titre: d("The forest falls asleep.", "La forêt s'endort."), ..vide },
-        (Etape::Fini, false) => Page { titre: d("It's installed. What comes next:", "C'est installé. Et maintenant :"), lignes: etapes(i.logiciel, fr), etapes: true, fin: true, ..vide },
+        (Etape::Fini, false) => Page { titre: d("It's installed. What comes next:", "C'est installé. Et maintenant :"), lignes: etapes(i.logiciel, fr, i.maj), etapes: true, fin: true, ..vide },
         (Etape::Fini, true) => Page { titre: d("Peace Melody is gone.", "Peace Melody est retiré."), lignes: vec![d("Your projects, your songs and your settings are still there.", "Tes projets, tes morceaux et tes réglages sont toujours là.")], fin: true, ..vide },
         (Etape::Absent, _) => Page { titre: d("Peace Melody is not installed.", "Peace Melody n'est pas installé."), lignes: vec![d("There is nothing to remove.", "Il n'y a rien à retirer.")], fin: true, ..vide },
         (Etape::Refus, _) => Page { titre: d("Nothing was changed.", "Rien n'a été changé."), lignes: vec![if cfg!(windows) { d("Windows needs your permission: try again and answer Yes.", "Windows a besoin de ton accord : réessaie et réponds Oui.") } else { d("Your Mac needs your permission: try again.", "Ton Mac a besoin de ton accord : réessaie.") }], bouton, fin: true, ..vide },
@@ -69,8 +79,8 @@ fn page(i: &Pose, fr: bool) -> Page {
 fn les_pages_tiennent() {
     use crate::vue::texte::lisible;
     for etape in [Etape::Attend, Etape::Demande, Etape::Pousse, Etape::Fini, Etape::Refus, Etape::Rate, Etape::Absent] {
-        for (retire, fr, deja, logiciel) in (0..36).map(|k| (k % 2 == 1, k / 2 % 2 == 1, [None, Some(false), Some(true)][k / 4 % 3], k / 12)) {
-            let i = Pose { etape, retire, deja, plein: true, v: 0.0, logiciel, rate: ["Close your music software, then try again.", "Ferme tes logiciels de musique, puis réessaie."] };
+        for (retire, fr, deja, logiciel, maj) in (0..72).map(|k| (k % 2 == 1, k / 2 % 2 == 1, [None, Some(false), Some(true)][k / 4 % 3], k / 12 % 3, k >= 36)) {
+            let i = Pose { etape, retire, deja, maj, plein: true, v: 0.0, logiciel, rate: ["Close your music software, then try again.", "Ferme tes logiciels de musique, puis réessaie."] };
             let p = page(&i, fr);
             // à gauche du grand brin, et du soleil
             assert!(largeur(Police::Titre, 46.0, p.titre) < 640.0, "{}", p.titre);
