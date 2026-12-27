@@ -145,7 +145,7 @@ pub fn tourne<H: Hote>(toile: &impl Toile, rx: Receiver<Entree>, mut b: Boucle<H
         if n == 2 { toile.prete(); }
         // fenêtre cachée ou écran très rapide : on ne dépasse pas 75 images par seconde
         let passe = t.elapsed();
-        if n > 2 && (b.taille.0 == 0 || toile.cachee()) { std::thread::sleep(Duration::from_millis(33)); avant = Instant::now() - Duration::from_millis(33); }
+        if n > 2 && (b.taille.0 == 0 || toile.cachee()) { std::thread::sleep(Duration::from_millis(33)); }
         else if passe < Duration::from_micros(13_300) { std::thread::sleep(Duration::from_micros(13_300) - passe); }
         else if n > 30 { b.vue.rythme(dt); }
     }

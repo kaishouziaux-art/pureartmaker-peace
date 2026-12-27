@@ -357,10 +357,10 @@ impl Moteur {
             if avant != touche { self.commun.touches[avant as usize].store(0, Relaxed); self.montre(Quoi::Fin(avant)); }
             return;
         }
-        // trop de voix : la plus faible s'efface vite, une libre prend la suite
+        // trop de voix : la plus faible des notes lâchées s'efface vite, sinon la plus ancienne des tenues. Une libre prend la suite
         if self.voix.iter().filter(|v| !v.libre() && v.etape != Etape::Meurt).count() >= PLEIN {
             let k = (0..VOIX).filter(|&k| !self.voix[k].libre() && self.voix[k].etape != Etape::Meurt)
-                .min_by(|&a, &b| { let c = |k: usize| self.voix[k].env + if self.voix[k].tenue() { 10.0 + self.voix[k].age as f32 * 1e-6 } else { 0.0 }; c(a).total_cmp(&c(b)) });
+                .min_by(|&a, &b| { let c = |k: usize| { let v = &self.voix[k]; if v.tenue() { 10.0 + v.age as f32 * 1e-6 } else { v.env } }; c(a).total_cmp(&c(b)) });
             if let Some(k) = k { self.voix[k].coupe(); }
         }
         // pas de libre ? une qui s'en va déjà : une note née au même instant n'a encore aucune force, et perdrait sa place
@@ -891,12 +891,15 @@ mod essais {
     /// Toutes les voix sonnent déjà : un nouvel accord garde quand même toutes ses notes.
     #[test]
     fn accord_quand_tout_sonne() {
-        let (_c, mut m) = Moteur::nouveau(48_000.0);
-        for k in 0..12 {
-            let accord = [0, 4, 7, 11, 14, 17, 21, 24, 28, 31].map(|i| 36 + k + i);
-            tourne(&mut m, 0.2, &accord.map(|t| (0, note(t))));
-            assert!(accord.iter().all(|t| m.voix.iter().any(|v| v.tenue() && v.touche == *t)), "accord {k}");
-            tourne(&mut m, 0.1, &accord.map(|t| (0, fin(t))));
+        for pedale in [false, true] {
+            let (_c, mut m) = Moteur::nouveau(48_000.0);
+            tourne(&mut m, 0.01, &[(0, Ev::Pedale(pedale))]);
+            for k in 0..12 {
+                let accord = [0, 4, 7, 11, 14, 17, 21, 24, 28, 31].map(|i| 36 + k + i);
+                tourne(&mut m, 0.2, &accord.map(|t| (0, note(t))));
+                assert!(accord.iter().all(|t| m.voix.iter().any(|v| v.tenue() && v.touche == *t)), "accord {k}, pédale {pedale}");
+                tourne(&mut m, 0.1, &accord.map(|t| (0, fin(t))));
+            }
         }
     }
 
