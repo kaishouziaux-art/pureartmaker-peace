@@ -5,18 +5,21 @@ use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering::Relaxed;
+use std::time::Duration;
 use windows::Win32::Foundation::{CloseHandle, ERROR_CANCELLED, HWND};
 use windows::Win32::Storage::FileSystem::{MOVEFILE_DELAY_UNTIL_REBOOT, MoveFileExW};
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoCreateInstance, CoInitializeEx, IPersistFile};
 use windows::Win32::System::LibraryLoader::{FindResourceW, LoadResource, LockResource, SizeofResource};
 use windows::Win32::System::Registry::*;
-use windows::Win32::System::Threading::{GetExitCodeProcess, INFINITE, WaitForSingleObject};
+use windows::Win32::System::Threading::{CreateMutexW, GetExitCodeProcess, INFINITE, OpenMutexW, SYNCHRONIZATION_SYNCHRONIZE, WaitForSingleObject};
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::SW_HIDE;
 use windows::core::{GUID, HSTRING, Interface, PCWSTR, w};
 
 const MENU: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\PeaceMelody");
 const MENU_ESSAI: PCWSTR = w!(r"Software\Peace Melody essai");
+/// Un nom que l'app tient tant qu'elle est ouverte.
+const OUVERTE: PCWSTR = w!("Peace Melody est ouverte");
 /// Ce que l'installeur porte, dans l'ordre où outils\windows.ps1 l'y range.
 const PLUGIN: usize = 1;
 const APP: usize = 2;
@@ -49,13 +52,34 @@ impl Lieux {
     fn dll(&self) -> PathBuf { self.paquet.join("Contents").join("x86_64-win").join("Peace Melody.vst3") }
     fn app(&self) -> PathBuf { self.nous.join("PeaceMelody.exe") }
 }
-pub fn app(essai: Option<&Path>) -> PathBuf { lieux(essai).app() }
+/// La ligne « Applications installées » de Windows.
+fn registre(essai: Option<&Path>) -> (HKEY, PCWSTR) { if essai.is_some() { (HKEY_CURRENT_USER, MENU_ESSAI) } else { (HKEY_LOCAL_MACHINE, MENU) } }
+
+/// L'app dit qu'elle est ouverte. Windows l'oublie tout seul quand elle se ferme.
+pub fn annonce() { unsafe { let _ = CreateMutexW(None, false, OUVERTE); } }
+/// Remplacée pendant qu'elle est ouverte, l'app jouerait encore l'ancienne version, et garderait le clavier MIDI pour elle.
+pub fn ouverte() -> bool { unsafe { OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, false, OUVERTE).is_ok_and(|h| CloseHandle(h).is_ok()) } }
+
+/// Ouvre l'app posée. Lancée par un administrateur, elle refuserait les fichiers qu'on y glisse : c'est alors le bureau qui l'ouvre.
+pub fn ouvre(essai: Option<&Path>) {
+    let app = lieux(essai).app();
+    match std::env::var_os("SystemRoot").filter(|_| essai.is_none() && unsafe { IsUserAnAdmin() }.as_bool()) {
+        Some(r) => super::ouvre(&PathBuf::from(r).join("explorer.exe"), Some(&app)),
+        None => super::ouvre_fichier(&app),
+    }
+}
 
 /// Déjà posés : ces versions-ci, d'autres, ou rien. Sans fichiers avec soi, on ne regarde que s'il y a quelque chose.
 pub fn deja(essai: Option<&Path>) -> Option<bool> {
     let l = lieux(essai);
     let la = [(PLUGIN, l.dll()), (APP, l.app())].map(|(k, f)| (k, fs::read(f).ok()));
     la.iter().any(|x| x.1.is_some()).then(|| !plein() || la.iter().all(|(k, d)| d.as_deref() == colis(*k)))
+}
+
+/// Quelque chose de nous est encore là, même si un antivirus a pris les fichiers eux-mêmes : on doit pouvoir le retirer.
+pub fn reste(essai: Option<&Path>) -> bool {
+    let (l, (racine, menu), mut k) = (lieux(essai), registre(essai), HKEY::default());
+    [&l.paquet, &l.nous, &l.menu].iter().any(|p| p.exists()) || unsafe { RegOpenKeyExW(racine, menu, None, KEY_READ, &mut k).is_ok() && RegCloseKey(k).is_ok() }
 }
 
 /// Le logiciel de musique dont on montre d'abord les étapes.
@@ -66,6 +90,8 @@ pub fn logiciel() -> usize {
 /// Demande l'autorisation à Windows, dit quand elle est donnée, puis attend que le travail soit fait. Pour un essai, tout se passe ici, sans rien demander.
 pub fn demande(essai: Option<&Path>, retire: bool, _fr: bool, accord: &dyn Fn()) -> Result<(), Rate> {
     if essai.is_some() { accord(); return fait(essai, retire); }
+    // Windows garde le dossier d'où un programme est parti : lancé depuis le nôtre, on n'arriverait pas à l'effacer
+    let _ = std::env::set_current_dir(std::env::temp_dir());
     unsafe { let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE); }
     let (exe, args) = (HSTRING::from(moi().as_os_str()), if retire { w!("--retire") } else { w!("--pose") });
     let mut i = SHELLEXECUTEINFOW {
@@ -101,17 +127,23 @@ fn ecarte(p: &Path) -> std::io::Result<()> {
 /// Écrit à côté, relit, puis met à la place : une panne de courant ne laisse jamais un fichier à moitié écrit.
 fn ecrit(p: &Path, d: &[u8]) -> Result<(), Rate> {
     if let Some(d) = p.parent() { fs::create_dir_all(d)?; }
-    let neuf = p.with_extension("new");
+    let (neuf, pret) = (p.with_extension("new"), p.with_extension("ready"));
+    // un antivirus garde parfois un fichier neuf un instant, pour le regarder
+    let insiste = |de: &Path, a: &Path| (0..20).any(|k| { if k > 0 { std::thread::sleep(Duration::from_millis(100)); } fs::rename(de, a).is_ok() });
     let r = (|| {
         let mut f = File::create(&neuf)?;
         f.write_all(d)?;
         f.sync_all()?;
         drop(f);
         if fs::read(&neuf)? != d { return Err(std::io::Error::other("relu autrement")); }
+        // d'un coup, si personne ne tient l'ancien
+        if fs::rename(&neuf, p).is_ok() { return Ok(()); }
+        // sinon, l'ancien ne part que quand le neuf peut bouger : une mise à jour ratée laisse l'ancienne version
+        if !insiste(&neuf, &pret) { return Err(std::io::Error::other("tenu")); }
         ecarte(p)?;
-        fs::rename(&neuf, p)
+        if insiste(&pret, p) { Ok(()) } else { Err(std::io::Error::other("tenu")) }
     })();
-    if r.is_err() { let _ = fs::remove_file(&neuf); }
+    if r.is_err() { for f in [&neuf, &pret] { let _ = fs::remove_file(f); } }
     Ok(r?)
 }
 
@@ -128,33 +160,33 @@ fn raccourci(lien: &Path, app: &Path) -> windows::core::Result<()> {
 
 /// Le travail lui-même, avec l'autorisation. `essai` : dans un dossier à part.
 pub fn fait(essai: Option<&Path>, retire: bool) -> Result<(), Rate> {
-    let l = lieux(essai);
-    let (racine, menu) = if essai.is_some() { (HKEY_CURRENT_USER, MENU_ESSAI) } else { (HKEY_LOCAL_MACHINE, MENU) };
+    let (l, (racine, menu)) = (lieux(essai), registre(essai));
     let sortie = l.nous.join("Uninstall.exe");
     if retire {
-        ecarte(&l.dll())?;
-        ecarte(&l.app())?;
+        // les deux, même si l'un résiste ; de quoi réessayer reste là
+        ecarte(&l.dll()).and(ecarte(&l.app()))?;
         if l.paquet.is_file() { ecarte(&l.paquet)?; }
         // le reste du paquet est à nous : rien d'autre n'y vit
         let _ = fs::remove_dir_all(&l.paquet);
         let _ = fs::remove_file(&l.menu);
         unsafe { let _ = RegDeleteTreeW(racine, menu); }
         let _ = ecarte(&sortie);
-        // seulement s'ils sont vides : un autre outil de la marque peut y habiter
-        let _ = fs::remove_dir(&l.nous);
-        if let Some(p) = l.nous.parent() { let _ = fs::remove_dir(p); }
+        // nos dossiers, seulement s'ils sont vides : un autre outil de la marque peut y habiter. Ceux qu'un logiciel occupe encore partent au prochain démarrage
+        for d in l.dll().ancestors().skip(1).take(3).chain(l.app().ancestors().skip(1).take(2)) {
+            if d.is_dir() && fs::remove_dir(d).is_err() { let _ = unsafe { MoveFileExW(&HSTRING::from(d.as_os_str()), None, MOVEFILE_DELAY_UNTIL_REBOOT) }; }
+        }
         return Ok(());
     }
     // un fichier seul, posé là à la main, prendrait la place du dossier
     if l.paquet.is_file() { ecarte(&l.paquet)?; }
-    let mut poids = 0;
-    for (k, f) in [(PLUGIN, l.dll()), (APP, l.app()), (RETIRE, sortie.clone())] {
-        let d = colis(k).ok_or(Rate::Abime)?;
-        ecrit(&f, d)?;
-        poids += d.len();
-    }
+    // chacun pour soi : si un antivirus refuse l'un, l'autre est posé quand même
+    let [plugin, app, retrait] = [(PLUGIN, l.dll()), (APP, l.app()), (RETIRE, sortie.clone())].map(|(k, f)| -> Result<usize, Rate> { let d = colis(k).ok_or(Rate::Abime)?; ecrit(&f, d)?; Ok(d.len()) });
     // sans lui, l'app se trouve quand même : dans son dossier, et depuis la fin de l'installeur
-    let _ = raccourci(&l.menu, &l.app());
+    if app.is_ok() { let _ = raccourci(&l.menu, &l.app()); }
+    let r = plugin.and(app).map(|_| ());
+    // sans de quoi retirer, la ligne des réglages de Windows ne mènerait nulle part
+    if retrait.is_err() { return r; }
+    let poids: usize = [plugin, app, retrait].into_iter().flatten().sum();
     let s = |p: &Path| p.display().to_string();
     let mots = [
         ("DisplayName", "Peace Melody".into()), ("DisplayVersion", env!("CARGO_PKG_VERSION").into()), ("Publisher", "Pure Art Maker".into()), ("DisplayIcon", s(&l.app())),
@@ -168,7 +200,7 @@ pub fn fait(essai: Option<&Path>, retire: bool) -> Result<(), Rate> {
             let _ = RegCloseKey(k);
         }
     }
-    Ok(())
+    r
 }
 
 #[test]
@@ -182,7 +214,7 @@ fn pose_et_retire() {
     ecrit(&f, b"deuxieme").unwrap();
     drop(tenu);
     assert_eq!(fs::read(&f).unwrap(), b"deuxieme");
-    assert!(!f.with_extension("new").exists());
+    assert!(!f.with_extension("new").exists() && !f.with_extension("ready").exists());
     ecarte(&f).unwrap();
     ecarte(&f).unwrap();
     assert!(!f.exists());

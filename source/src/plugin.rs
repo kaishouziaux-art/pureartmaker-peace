@@ -98,7 +98,8 @@ fn commande(id: usize, v: f32) -> Option<Ev> {
         PEDALE => Ev::Pedale(v >= 0.5),
         PRESSION => Ev::Pression(v),
         EXPRESSION => Ev::Expression(v),
-        SILENCE if v > 0.5 => Ev::Silence,
+        // la norme MIDI envoie « tout éteindre » avec la valeur zéro
+        SILENCE => Ev::Silence,
         _ => return None,
     })
 }
@@ -187,10 +188,18 @@ impl IAudioProcessorTrait for Plugin {
     unsafe fn setProcessing(&self, _: TBool) -> tresult { kResultOk }
     unsafe fn process(&self, data: *mut ProcessData) -> tresult {
         if data.is_null() { return kInvalidArgument; }
-        let d = unsafe { &*data };
-        let Ok(mut m) = self.moteur.try_lock() else { return kResultOk };
+        let (d, n) = unsafe { (&*data, (*data).numSamples.max(0) as usize) };
+        let mut bus = if d.numOutputs > 0 { unsafe { d.outputs.as_mut() } } else { None };
+        let canaux: &[*mut f32] = match &bus { Some(b) if n > 0 && b.numChannels > 0 => unsafe { let c = b.__field0.channelBuffers32; if c.is_null() { &[] } else { std::slice::from_raw_parts(c, b.numChannels as usize) } }, _ => &[] };
+        let eteint = |canaux: &[*mut f32]| for c in canaux { if !c.is_null() { unsafe { std::slice::from_raw_parts_mut(*c, n).fill(0.0); } } };
+        let muets = (1u64 << canaux.len().min(63)) - 1;
+        let Ok(mut m) = self.moteur.try_lock() else {
+            // le moteur est occupé ailleurs : du silence, et pas ce que l'hôte avait laissé là
+            eteint(canaux);
+            if let Some(b) = &mut bus { b.silenceFlags = muets; }
+            return kResultOk;
+        };
         let (m, evs) = &mut *m;
-        let n = d.numSamples.max(0) as usize;
         evs.clear();
         unsafe {
             if let Some(l) = ComRef::from_raw(d.inputEvents) {
@@ -228,13 +237,11 @@ impl IAudioProcessorTrait for Plugin {
                     tempo: c.tempo, temps: c.projectTimeMusic, joue: a(ProcessContext_::StatesAndFlags_::kPlaying as u32) && a(ProcessContext_::StatesAndFlags_::kProjectTimeMusicValid as u32),
                 })
             });
-            let bus = if d.numOutputs > 0 && !d.outputs.is_null() { Some(&mut *d.outputs) } else { None };
-            let canaux: &[*mut f32] = match &bus { Some(b) if n > 0 && b.numChannels > 0 && !b.__field0.channelBuffers32.is_null() => std::slice::from_raw_parts(b.__field0.channelBuffers32, b.numChannels as usize), _ => &[] };
             if canaux.len() < 2 || canaux[..2].iter().any(|c| c.is_null()) { m.rend(&mut [], &mut [], evs, hote); return kResultOk; }
             let (g, r) = (std::slice::from_raw_parts_mut(canaux[0], n), std::slice::from_raw_parts_mut(canaux[1], n));
             m.rend(g, r, evs, hote);
-            for c in &canaux[2..] { if !c.is_null() { std::slice::from_raw_parts_mut(*c, n).fill(0.0); } }
-            if let Some(b) = bus { b.silenceFlags = if g.iter().chain(r.iter()).all(|x| *x == 0.0) { (1u64 << canaux.len().min(63)) - 1 } else { 0 }; }
+            eteint(&canaux[2..]);
+            if let Some(b) = bus { b.silenceFlags = if g.iter().chain(r.iter()).all(|x| *x == 0.0) { muets } else { 0 }; }
         }
         kResultOk
     }
@@ -472,5 +479,6 @@ mod essais {
         let mut l = Vec::with_capacity(4);
         for (q, v) in [(5, 0.1), (2, 0.2), (5, 0.3), (900, 0.4), (1, 0.5)] { ajoute(&mut l, q, 64, Ev::Molette(v)); }
         assert_eq!(l, [(2, Ev::Molette(0.2)), (5, Ev::Molette(0.1)), (5, Ev::Molette(0.3)), (63, Ev::Molette(0.4))]);
+        assert_eq!(commande(SILENCE, 0.0), Some(Ev::Silence));
     }
 }

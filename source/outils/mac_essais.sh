@@ -36,7 +36,8 @@ installe() {
   X="$r" PM_ESSAI="$E" joue retire; [ ! -e "$E/$D" ]; [ ! -e "$E/$DA" ]
   # puis pour de vrai, sur le Mac jetable de GitHub seulement : ailleurs, on ne touche pas aux logiciels de la personne
   if [ -n "${GITHUB_ACTIONS:-}" ]; then
-    sudo "$i" --pose; pose_dans ""
+    # deux fois : la deuxième remplace la première, comme une mise à jour
+    sudo "$i" --pose; sudo "$i" --pose; pose_dans ""
     [ "$(stat -f '%Su:%Sg' "/$D")" = root:wheel ]; [ "$(stat -f '%Su:%Sg' "/$DA")" = root:wheel ]
     PM_LANGUE=fr "$i" & local p=$!; sleep 6; screencapture -x "$R/fenetre_installeur.png"; kill $p
     sudo "$r" --retire; [ ! -e "/$D" ]; [ ! -e "/$DA" ]

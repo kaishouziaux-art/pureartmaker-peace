@@ -12,6 +12,8 @@ pub struct Pose {
     pub retire: bool,
     /// Déjà sur l'ordinateur : cette version-ci (vrai), ou une autre.
     pub deja: Option<bool>,
+    /// Il y a quelque chose à retirer, même abîmé.
+    pub reste: bool,
     /// Une autre version vient d'être remplacée : un logiciel ouvert joue encore l'ancienne.
     pub maj: bool,
     /// Ce fichier porte de quoi installer. Sinon il ne sait que retirer.
@@ -26,7 +28,7 @@ pub struct Pose {
 
 /// Ce qui est écrit à un moment donné.
 #[derive(Clone, PartialEq, Default)]
-pub(super) struct Page { titre: &'static str, lignes: Vec<&'static str>, /** Les lignes sont des étapes, pour le logiciel choisi. */ etapes: bool, bouton: &'static str, sous: &'static str, lien: Option<(Fait, &'static str)>, fin: bool }
+pub(super) struct Page { titre: &'static str, lignes: Vec<&'static str>, /** Les lignes sont des étapes, pour le logiciel choisi. */ etapes: bool, /** En petit, sous les étapes. */ note: &'static str, bouton: &'static str, sous: &'static str, lien: Option<(Fait, &'static str)>, fin: bool }
 
 const LOGICIELS: [(&str, &str); 3] = [("FL Studio", "FL Studio"), ("Ableton Live", "Ableton Live"), ("Others", "Les autres")];
 
@@ -54,38 +56,43 @@ fn page(i: &Pose, fr: bool) -> Page {
     let demande = if cfg!(windows) { d("Windows will ask for your permission", "Windows te demandera ton accord") } else { d("Your Mac will ask for your password", "Ton Mac te demandera ton mot de passe") };
     let bouton = match (i.retire, i.deja) { (true, _) => d("Remove", "Retirer"), (_, None) => d("Install", "Installer"), (_, Some(false)) => d("Update", "Mettre à jour"), _ => d("Install again", "Réinstaller") };
     let vide = Page::default();
+    // un plugin refusé une fois reste caché tant qu'on ne demande pas à FL Studio de le regarder encore
+    let note = if i.logiciel == 0 { d("Not there? Tick Rescan plugins with errors, then search again.", "Pas là ? Coche Rescan plugins with errors, puis recherche encore.") } else { "" };
     match (i.etape, i.retire) {
         (Etape::Attend, false) => {
             let (titre, lignes) = match i.deja {
                 None => (d("The forest is asleep. Wake it up.", "La forêt dort. Réveille-la."), vec![d("A synth that grows in the forest: 8 places, 56 sounds.", "Un synthé qui pousse dans la forêt : 8 lieux, 56 sons."), d("The plugin, for FL Studio, Ableton Live and the others,", "Le plugin, pour FL Studio, Ableton Live et les autres,"), d("and the app, to play without any of them.", "et l'app, pour jouer sans logiciel de musique.")]),
-                Some(false) => (d("A new version is here.", "Une nouvelle version est là."), vec![d("Your projects and your settings stay as they are.", "Tes projets et tes réglages ne changent pas.")]),
+                Some(false) => (d(concat!("Version ", env!("CARGO_PKG_VERSION"), " is ready."), concat!("La version ", env!("CARGO_PKG_VERSION"), " est prête.")), vec![d("It replaces the one on your computer.", "Elle remplace celle de ton ordinateur."), d("Your projects and your settings stay as they are.", "Tes projets et tes réglages ne changent pas.")]),
                 _ => (d("Peace Melody is already installed.", "Peace Melody est déjà installé."), etapes(i.logiciel, fr, i.maj)),
             };
-            Page { titre, lignes, etapes: i.deja == Some(true), bouton, sous: demande, lien: i.deja.map(|_| (Fait::Retire(true), d("Remove Peace Melody", "Retirer Peace Melody"))), fin: false }
+            let la = i.deja == Some(true);
+            Page { titre, lignes, etapes: la, note: if la { note } else { "" }, bouton, sous: demande, lien: i.reste.then_some((Fait::Retire(true), d("Remove Peace Melody", "Retirer Peace Melody"))), fin: false }
         }
         (Etape::Attend, true) => Page { titre: d("Remove Peace Melody?", "Retirer Peace Melody ?"), lignes: vec![d("Your projects and your songs are not touched.", "Tes projets et tes morceaux ne sont pas touchés.")], bouton, sous: demande, lien: i.plein.then_some((Fait::Retire(false), d("Keep it", "Le garder"))), ..vide },
         (Etape::Demande, _) => Page { titre: if cfg!(windows) { d("Windows asks for your permission.", "Windows te demande ton accord.") } else { d("Your Mac asks for your permission.", "Ton Mac te demande ton accord.") }, lignes: vec![if cfg!(windows) { d("Answer Yes.", "Réponds Oui.") } else { d("Type your password, or use your fingerprint.", "Tape ton mot de passe, ou pose ton doigt.") }], ..vide },
         (Etape::Pousse, false) => Page { titre: d("The forest is waking up.", "La forêt se réveille."), ..vide },
         (Etape::Pousse, true) => Page { titre: d("The forest falls asleep.", "La forêt s'endort."), ..vide },
-        (Etape::Fini, false) => Page { titre: d("It's installed. What comes next:", "C'est installé. Et maintenant :"), lignes: etapes(i.logiciel, fr, i.maj), etapes: true, lien: Some((Fait::Lance, d("Or open the app now, on its own", "Ou ouvre l'app maintenant, toute seule"))), fin: true, ..vide },
+        (Etape::Fini, false) => Page { titre: d("It's installed. What comes next:", "C'est installé. Et maintenant :"), lignes: etapes(i.logiciel, fr, i.maj), etapes: true, note, lien: Some((Fait::Lance, d("Or open the app now, on its own", "Ou ouvre l'app maintenant, toute seule"))), fin: true, ..vide },
         (Etape::Fini, true) => Page { titre: d("Peace Melody is gone.", "Peace Melody est retiré."), lignes: vec![d("Your projects, your songs and your settings are still there.", "Tes projets, tes morceaux et tes réglages sont toujours là.")], fin: true, ..vide },
         (Etape::Absent, _) => Page { titre: d("Peace Melody is not installed.", "Peace Melody n'est pas installé."), lignes: vec![d("There is nothing to remove.", "Il n'y a rien à retirer.")], fin: true, ..vide },
         (Etape::Refus, _) => Page { titre: d("Nothing was changed.", "Rien n'a été changé."), lignes: vec![if cfg!(windows) { d("Windows needs your permission: try again and answer Yes.", "Windows a besoin de ton accord : réessaie et réponds Oui.") } else { d("Your Mac needs your permission: try again.", "Ton Mac a besoin de ton accord : réessaie.") }], bouton, fin: true, ..vide },
-        (Etape::Rate, _) => Page { titre: d("It did not work.", "Ça n'a pas marché."), lignes: vec![d(i.rate[0], i.rate[1])], bouton: d("Try again", "Réessayer"), fin: true, ..vide },
+        (Etape::Rate, _) => Page { titre: d("It did not work.", "Ça n'a pas marché."), lignes: d(i.rate[0], i.rate[1]).lines().collect(), bouton: d("Try again", "Réessayer"), fin: true, ..vide },
     }
 }
 
 #[test]
 fn les_pages_tiennent() {
-    use crate::vue::texte::lisible;
+    use crate::{pose::Rate, vue::texte::lisible};
+    let rates = [Rate::Refus, Rate::Place, Rate::Abime, Rate::Ouvert, Rate::Autre].map(Rate::mots);
     for etape in [Etape::Attend, Etape::Demande, Etape::Pousse, Etape::Fini, Etape::Refus, Etape::Rate, Etape::Absent] {
-        for (retire, fr, deja, logiciel, maj) in (0..72).map(|k| (k % 2 == 1, k / 2 % 2 == 1, [None, Some(false), Some(true)][k / 4 % 3], k / 12 % 3, k >= 36)) {
-            let i = Pose { etape, retire, deja, maj, plein: true, v: 0.0, logiciel, rate: ["Close your music software, then try again.", "Ferme tes logiciels de musique, puis réessaie."] };
+        for (retire, fr, deja, logiciel, maj, rate) in (0..72).map(|k| (k % 2 == 1, k / 2 % 2 == 1, [None, Some(false), Some(true)][k / 4 % 3], k / 12 % 3, k >= 36, rates[k % 5])) {
+            let i = Pose { etape, retire, deja, reste: true, maj, plein: true, v: 0.0, logiciel, rate };
             let p = page(&i, fr);
             // à gauche du grand brin, et du soleil
             assert!(largeur(Police::Titre, 46.0, p.titre) < 640.0, "{}", p.titre);
             for l in &p.lignes { assert!(largeur(Police::Texte, 28.0, l) + if p.etapes { 36.0 } else { 0.0 } < 650.0, "{l}"); }
-            for s in p.lignes.iter().chain([&p.titre, &p.bouton, &p.sous]).filter(|s| !s.is_empty()) { assert!(lisible(s), "{s}"); }
+            assert!(largeur(Police::Texte, 23.0, p.note) < 650.0, "{}", p.note);
+            for s in p.lignes.iter().chain([&p.titre, &p.bouton, &p.sous, &p.note]).filter(|s| !s.is_empty()) { assert!(lisible(s), "{s}"); }
         }
     }
 }
@@ -164,6 +171,7 @@ impl Ui {
             p.texte(Police::Texte, 28.0, x, y, Cale::Gauche, voile(CLAIR, a * 0.95), s);
             y += if page.etapes { 48.0 } else { 40.0 };
         }
+        p.texte(Police::Texte, 23.0, g, y + 6.0, Cale::Gauche, voile(CLAIR, arrive(2.0 + page.lignes.len() as f32) * 0.80), page.note);
 
         // en bas, en haut : le reste, en petit
         let mut petit = |ui: &mut Ui, f: Fait, x: f32, y: f32, cale: Cale, t: f32, a: f32, s: &str| {

@@ -12,15 +12,19 @@ use std::sync::mpsc::{Receiver, channel};
 
 /// Pourquoi rien n'a été posé, ou tout n'a pas été retiré.
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Rate { Refus, Place, Abime, Autre }
+pub enum Rate { Refus, Place, Abime, /** L'app est ouverte. */ Ouvert, Autre }
 
 impl Rate {
-    fn mots(self) -> [&'static str; 2] {
+    pub fn mots(self) -> [&'static str; 2] {
         match self {
             Rate::Refus => ["", ""],
             Rate::Place => ["The disk is full. Make some room, then try again.", "Le disque est plein. Fais de la place, puis réessaie."],
             Rate::Abime => ["This file is damaged. Download it again.", "Ce fichier est abîmé. Télécharge-le à nouveau."],
-            Rate::Autre => ["Close your music software, then try again.", "Ferme tes logiciels de musique, puis réessaie."],
+            Rate::Ouvert => ["Close the Peace Melody app, then try again.", "Ferme l'app Peace Melody, puis réessaie."],
+            // un logiciel de musique ouvert n'y est pour rien : on sait remplacer un fichier qu'il tient
+            Rate::Autre if cfg!(windows) => ["Your antivirus may be blocking it.\nLook at its messages, then try again.", "C'est peut-être ton antivirus qui bloque.\nRegarde ses messages, puis réessaie."],
+            // le Mac protège parfois une app déjà ouverte contre les autres programmes
+            Rate::Autre => ["If Peace Melody is already in Applications,\nput it in the Trash, then try again.", "Si Peace Melody est déjà dans Applications,\nmets-le à la corbeille, puis réessaie."],
         }
     }
 }
@@ -50,10 +54,11 @@ impl Installeur {
         let deja = sys::pose::deja(essai.as_deref());
         let retire = retire || !plein;
         let v = repos(deja);
-        let etape = if retire && deja.is_none() { Etape::Absent } else { Etape::Attend };
+        let reste = sys::pose::reste(essai.as_deref());
+        let etape = if retire && !reste { Etape::Absent } else { Etape::Attend };
         let mut i = Installeur {
             commun: Commun::nouveau(48_000.0).0, essai, attend: None, depuis: 0.0, vers: v, vitesse: 0.0, langue_choisie: false,
-            etat: Etat { fr, pose: Some(Pose { etape, retire, deja, maj: false, plein, v, logiciel: sys::pose::logiciel(), rate: [""; 2] }), ..Default::default() },
+            etat: Etat { fr, pose: Some(Pose { etape, retire, deja, reste, maj: false, plein, v, logiciel: sys::pose::logiciel(), rate: [""; 2] }), ..Default::default() },
         };
         i.jour();
         i
@@ -69,6 +74,7 @@ impl Installeur {
 
     fn lance(&mut self) {
         if self.attend.is_some() || !matches!(self.pose().etape, Etape::Attend | Etape::Refus | Etape::Rate) { return; }
+        if sys::pose::ouverte() { (self.pose().etape, self.pose().rate) = (Etape::Rate, Rate::Ouvert.mots()); return; }
         let (retire, essai, fr) = (self.pose().retire, self.essai.clone(), self.etat.fr);
         self.pose().etape = Etape::Demande;
         // déjà en plein jour : la nuit retombe un peu, pour que le soleil ait quelque chose à faire
@@ -121,7 +127,8 @@ impl Hote for Installeur {
             Fait::Installe | Fait::Ecoute => self.lance(),
             Fait::Retire(oui) if !bouge => (self.pose().retire, self.pose().etape) = (oui, Etape::Attend),
             Fait::Logiciel(k) => self.pose().logiciel = k,
-            Fait::Lance => sys::ouvre_fichier(&sys::pose::app(self.essai.as_deref())),
+            // l'app s'ouvre dans la langue choisie ici, et la garde
+            Fait::Lance => { if std::mem::take(&mut self.langue_choisie) { retient_langue(self.etat.fr); } sys::pose::ouvre(self.essai.as_deref()); }
             Fait::Renonce if !bouge && self.pose().retire && self.pose().plein && self.pose().etape != Etape::Fini => self.fait(Fait::Retire(false)),
             Fait::Renonce | Fait::Quitte if !bouge => sys::quitte(),
             Fait::Langue(fr) => (self.etat.fr, self.langue_choisie) = (fr, true),
@@ -152,6 +159,8 @@ pub fn lance() {
     if let Some(f) = a.iter().position(|x| x == "--scenario").and_then(|k| a.get(k + 1)) {
         // un scénario n'installe jamais rien pour de vrai
         let essai = essai.unwrap_or_else(|| std::env::temp_dir().join("Peace Melody essai"));
+        // ni dans les réglages de la personne
+        unsafe { std::env::set_var("PM_ESSAI", &essai); }
         crate::app::scenario::lance(f.as_ref(), Installeur::nouveau(Some(essai), retire, false), Box::new(|_, _| {}));
         return;
     }

@@ -80,4 +80,6 @@ fn main() {
     println!("cargo:rustc-link-arg-bins=/MANIFEST:NO");
     // Windows ne prend ses DLL que dans son propre dossier, jamais une fausse posée à côté dans Téléchargements
     println!("cargo:rustc-link-arg-bins=/DEPENDENTLOADFLAG:0x800");
+    // les éditions N de Windows n'ont pas ces deux-là : ils ne servent qu'aux vidéos, et tout le reste marche sans eux
+    for a in ["/DELAYLOAD:mfplat.dll", "/DELAYLOAD:mfreadwrite.dll", "delayimp.lib"] { println!("cargo:rustc-link-arg-bins={a}"); }
 }

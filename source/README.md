@@ -16,11 +16,22 @@ Au bout d'une minute ou deux, `PeaceMelody.exe` et `PeaceMelody_Plugin.zip` sont
 ## Refaire la version Mac
 
 Sans Mac : sur la page GitHub du dépôt, onglet **Actions** > **Versions Mac** > **Run workflow**. GitHub la fabrique et
-l'essaie sur un vrai Mac. Tout arrive dans la branche `mac` : les deux zips dans `livraison`, les images et les journaux
-dans `essais`. Quand tout est bon, range les deux zips dans `livraison` de la branche `main`, puis efface la branche `mac`.
+l'essaie sur trois vrais Mac. Chacun range tout dans une branche à son nom (`macos-15`, `macos-26`, `macos-15-intel`) :
+les deux zips dans `livraison`, les images et les journaux dans `essais`. Un seul Mac content suffit pour livrer : range ses
+deux zips dans `livraison` de la branche `main`, puis efface ces branches.
 C'est gratuit tant que le dépôt est public. S'il devient privé, le temps de Mac est compté.
 
 Avec un Mac : installe Rust et les outils d'Apple (`xcode-select --install`), puis `bash outils/mac.sh`.
+
+## Le jour où on a une signature
+
+Sans signature, Windows et le Mac préviennent la personne à la première ouverture. Sur les Windows 11 où le « Contrôle
+intelligent des applications » est allumé, l'installeur et le plugin peuvent même être bloqués, sans bouton pour continuer.
+
+Dans `outils\windows.ps1`, dans cet ordre : copie `Installer.exe` en `Installer complet.exe`, signe `peace_melody.dll`,
+`PeaceMelody.exe` et `Installer.exe`, range-les dans `Installer complet.exe`, puis signe-le lui aussi, juste avant le zip.
+Un fichier signé ne doit plus jamais changer. Sur le Mac, c'est la fonction `signe` de `outils/mac.sh`, puis la vérification
+d'Apple (`notarytool`, `stapler`) avant les zips.
 
 ## Changer de version
 
@@ -71,7 +82,7 @@ Les images du site se refont avec `essais\images.txt` (`@` : le dossier `livrais
 | `src/sons.rs` | les 56 sons prêts à jouer, et ceux que la personne garde |
 | `src/app` | l'app : écouter, enregistrer, exporter, scénarios |
 | `src/plugin.rs` | le plugin VST3 |
-| `src/installeur.rs`, `src/pose.rs` | l'installeur : une seule fenêtre, le plugin est dedans |
+| `src/installeur.rs`, `src/pose.rs` | l'installeur : une seule fenêtre, le plugin et l'app sont dedans |
 | `src/sys/windows`, `src/sys/mac` | fenêtre, son, MIDI et vidéo de chaque système |
 | `assets` | photos, sons de nature, polices, icône |
 | `installateur` | notices et licences livrées avec le plugin |

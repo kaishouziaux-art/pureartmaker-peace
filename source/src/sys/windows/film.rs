@@ -3,7 +3,8 @@ use crate::app::export::nv12;
 use std::path::Path;
 use windows::Win32::Media::MediaFoundation::*;
 use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
-use windows::core::{HSTRING, Result};
+use windows::Win32::System::LibraryLoader::{LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW};
+use windows::core::{HSTRING, Result, w};
 
 pub struct Film { w: IMFSinkWriter, video: u32, son: u32, l: u32, h: u32, image: i64, ech: i64 }
 
@@ -22,6 +23,8 @@ impl Film {
     unsafe fn cree(chemin: &Path, l: u32, h: u32) -> Result<Film> {
         unsafe {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+            // les éditions N de Windows ne les ont pas : on le sait ici, avant de s'en servir
+            for d in [w!("mfplat.dll"), w!("mfreadwrite.dll")] { LoadLibraryExW(d, None, LOAD_LIBRARY_SEARCH_SYSTEM32)?; }
             MFStartup(MF_VERSION, MFSTARTUP_FULL)?;
             let w = MFCreateSinkWriterFromURL(&HSTRING::from(chemin.as_os_str()), None, None)?;
             let image = |sous: &windows::core::GUID| -> Result<IMFMediaType> {

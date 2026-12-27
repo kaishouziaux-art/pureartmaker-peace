@@ -1,5 +1,7 @@
 //! Poser le plugin et l'app sur le Mac, et les retirer. L'installeur est une app qui les porte dans ses ressources.
 use crate::pose::Rate;
+use objc2_app_kit::NSRunningApplication;
+use objc2_foundation::ns_string;
 use std::fs::{self, DirBuilder};
 use std::io::Read;
 use std::os::unix::fs::DirBuilderExt;
@@ -14,7 +16,13 @@ const POSES: [[&str; 3]; 2] = [["Peace Melody.vst3", "Library/Audio/Plug-Ins/VST
 fn colis(k: usize) -> Option<PathBuf> { std::env::current_exe().ok()?.parent()?.parent().map(|p| p.join("Resources").join(POSES[k][0])).filter(|p| p.is_dir()) }
 fn place(essai: Option<&Path>, k: usize) -> PathBuf { essai.unwrap_or(Path::new("/")).join(POSES[k][1]).join(POSES[k][0]) }
 fn coeur(paquet: &Path, k: usize) -> Option<Vec<u8>> { fs::read(paquet.join("Contents/MacOS").join(POSES[k][2])).ok() }
-pub fn app(essai: Option<&Path>) -> PathBuf { place(essai, 1) }
+
+/// Remplacée pendant qu'elle est ouverte, l'app jouerait encore l'ancienne version, et garderait le clavier MIDI pour elle.
+pub fn ouverte() -> bool { NSRunningApplication::runningApplicationsWithBundleIdentifier(ns_string!("com.pureartmaker.peacemelody")).count() > 0 }
+/// Ouvre l'app posée.
+pub fn ouvre(essai: Option<&Path>) { super::ouvre_fichier(&place(essai, 1)); }
+/// Quelque chose de nous est encore là, même abîmé : on doit pouvoir le retirer.
+pub fn reste(essai: Option<&Path>) -> bool { [0, 1].iter().any(|&k| fs::symlink_metadata(place(essai, k)).is_ok()) }
 
 pub fn plein() -> bool { colis(0).is_some() }
 
@@ -42,24 +50,26 @@ fn prepare(retire: bool) -> Result<PathBuf, Rate> {
     r.map(|_| t)
 }
 
-/// Ce que le Mac fait avec l'autorisation. Chaque nouveauté est copiée à côté, puis prend la place de l'ancienne : rien n'est jamais à moitié posé.
+/// Ce que le Mac fait avec l'autorisation. Chaque nouveauté est copiée à côté, puis prend la place de l'ancienne, qui revient si ça rate : rien n'est jamais à moitié posé.
+/// Le plugin et l'app, chacun pour soi : si le Mac refuse l'un, l'autre est posé quand même.
 fn travail(t: &Path, essai: Option<&Path>, retire: bool) -> String {
     let q = |p: &Path| format!("'{}'", p.display().to_string().replace('\'', r"'\''"));
-    let mut o = format!("touch {}", q(&t.join("accord")));
+    let mut o = format!("touch {}; r=0", q(&t.join("accord")));
     for k in 0..2 {
         let a = place(essai, k);
-        let (dossier, neuf) = (q(a.parent().unwrap_or(Path::new("/"))), q(&a.with_extension("new")));
+        let (dossier, neuf, ancien) = (q(a.parent().unwrap_or(Path::new("/"))), q(&a.with_extension("new")), q(&t.join(format!("ancien {k}"))));
         let (a, copie) = (q(&a), q(&t.join(POSES[k][0])));
-        o += &if retire { format!("; rm -rf {a} || exit 1") } else {
-            format!("; mkdir -p {dossier} && rm -rf {neuf} && /usr/bin/ditto {copie} {neuf} && /usr/bin/xattr -cr {neuf} && chmod -R a+rX {neuf} && {{ [ \"$(id -u)\" != 0 ] || chown -R root:wheel {neuf}; }} && rm -rf {a} && mv {neuf} {a} || {{ rm -rf {neuf}; exit 1; }}")
+        o += &if retire { format!("; rm -rf {a} || r=1") } else {
+            format!("; {{ mkdir -p {dossier} && rm -rf {neuf} && /usr/bin/ditto {copie} {neuf} && /usr/bin/xattr -cr {neuf} && chmod -R a+rX {neuf} && {{ [ \"$(id -u)\" != 0 ] || chown -R root:wheel {neuf}; }} \
+                && {{ [ ! -e {a} -a ! -L {a} ] || mv {a} {ancien}; }} && {{ mv {neuf} {a} || {{ mv {ancien} {a}; false; }}; }} && touch {a}; }} || {{ rm -rf {neuf}; r=1; }}; rm -rf {ancien}")
         };
     }
-    o
+    o + "; exit $r"
 }
 
 fn verdict(bien: bool, erreur: &[u8]) -> Result<(), Rate> {
     let e = String::from_utf8_lossy(erreur);
-    if bien { Ok(()) } else if e.contains("-128") { Err(Rate::Refus) } else if e.contains("No space left") { Err(Rate::Place) } else { Err(Rate::Autre) }
+    if bien { Ok(()) } else if e.contains("(-128)") { Err(Rate::Refus) } else if e.contains("No space left") { Err(Rate::Place) } else { Err(Rate::Autre) }
 }
 
 /// Demande l'autorisation au Mac, dit quand elle est donnée, puis attend que le travail soit fait. Pour un essai, tout se passe ici, sans rien demander.

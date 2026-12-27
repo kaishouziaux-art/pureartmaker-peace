@@ -9,8 +9,8 @@ use std::time::Instant;
 pub struct Oreille {
     commun: Arc<Commun>,
     debut: Instant,
-    /// Le numéro et le nom de chaque entrée ouverte, et un clavier branché qu'un autre logiciel garde pour lui.
-    entrees: Mutex<(Vec<(usize, String)>, Option<String>)>,
+    /// Le numéro et le nom de chaque entrée ouverte, à fil puis Bluetooth, et un clavier branché qu'un autre logiciel garde pour lui.
+    entrees: Mutex<([Vec<(usize, String)>; 2], Option<String>)>,
     /// Celle qui vient de jouer.
     derniere: AtomicUsize,
     /// La dernière frappe de chaque touche : son moment, son entrée et sa force.
@@ -37,16 +37,37 @@ impl Oreille {
         false
     }
 
-    pub fn montre(&self, l: Vec<(usize, String)>, pris: Option<String>) {
+    /// `sorte` : 0, les entrées à fil ; 1, celles en Bluetooth. Chacune a son fil, et ne parle que des siennes.
+    pub fn montre(&self, sorte: usize, l: Vec<(usize, String)>, pris: Option<String>) {
         let Ok(mut e) = self.entrees.lock() else { return };
         // un clavier débranché ne relâchera jamais ses touches, ni sa molette
-        if e.0.iter().any(|x| l.iter().all(|y| y.0 != x.0)) { self.commun.envoie(Ev::Silence); self.commun.envoie(Ev::Repos); }
-        *e = (l, pris);
+        if e.0[sorte].iter().any(|x| l.iter().all(|y| y.0 != x.0)) { self.commun.envoie(Ev::Silence); self.commun.envoie(Ev::Repos); }
+        e.0[sorte] = l;
+        if sorte == 0 { e.1 = pris; }
     }
-    pub fn noms(&self) -> Vec<String> { self.entrees.lock().map(|e| e.0.iter().map(|x| x.1.clone()).collect()).unwrap_or_default() }
+    pub fn noms(&self) -> Vec<String> { self.entrees.lock().map(|e| e.0.iter().flatten().map(|x| x.1.clone()).collect()).unwrap_or_default() }
     /// Celui qui vient de jouer.
-    pub fn clavier(&self) -> Option<String> { let k = self.derniere.load(Relaxed); self.entrees.lock().ok()?.0.iter().find(|x| x.0 == k).map(|x| x.1.clone()) }
+    pub fn clavier(&self) -> Option<String> { let k = self.derniere.load(Relaxed); self.entrees.lock().ok()?.0.iter().flatten().find(|x| x.0 == k).map(|x| x.1.clone()) }
     pub fn pris(&self) -> Option<String> { self.entrees.lock().ok()?.1.clone() }
+}
+
+/// Les entrées à écouter. Beaucoup de claviers en ont une pour les boutons d'un studio (DAW, Mackie…) : ses messages ressemblent à des notes et n'en sont pas. On la laisse, sauf s'il n'y a qu'elle.
+pub fn a_ecouter<T>(mut l: Vec<T>, nom: impl Fn(&T) -> &str) -> Vec<T> {
+    let studio = |x: &T| nom(x).split(|c: char| !c.is_alphanumeric()).any(|m| ["daw", "mcu", "hui", "mackie"].contains(&m.to_lowercase().as_str()));
+    if !l.iter().all(studio) { l.retain(|x| !studio(x)); }
+    l
+}
+
+/// Un pilote peut bloquer pour toujours le fil des claviers : on l'attend une seconde, pas plus, et l'app se ferme.
+pub fn laisse_finir(fil: std::thread::JoinHandle<()>) {
+    for _ in 0..100 { if fil.is_finished() { let _ = fil.join(); return; } std::thread::sleep(std::time::Duration::from_millis(10)); }
+}
+
+#[test]
+fn entrees_a_ecouter() {
+    let garde = |l: &[&'static str]| a_ecouter(l.to_vec(), |x| x);
+    assert_eq!(garde(&["KeyLab 61 DAW", "KeyLab 61 MIDI", "MIDIIN2 (KeyLab 61)", "Dawson Piano"]), ["KeyLab 61 MIDI", "MIDIIN2 (KeyLab 61)", "Dawson Piano"]);
+    assert_eq!(garde(&["Komplete Kontrol DAW - 1"]), ["Komplete Kontrol DAW - 1"]);
 }
 
 #[test]
@@ -65,11 +86,15 @@ fn notes_en_double() {
     assert!(!o.double(2, message(&[0x90, 61, 70]).unwrap(), 261));
     // un clavier débranché lâche tout, un clavier de plus ne dérange pas
     let l = |k: &[usize]| k.iter().map(|k| (*k, String::new())).collect();
-    o.montre(l(&[1]), None);
-    o.montre(l(&[1, 2]), None);
-    assert!(rx.try_recv().is_err());
-    o.montre(l(&[2]), None);
-    assert_eq!(rx.try_iter().collect::<Vec<_>>(), [Ev::Silence, Ev::Repos]);
+    o.montre(0, l(&[1]), None);
+    o.montre(0, l(&[1, 2]), None);
+    o.montre(1, l(&[9]), None);
+    o.montre(0, l(&[1, 2]), None);
+    assert!(rx.try_recv().is_err() && o.noms().len() == 3);
+    for (sorte, reste) in [(0, l(&[2])), (1, l(&[]))] {
+        o.montre(sorte, reste, None);
+        assert_eq!(rx.try_iter().collect::<Vec<_>>(), [Ev::Silence, Ev::Repos]);
+    }
 }
 
 /// Un message court, tel qu'un clavier l'envoie.
@@ -87,7 +112,7 @@ pub fn message(m: &[u8]) -> Option<Ev> {
     })
 }
 
-/// Sépare les messages d'un paquet du Mac, qui en met parfois plusieurs bout à bout.
+/// Sépare les messages d'un paquet : le Mac en met parfois plusieurs bout à bout.
 pub fn messages(mut m: &[u8], mut f: impl FnMut(Ev)) {
     while let Some(&s) = m.first() {
         let n = match s { 0x80..=0xBF | 0xE0..=0xEF | 0xF2 => 3, 0xC0..=0xDF | 0xF1 | 0xF3 => 2, 0xF0 => m.iter().position(|o| *o == 0xF7).map_or(m.len(), |k| k + 1), _ => 1 };

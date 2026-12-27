@@ -1,4 +1,5 @@
 //! Tout ce qui est propre à Windows. Le Mac a les mêmes fonctions, sous les mêmes noms.
+mod bluetooth;
 pub mod fenetre;
 mod film;
 mod midi;
@@ -13,7 +14,7 @@ use crate::boucle::{Boucle, Entree, Hote};
 use crate::vue::d3d11::D3d11;
 use crate::vue::gpu::Gpu;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicIsize, Ordering::Relaxed};
+use std::sync::atomic::{AtomicIsize, AtomicU32, Ordering::{Relaxed, SeqCst}};
 use windows::Win32::Foundation::*;
 use windows::Win32::Globalization::GetUserDefaultUILanguage;
 use windows::Win32::System::Com::*;
@@ -22,7 +23,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{MAPVK_VK_TO_CHAR, MAPVK_VSC_TO
 use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, SW_SHOWNORMAL, WM_CLOSE};
-use windows::core::{GUID, HSTRING, w};
+use windows::core::{GUID, HSTRING, PCWSTR, w};
 
 /// Le genre de fenêtre qu'un hôte VST3 nous donne.
 pub const GENRE_FENETRE: &std::ffi::CStr = c"HWND";
@@ -48,18 +49,27 @@ fn dossier(id: &GUID) -> PathBuf {
 pub fn dossier_videos() -> PathBuf { dossier(&FOLDERID_Videos) }
 pub fn dossier_reglages() -> PathBuf { dossier(&FOLDERID_RoamingAppData) }
 
+/// Ce que Windows est en train d'ouvrir pour nous.
+static OUVRE: AtomicU32 = AtomicU32::new(0);
+/// Sans bloquer la fenêtre : Windows met parfois une seconde à ouvrir un programme tout neuf.
+fn a_part(f: impl FnOnce() + Send + 'static) {
+    OUVRE.fetch_add(1, SeqCst);
+    std::thread::spawn(move || { unsafe { let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED); } f(); OUVRE.fetch_sub(1, SeqCst); });
+}
+
 pub fn montre_fichier(p: &Path) {
     let p = p.to_path_buf();
-    std::thread::spawn(move || unsafe {
-        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+    a_part(move || unsafe {
         let l = ILCreateFromPathW(&HSTRING::from(p.as_os_str()));
         if !l.is_null() { let _ = SHOpenFolderAndSelectItems(l, None, 0); ILFree(Some(l)); }
     });
 }
 
-pub fn ouvre_fichier(p: &Path) {
-    let p = HSTRING::from(p.as_os_str());
-    std::thread::spawn(move || unsafe { let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED); ShellExecuteW(None, w!("open"), &p, None, None, SW_SHOWNORMAL); });
+pub fn ouvre_fichier(p: &Path) { ouvre(p, None) }
+/// `avec` : ce que le programme doit ouvrir à son tour.
+fn ouvre(p: &Path, avec: Option<&Path>) {
+    let (p, avec) = (HSTRING::from(p.as_os_str()), avec.map(|a| HSTRING::from(format!("\"{}\"", a.display()))));
+    a_part(move || unsafe { ShellExecuteW(None, w!("open"), &p, avec.as_ref().map_or(PCWSTR::null(), |a| PCWSTR(a.as_ptr())), None, SW_SHOWNORMAL); });
 }
 
 pub fn choisit_midi(fr: bool) { choisit(fr, false); }
@@ -87,7 +97,10 @@ fn boite(parent: HWND, fr: bool, dossier: bool) -> Option<Entree> {
 pub fn carte() -> Result<Box<dyn Gpu>, String> { D3d11::nouveau(None).map(|g| Box::new(g) as Box<dyn Gpu>).map_err(|e| e.message()) }
 
 /// `fichier` : un MIDI glissé sur l'icône.
-pub fn app(fichier: Option<PathBuf>) { seule(App::lance, |b| if let Some(f) = fichier { b.entree(Entree::Fichier(f)); }, |mut b| b.hote.range()); }
+pub fn app(fichier: Option<PathBuf>) {
+    pose::annonce();
+    seule(App::lance, |b| if let Some(f) = fichier { b.entree(Entree::Fichier(f)); }, |mut b| b.hote.range());
+}
 
 /// Une vraie fenêtre, jusqu'à ce que la personne la ferme.
 pub fn seule<H: Hote + Send + 'static>(hote: impl FnOnce() -> H, avant: impl FnOnce(&mut Boucle<H>) + Send + 'static, apres: impl FnOnce(Boucle<H>) + Send + 'static) {
@@ -97,6 +110,8 @@ pub fn seule<H: Hote + Send + 'static>(hote: impl FnOnce() -> H, avant: impl FnO
     }
     let f = fenetre::Fenetre::ouvre(None, 1600, 900, hote(), Box::new(|| {}), avant, apres);
     if let Ok(f) = f { FENETRE.store(f.hwnd.0 as isize, Relaxed); f.attend(); FENETRE.store(0, Relaxed); }
+    // quitter au milieu d'une ouverture laisserait un programme à moitié né, bloqué pour toujours
+    for _ in 0..500 { if OUVRE.load(SeqCst) == 0 { break; } std::thread::sleep(std::time::Duration::from_millis(10)); }
 }
 /// Ferme la fenêtre, comme avec sa croix.
 pub fn quitte() {

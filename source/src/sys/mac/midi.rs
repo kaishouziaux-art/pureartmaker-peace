@@ -1,5 +1,5 @@
 //! Les claviers MIDI sur Mac : tous ouverts, tout le temps, même branchés après.
-use crate::midi::{Oreille, messages};
+use crate::midi::{Oreille, a_ecouter, laisse_finir, messages};
 use crate::son::Commun;
 use objc2_core_foundation::{CFRetained, CFRunLoop, CFString, kCFRunLoopDefaultMode};
 use std::ffi::c_void;
@@ -53,12 +53,13 @@ impl Midi {
             let (mut client, mut port) = (0, 0);
             if MIDIClientCreate(&*titre, std::ptr::null(), null_mut(), &mut client) != 0 { return; }
             MIDIInputPortCreate(client, &*titre, recu, Arc::as_ptr(&o) as _, &mut port);
-            let mut ouverts: Vec<(u32, String)> = Vec::new();
+            let (mut ouverts, mut k) = (Vec::<(u32, usize, String)>::new(), 0usize);
             while !a.load(Relaxed) {
-                let l: Vec<u32> = (0..MIDIGetNumberOfSources()).map(|k| MIDIGetSource(k)).filter(|s| *s != 0).collect();
-                ouverts.retain(|e| l.contains(&e.0) || { MIDIPortDisconnectSource(port, e.0); false });
-                for s in l { if !ouverts.iter().any(|e| e.0 == s) && MIDIPortConnectSource(port, s, s as usize as _) == 0 { ouverts.push((s, nom(s))); } }
-                o.montre(ouverts.iter().map(|e| (e.0 as usize, e.1.clone())).collect(), None);
+                let l: Vec<(u32, String)> = (0..MIDIGetNumberOfSources()).map(|k| MIDIGetSource(k)).filter(|s| *s != 0).map(|s| (s, nom(s))).collect();
+                let l = a_ecouter(l, |x| x.1.as_str());
+                ouverts.retain(|e| l.iter().any(|x| x.0 == e.0) || { MIDIPortDisconnectSource(port, e.0); false });
+                for (s, nom) in l { if !ouverts.iter().any(|e| e.0 == s) { k += 1; if MIDIPortConnectSource(port, s, k as _) == 0 { ouverts.push((s, k, nom)); } } }
+                o.montre(0, ouverts.iter().map(|e| (e.1, e.2.clone())).collect(), None);
                 // c'est pendant cette attente que le Mac nous apprend qu'un clavier arrive ou s'en va
                 let t = Instant::now();
                 CFRunLoop::run_in_mode(kCFRunLoopDefaultMode, 0.3, false);
@@ -69,4 +70,4 @@ impl Midi {
         Midi { oreille, arret, fil }
     }
 }
-impl Drop for Midi { fn drop(&mut self) { self.arret.store(true, Relaxed); if let Some(f) = self.fil.take() { let _ = f.join(); } } }
+impl Drop for Midi { fn drop(&mut self) { self.arret.store(true, Relaxed); if let Some(f) = self.fil.take() { laisse_finir(f); } } }

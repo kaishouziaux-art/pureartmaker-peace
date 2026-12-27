@@ -15,6 +15,9 @@ INSTALLER
 4. La goutte monte et le soleil se lève : c'est installé. La fenêtre te dit
    quoi faire dans ton logiciel de musique.
 
+Il pose deux choses : le plugin, là où FL Studio et les autres le cherchent,
+et l'app Peace Melody, dans Applications, pour jouer sans eux.
+
 Le Mac refuse d'ouvrir « Installer » la première fois, parce qu'il n'a pas de
 signature payante d'Apple. C'est normal :
 
@@ -36,6 +39,11 @@ OÙ LE TROUVER
 FL Studio         Options > Manage plugins > Find installed plugins. Clique
                   sur l'étoile à côté de Peace Melody : il est maintenant
                   dans le + du Channel Rack.
+                  Pas là ? Laisse « Verify plugins » coché, coche « Rescan
+                  plugins with errors », et recherche encore. Regarde aussi
+                  dans le Browser : Plugin database > Installed >
+                  Generators > New. FL Studio ouvert avec Rosetta a sa liste
+                  à lui : refais la recherche.
 Ableton Live      Live > Réglages > Plug-ins : active les dossiers système VST3
                   et relance la recherche. Puis glisse Peace Melody sur une
                   piste MIDI.
@@ -100,12 +108,27 @@ Un deuxième clic les remet.
 
 AVEC UN CLAVIER MIDI
 
-Force des touches, pédale, molettes, pression : tout marche tout de suite.
-Les boutons 21 à 29 du clavier (CC 21 à 29) règlent les neuf brins d'herbe.
-Les boutons classiques marchent aussi : 73 attaque, 75 déclin, 72 relâche,
-74 lumière, 71 résonance, 77 vibrato, 5 glissé.
-Pour un autre bouton, passe par ton logiciel. Dans FL Studio : bouge un brin
-d'herbe, puis Tools > Last tweaked > Link to controller, et tourne le bouton.
+Dans l'app, branche-le : force des touches, pédale, molettes et pression
+marchent tout de suite. Clic droit sur un brin d'herbe, puis tourne un
+bouton : ce bouton le règle.
+
+Dans FL Studio :
+1. Options > MIDI settings : clique sur ton clavier dans la liste Input, puis
+   sur Enable. Les notes, leur force et la pédale marchent.
+2. Les molettes : pars d'un modèle (File > New from template). Sinon, dans le
+   Browser, Current project > Remote control : clique sur Omni - Mod wheel
+   (Wrapper) et bouge la molette, puis sur Omni - Channel pitch et bouge
+   l'autre.
+3. Un bouton : bouge un brin d'herbe dans Peace Melody, puis Tools > Last
+   tweaked > Link to controller, et tourne le bouton.
+
+Dans l'app et la plupart des autres logiciels, ces boutons marchent sans rien
+régler : CC 21 à 29 pour les neuf brins d'herbe, 73 attaque, 75 déclin,
+72 relâche, 74 lumière, 71 résonance, 77 vibrato, 5 glissé. La molette de
+hauteur va deux demi-tons plus haut ou plus bas.
+
+Un clavier Bluetooth se jumelle dans l'app « Configuration audio et MIDI » du
+Mac, puis il marche partout.
 
 
 DANS FL STUDIO
@@ -121,7 +144,8 @@ DANS FL STUDIO
 
 RETIRER
 
-« Désinstaller », de la même façon que l'installation.
+« Désinstaller », de la même façon que l'installation. Le plugin et l'app
+partent tous les deux ; tes projets, tes sons et tes vidéos restent.
 
 
 macOS 11 ou plus récent, Mac Apple (M1 et suivants) ou Intel. Rien d'autre
@@ -145,6 +169,9 @@ INSTALL
 4. The drop climbs and the sun rises: it is installed. The window tells you
    what to do in your music software.
 
+It puts two things on your Mac: the plugin, where FL Studio and the others
+look for it, and the Peace Melody app, in Applications, to play without them.
+
 The Mac refuses to open "Installer" the first time, because it has no paid
 Apple signature. This is normal:
 
@@ -166,6 +193,10 @@ WHERE TO FIND IT
 FL Studio         Options > Manage plugins > Find installed plugins. Click
                   the star next to Peace Melody: it is now under the + of the
                   Channel Rack.
+                  Not there? Keep "Verify plugins" on, tick "Rescan plugins
+                  with errors", and search again. Look in the Browser too:
+                  Plugin database > Installed > Generators > New. Opened with
+                  Rosetta, FL Studio has a list of its own: search again.
 Ableton Live      Live > Settings > Plug-Ins: turn on the VST3 system folders
                   and rescan. Then drop Peace Melody on a MIDI track.
 Others            Cubase, Studio One, Bitwig, REAPER...: any music software
@@ -227,12 +258,26 @@ them back.
 
 WITH A MIDI KEYBOARD
 
-Velocity, pedal, wheels and pressure: everything works right away.
-Knobs 21 to 29 of the keyboard (CC 21 to 29) move the nine blades of grass.
-The classic knobs work too: 73 attack, 75 decay, 72 release, 74 light,
-71 resonance, 77 vibrato, 5 glide.
-For another knob, use your music software. In FL Studio: move a blade of
-grass, then Tools > Last tweaked > Link to controller, and turn the knob.
+In the app, plug it in: velocity, pedal, wheels and pressure work right away.
+Right-click a blade of grass, then turn a knob: this knob now moves it.
+
+In FL Studio:
+1. Options > MIDI settings: click your keyboard in the Input list, then
+   Enable. The notes, their velocity and the pedal work.
+2. The wheels: start from a template (File > New from template). If not, in
+   the Browser, Current project > Remote control: click Omni - Mod wheel
+   (Wrapper) and move the wheel, then Omni - Channel pitch and move the other
+   one.
+3. A knob: move a blade of grass in Peace Melody, then Tools > Last tweaked >
+   Link to controller, and turn the knob.
+
+In the app and most other music software, these knobs need no setting:
+CC 21 to 29 for the nine blades of grass, 73 attack, 75 decay, 72 release,
+74 light, 71 resonance, 77 vibrato, 5 glide. The pitch wheel goes two
+semitones up or down.
+
+A Bluetooth keyboard is paired in the "Audio MIDI Setup" app of the Mac. Then
+it works everywhere.
 
 
 IN FL STUDIO
@@ -248,7 +293,8 @@ IN FL STUDIO
 
 REMOVE
 
-"Désinstaller", in the same way as the installation.
+"Désinstaller", in the same way as the installation. The plugin and the app
+both go; your projects, your sounds and your videos stay.
 
 
 macOS 11 or later, Apple Mac (M1 and later) or Intel. Nothing else to
