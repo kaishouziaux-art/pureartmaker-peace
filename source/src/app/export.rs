@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 
-pub struct Commande { pub morceau: Arc<Morceau>, /** Réglages repris à la main : le morceau n'y touche plus. */ pub mains: u32, pub reglages: String, pub format: Format, pub dossier: PathBuf, pub nom: String }
+pub struct Commande { pub morceau: Arc<Morceau>, /** Réglages repris à la main : le morceau n'y touche plus. */ pub mains: u64, pub reglages: String, pub format: Format, pub dossier: PathBuf, pub nom: String }
 
 /// Pourquoi un export n'est pas allé au bout.
 #[derive(Clone, Copy, PartialEq, Debug)]

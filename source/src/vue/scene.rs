@@ -3,7 +3,7 @@ use super::gpu::*;
 use super::nuanceurs as nu;
 use crate::params::*;
 use crate::son::lieux::LIEUX;
-use crate::son::{Commun, Quoi, Vu};
+use crate::son::{Commun, Quoi, Vu, enveloppe};
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::mpsc::{Receiver, channel};
 
@@ -74,7 +74,7 @@ struct Perle { x: f32, y: f32, r: f32, t: f32, vie: f32, v: f32, graine: f32 }
 
 struct Images { lieu: usize, photo: (u32, u32, Vec<u8>), masque: (u32, u32, Vec<u8>) }
 
-fn decode(d: &[u8]) -> (u32, u32, Vec<u8>) {
+pub fn decode(d: &[u8]) -> (u32, u32, Vec<u8>) {
     use zune_jpeg::zune_core::{bytestream::ZCursor, colorspace::ColorSpace, options::DecoderOptions};
     let mut j = zune_jpeg::JpegDecoder::new_with_options(ZCursor::new(d), DecoderOptions::default().jpeg_set_out_colorspace(ColorSpace::RGBA));
     let p = j.decode().expect("photo");
@@ -135,8 +135,9 @@ pub struct Scene {
     pub regard: [f32; 2],
     regard_doux: [f32; 2],
     pub touches: [f32; 128],
-    tenues: [bool; 128],
-    age: [f32; 128],
+    pub tenues: [bool; 128],
+    /// Depuis combien de secondes la note est née.
+    pub age: [f32; 128],
     eclats: Vec<Eclat>,
     lueurs: Vec<Lueur>,
     perles: Vec<Perle>,
@@ -283,14 +284,11 @@ impl Scene {
                 Quoi::Entree(_) => {}
             }
         }
-        let lieu = self.lieu.min(7);
-        let env = LIEUX[lieu].timbre.enveloppe;
-        let longue = 1.0 + 2.6 * self.au_dela(1);
+        let [_, declin, maintien, relache, _] = self.enveloppe();
         for t in 0..128 {
             self.age[t] += dt;
             // tant que la touche est tenue, on la voit, même si le son s'est éteint
-            let but = if self.tenues[t] { (env.2 * 0.8).max(0.30) } else { 0.0 };
-            let tau = if self.tenues[t] { env.1.max(0.7) } else { env.3.max(0.22) } * longue;
+            let (but, tau) = if self.tenues[t] { ((maintien * 0.8).max(0.30), declin.max(0.7)) } else { (0.0, relache.max(0.22)) };
             self.touches[t] += (but - self.touches[t]).min(0.0) * lisse(tau);
         }
         self.particules(dt, rafale);
@@ -305,8 +303,12 @@ impl Scene {
     fn loin_du_depart(&self, brin: usize) -> f32 { let (v, d) = (self.p[LUMIERE + brin], LIEUX[self.lieu.min(7)].depart[brin]); (v + 1.5 * (v - d)).max(0.0) }
     /// De 0, au réglage de départ ou plus bas, à 1, tout en haut.
     fn au_dela(&self, brin: usize) -> f32 { let d = LIEUX[self.lieu.min(7)].depart[brin]; ((self.p[LUMIERE + brin] - d) / (1.0 - d)).max(0.0) }
-    /// Avec Bloom, une note met le même temps à s'ouvrir à l'image que dans le son.
-    fn ouvre(&self, t: usize) -> f32 { let x = (self.age[t] / (3.0 * self.p[ECLOSION].powi(3)).max(0.01)).min(1.0); x * x * (3.0 - 2.0 * x) }
+    fn enveloppe(&self) -> [f32; 5] { enveloppe(self.lieu.min(7), |i| self.p[i]) }
+    /// Une note met le même temps à s'ouvrir à l'image que dans le son.
+    fn ouvre(&self, t: usize) -> f32 {
+        let x = (self.age[t] / self.enveloppe()[0].max(0.01)).min(1.0);
+        x * x * (3.0 - 2.0 * x)
+    }
 
     fn goutte(&mut self, pan: f32, f: f32) {
         let x = pan * 0.5 + 0.5;

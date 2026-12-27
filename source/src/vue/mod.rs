@@ -13,6 +13,7 @@ pub mod ui;
 use crate::son::{Commun, Vu};
 use gpu::*;
 use scene::{Decor, Rendu, Scene};
+use std::sync::mpsc::{Receiver, channel};
 use texte::Lettres;
 use ui::{Etat, Ui};
 
@@ -22,6 +23,9 @@ pub struct Vue {
     pub ui: Ui,
     lettres: Lettres,
     interface: Prog,
+    /// Le nuanceur de la branche, ses feuilles, leur relief, l'écorce. Rien tant qu'ils ne sont pas prêts.
+    branche: Option<(Prog, [Tex; 3])>,
+    rx: Option<Receiver<[(u32, u32, Vec<u8>); 3]>>,
     /// Finesse du paysage : baisse toute seule si la carte graphique peine.
     pub finesse: f32,
     lent: f32,
@@ -32,12 +36,27 @@ impl Vue {
     pub fn nouvelle(mut gpu: Box<dyn Gpu>, decors: &'static [Decor]) -> Vue {
         let g = &mut *gpu;
         let (scene, lettres, interface) = (Scene::nouvelle(g, decors), Lettres::nouvelles(g), g.programme(nuanceurs::INTERFACE));
-        Vue { scene, lettres, interface, ui: Ui::nouvelle(), gpu, finesse: 1.0, lent: 0.0, film: None }
+        Vue { scene, lettres, interface, branche: None, rx: None, ui: Ui::nouvelle(), gpu, finesse: 1.0, lent: 0.0, film: None }
+    }
+
+    /// Prépare la branche dans un autre fil : la fenêtre s'ouvre sans l'attendre.
+    fn feuillage(&mut self, attend: bool) {
+        let rx = self.rx.get_or_insert_with(|| {
+            let (tx, rx) = channel();
+            std::thread::spawn(move || tx.send([
+                include_bytes!("../../assets/branche/feuilles.jpg").as_slice(), include_bytes!("../../assets/branche/relief.jpg"), include_bytes!("../../assets/branche/ecorce.jpg"),
+            ].map(scene::decode)));
+            rx
+        });
+        let Some(images) = (if attend { rx.recv().ok() } else { rx.try_recv().ok() }) else { return };
+        let textures = images.map(|(l, h, i)| self.gpu.texture(l, h, Format::Rgba8, false, true, Some(&i)));
+        self.branche = Some((self.gpu.programme(nuanceurs::BRANCHE), textures));
     }
 
     /// Dessine la fenêtre. `cible` : None pour l'écran. `attend` : temps simulé, rien ne se charge en arrière-plan.
     #[allow(clippy::too_many_arguments)]
     pub fn fenetre(&mut self, l: u32, h: u32, dt: f32, commun: &Commun, vus: &[Vu], etat: &Etat, cible: Option<Tex>, attend: bool) {
+        if self.branche.is_none() && etat.pose.is_none() { self.feuillage(attend); }
         self.scene.avance(dt, commun, vus, attend);
         // au-delà de 1440 lignes, la photo n'a plus rien à montrer de plus
         let k = self.finesse * (1440.0 / h as f32).min(1.0);
@@ -50,7 +69,11 @@ impl Vue {
     fn pose(&mut self, r: Rendu, l: u32, h: u32, cible: Option<Tex>, formes: &[Forme]) {
         let mut u = self.scene.u;
         u[0] = [l as f32, h as f32, self.scene.temps, l as f32 / h as f32];
-        self.gpu.dessine(cible, self.interface, &[r.image, self.lettres.tex, r.bruit, r.flou, r.petit], &u, Some(formes), true);
+        // les formes se suivent dans l'ordre où elles se recouvrent ; celles de la branche ont leur nuanceur et leurs images
+        for f in formes.chunk_by(|a, b| (a.a[1] > 10.5) == (b.a[1] > 10.5)) {
+            if f[0].a[1] < 10.5 { self.gpu.dessine(cible, self.interface, &[r.image, self.lettres.tex, r.bruit, r.flou, r.petit], &u, Some(f), true); }
+            else if let Some((prog, [feuilles, relief, ecorce])) = self.branche { self.gpu.dessine(cible, prog, &[feuilles, relief, ecorce, r.flou], &u, Some(f), true); }
+        }
     }
 
     /// À faire avant la première image d'un film : le lieu est déjà là, la lumière réglée, l'air plein de poussières.

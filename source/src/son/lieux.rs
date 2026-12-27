@@ -24,10 +24,13 @@ pub struct Lieu {
     pub morceau: (&'static [(f32, &'static [u8], f32, f32)], f32),
 }
 
+/// Ce qui a une force de 0 dort dans le lieu : la branche peut le réveiller.
 const BASE: Timbre = Timbre {
-    grave: (Sinus, 0.0, 0), nappe: (Scie, Scie, 0.0, 0.0), unisson: 1, desaccord: 0.0, largeur: 0.5, lames: &[], choc: (0.0, 1000.0, 0.01), fm: &[],
-    souffle: (0.0, 0.0), enveloppe: (0.002, 1.0, 0.0, 0.4), filtre: (12000.0, 0.7, 0.0, 1.0), raide: false, choeur_humain: false,
-    vibrato: (5.0, 0.0, 0.5), balance: (0.2, 0.0), glisse: None, gain: 0.2,
+    grave: (Sinus, 0.0, -1), fixe: (0.0, 0), nappe: (Triangle, Anche, 0.3, 0.0), riche: Scie, unisson: 3, desaccord: 9.0, largeur: 0.5, choc: (0.0, 420.0, 0.018),
+    // une cloche de verre soufflé
+    cloche: 0.0, lames: &[(1.0, 0.45, 2.6), (2.32, 0.18, 1.6), (4.25, 0.12, 0.9)], fm: &[(1.0, 2.32, 0.7, 0.35, 0.26, 2.4)],
+    souffle: (0.0, 0.0), enveloppe: (1.0, 0.0, 0.4), filtre: (12000.0, 0.7, 0.0, 0.4), raide: false, choeur_humain: false,
+    vibrato: (5.0, 0.0, 0.5), balance: (0.2, 0.0), glisse: 0.0, gain: 0.2,
 };
 
 pub static LIEUX: [Lieu; 8] = [
@@ -35,8 +38,10 @@ pub static LIEUX: [Lieu; 8] = [
         nom: ("Clearing", "Clairière"),
         son: ("Digital sun keys", "Clavier soleil"),
         timbre: Timbre {
-            grave: (Carre, 0.46, -1), nappe: (Scie, Scie, 0.0, 0.92), unisson: 2, desaccord: 7.0, largeur: 0.35,
-            enveloppe: (0.002, 0.62, 0.0, 0.30), filtre: (13000.0, 0.7, 0.0, 1.0), gain: 0.33, ..BASE
+            grave: (Carre, 0.46, -1), nappe: (Scie, Scie, 0.0, 0.92), riche: Vive, unisson: 2, desaccord: 7.0, largeur: 0.35,
+            // la clochette d'un clavier numérique
+            lames: &[(1.0, 0.40, 1.6), (4.0, 0.12, 0.5)], fm: &[(1.0, 3.5, 1.1, 0.40, 0.42, 1.6)],
+            enveloppe: (0.62, 0.0, 0.30), filtre: (13000.0, 0.7, 0.0, 0.4), gain: 0.33, ..BASE
         },
         ensemble: 0.0, echo: (0.75, 0.16, 0.28), salle: (1.0, 2.6, 5200.0, 18.0, 0.0, 0.8), eau: Eau::Ruisseau,
         depart: [0.5, 0.0, 0.4, 0.30, 0.50, 0.35, 0.16, 0.6, 0.0], arpege: 0, bpm: 125.0,
@@ -55,8 +60,10 @@ pub static LIEUX: [Lieu; 8] = [
         nom: ("Dawn", "Aube"),
         son: ("Warm string swell", "Cordes qui se lèvent"),
         timbre: Timbre {
-            grave: (Triangle, 0.40, -1), nappe: (Scie, Anche, 0.4, 0.80), unisson: 7, desaccord: 15.0, largeur: 0.9, souffle: (0.012, 0.0),
-            enveloppe: (0.4, 2.0, 0.88, 0.9), filtre: (1500.0, 0.75, 1.3, -1.1), vibrato: (4.9, 5.0, 0.7), gain: 0.23, ..BASE
+            grave: (Triangle, 0.40, -1), nappe: (Scie, Anche, 0.4, 0.80), riche: Vive, unisson: 7, desaccord: 15.0, largeur: 0.9, souffle: (0.012, 0.0),
+            // un célesta
+            lames: &[(1.0, 0.45, 2.2), (2.76, 0.13, 0.9), (5.4, 0.08, 0.4)], fm: &[(1.0, 4.0, 0.8, 0.25, 0.32, 1.4)],
+            enveloppe: (2.0, 0.88, 0.9), filtre: (1500.0, 0.75, -1.3, 1.1), vibrato: (4.9, 5.0, 0.7), gain: 0.23, ..BASE
         },
         ensemble: 0.75, echo: (1.5, 0.08, 0.3), salle: (1.35, 5.5, 5200.0, 30.0, 0.10, 1.0), eau: Eau::Etang,
         depart: [0.5, 0.5, 0.45, 0.5, 0.18, 0.3, 0.0, 0.7, 0.0], arpege: 0, bpm: 72.0,
@@ -70,9 +77,9 @@ pub static LIEUX: [Lieu; 8] = [
         son: ("Glass water bells", "Cloches d'eau"),
         timbre: Timbre {
             // les modes d'un verre à pied : 1, 2,32, 4,25, 6,63, 9,38
-            fm: &[(1.0, 2.32, 0.7, 0.35, 0.26, 2.4)],
+            cloche: 0.6, fm: &[(1.0, 2.32, 0.7, 0.35, 0.26, 2.4)],
             lames: &[(1.0, 0.40, 2.6), (1.004, 0.16, 2.8), (2.32, 0.20, 1.7), (4.25, 0.15, 1.0), (6.63, 0.09, 0.55), (9.38, 0.05, 0.28)], choc: (0.10, 6800.0, 0.003), largeur: 0.9,
-            enveloppe: (0.002, 3.0, 0.0, 1.3), filtre: (9000.0, 0.7, 0.0, 1.0), balance: (0.31, 0.10), gain: 0.32, ..BASE
+            enveloppe: (3.0, 0.0, 1.3), filtre: (9000.0, 0.7, 0.0, 0.4), balance: (0.31, 0.10), gain: 0.32, ..BASE
         },
         ensemble: 0.25, echo: (0.75, 0.24, 0.42), salle: (1.2, 4.2, 7500.0, 12.0, 0.12, 1.0), eau: Eau::Ruisseau,
         depart: [0.5, 0.0, 0.3, 0.5, 0.08, 0.12, 0.6, 0.35, 0.0], arpege: 0, bpm: 92.0,
@@ -88,7 +95,7 @@ pub static LIEUX: [Lieu; 8] = [
         son: ("Voices in the fog", "Voix dans le brouillard"),
         timbre: Timbre {
             grave: (Sinus, 0.12, -1), nappe: (Anche, Scie, 0.45, 0.85), unisson: 7, desaccord: 21.0, largeur: 1.0, souffle: (0.02, 0.0), choeur_humain: true,
-            enveloppe: (0.6, 2.0, 0.92, 1.2), filtre: (6500.0, 0.7, 0.0, 1.0), vibrato: (5.1, 17.0, 0.35), gain: 0.063, ..BASE
+            enveloppe: (2.0, 0.92, 1.2), filtre: (6500.0, 0.7, 0.0, 0.4), vibrato: (5.1, 17.0, 0.35), gain: 0.063, ..BASE
         },
         ensemble: 0.45, echo: (2.0, 0.08, 0.35), salle: (1.55, 7.5, 6200.0, 45.0, 0.28, 1.05), eau: Eau::Etang,
         depart: [0.45, 0.56, 0.5, 0.65, 0.2, 0.5, 0.0, 0.15, 0.0], arpege: 0, bpm: 64.0,
@@ -100,8 +107,9 @@ pub static LIEUX: [Lieu; 8] = [
         nom: ("Rain", "Pluie"),
         son: ("Wooden kalimba", "Kalimba en bois"),
         timbre: Timbre {
-            lames: &[(1.0, 0.95, 0.46), (1.007, 0.22, 0.30), (2.0, 0.10, 0.16), (3.93, 0.16, 0.055), (5.95, 0.07, 0.04), (9.2, 0.05, 0.02)], choc: (1.5, 360.0, 0.016), largeur: 0.8,
-            enveloppe: (0.002, 2.0, 0.0, 0.40), filtre: (4200.0, 0.7, 0.8, 0.05), balance: (0.17, 0.05), gain: 0.31, ..BASE
+            nappe: (Creux, Triangle, 0.5, 0.0), riche: Carre, fm: &[],
+            cloche: 0.6, lames: &[(1.0, 0.95, 0.46), (1.007, 0.22, 0.30), (2.0, 0.10, 0.16), (3.93, 0.16, 0.055), (5.95, 0.07, 0.04), (9.2, 0.05, 0.02)], choc: (1.5, 360.0, 0.016), largeur: 0.8,
+            enveloppe: (2.0, 0.0, 0.40), filtre: (4200.0, 0.7, 0.8, 0.05), balance: (0.17, 0.05), gain: 0.31, ..BASE
         },
         ensemble: 0.0, echo: (0.75, 0.34, 0.45), salle: (0.95, 2.4, 5600.0, 8.0, 0.0, 0.8), eau: Eau::Pluie,
         depart: [0.5, 0.0, 0.3, 0.42, 0.22, 0.15, 0.6, 0.12, 0.0], arpege: 0, bpm: 104.0,
@@ -116,8 +124,10 @@ pub static LIEUX: [Lieu; 8] = [
         nom: ("Fireflies", "Lucioles"),
         son: ("Clay night flute", "Flûte de nuit"),
         timbre: Timbre {
-            grave: (Sinus, 0.10, 1), nappe: (Creux, Triangle, 0.40, 0.78), unisson: 1, largeur: 0.2, souffle: (0.19, 2.6),
-            enveloppe: (0.065, 1.2, 0.86, 0.12), filtre: (3400.0, 0.8, 0.6, -0.12), vibrato: (5.2, 20.0, 0.30), glisse: Some(0.038), gain: 0.345, ..BASE
+            fixe: (0.10, 1), nappe: (Creux, Triangle, 0.40, 0.78), riche: Anche, unisson: 1, largeur: 0.2, souffle: (0.19, 2.6),
+            // une boîte à musique
+            lames: &[(1.0, 0.55, 0.9), (2.0, 0.10, 0.5), (5.2, 0.16, 0.35), (8.9, 0.07, 0.2)], fm: &[],
+            enveloppe: (1.2, 0.86, 0.12), filtre: (3400.0, 0.8, -0.6, 0.12), vibrato: (5.2, 20.0, 0.30), glisse: 0.038, gain: 0.345, ..BASE
         },
         ensemble: 0.12, echo: (1.0, 0.22, 0.38), salle: (1.3, 4.6, 5200.0, 25.0, 0.0, 1.1), eau: Eau::Etang,
         depart: [0.5, 0.25, 0.45, 0.5, 0.2, 0.15, 0.1, 0.15, 0.85], arpege: 0, bpm: 76.0,
@@ -132,8 +142,10 @@ pub static LIEUX: [Lieu; 8] = [
         nom: ("Mirror", "Miroir"),
         son: ("Dreaming trance pluck", "Trance rêveuse"),
         timbre: Timbre {
-            grave: (Scie, 0.22, -1), nappe: (Scie, Carre, 0.12, 0.95), unisson: 7, desaccord: 23.0, largeur: 1.0,
-            enveloppe: (0.002, 0.60, 0.16, 0.40), filtre: (1100.0, 1.15, 2.6, 0.22), raide: true, gain: 0.30, ..BASE
+            grave: (Scie, 0.22, -1), nappe: (Scie, Carre, 0.12, 0.95), riche: Vive, unisson: 7, desaccord: 23.0, largeur: 1.0,
+            // un cristal
+            lames: &[(1.0, 0.35, 1.5), (3.0, 0.18, 0.8), (6.0, 0.10, 0.5)], fm: &[(1.0, 7.0, 0.9, 0.30, 0.34, 1.2)],
+            enveloppe: (0.60, 0.16, 0.40), filtre: (1100.0, 1.15, 2.6, 0.22), raide: true, gain: 0.30, ..BASE
         },
         ensemble: 0.2, echo: (0.75, 0.40, 0.46), salle: (1.25, 3.8, 7000.0, 20.0, 0.10, 0.9), eau: Eau::Etang,
         depart: [0.5, 0.0, 0.45, 0.45, 0.2, 0.2, 0.35, 0.4, 0.0], arpege: 0, bpm: 132.0,
@@ -148,9 +160,9 @@ pub static LIEUX: [Lieu; 8] = [
         nom: ("River", "Rivière"),
         son: ("Flowing soft keys", "Clavier qui coule"),
         timbre: Timbre {
-            grave: (Sinus, 0.16, 0), nappe: (Triangle, Fente, 0.35, 0.26), unisson: 3, desaccord: 8.0, largeur: 0.9,
-            fm: &[(1.0, 1.0, 1.25, 0.55, 0.46, 1.3), (1.0, 14.0, 0.45, 0.05, 0.10, 0.35)], lames: &[(3.0, 0.05, 0.35)], choc: (0.05, 2600.0, 0.004),
-            enveloppe: (0.003, 1.3, 0.18, 0.55), filtre: (3400.0, 0.7, 0.8, 0.4), balance: (0.23, 0.12), gain: 0.50, ..BASE
+            fixe: (0.16, 0), nappe: (Triangle, Fente, 0.35, 0.26), unisson: 3, desaccord: 8.0, largeur: 0.9,
+            cloche: 0.6, fm: &[(1.0, 1.0, 1.25, 0.55, 0.46, 1.3), (1.0, 14.0, 0.45, 0.05, 0.10, 0.35)], lames: &[(3.0, 0.05, 0.35)], choc: (0.05, 2600.0, 0.004),
+            enveloppe: (1.3, 0.18, 0.55), filtre: (3400.0, 0.7, 0.8, 0.4), balance: (0.23, 0.12), gain: 0.50, ..BASE
         },
         ensemble: 0.45, echo: (0.75, 0.26, 0.4), salle: (1.15, 3.2, 6000.0, 14.0, 0.0, 0.85), eau: Eau::Riviere,
         depart: [0.5, 0.05, 0.4, 0.42, 0.15, 0.25, 0.65, 0.35, 0.0], arpege: 4, bpm: 96.0,

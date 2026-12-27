@@ -189,7 +189,7 @@ impl Nature {
         self.rafale += (self.cible - self.rafale) * (1.0 - (-dt / if self.cible > self.rafale { 0.75 } else { 1.7 }).exp());
         if vent > 0.004 {
             let g = self.rafale;
-            let fort = vent.powf(1.3) * (0.30 + 1.25 * g * g) * 1.15;
+            let fort = vent.powi(2) * (0.30 + 1.25 * g * g) * 0.6;
             let c = coef(2600.0 + 11_000.0 * g * g + 2500.0 * vent, 0.6, self.sr);
             let v = pas * (0.90 + 0.18 * g as f64);
             for i in 0..n {
@@ -200,10 +200,10 @@ impl Nature {
 
         // ---- eau : ruisseau, pluie, l'étang qui clapote, ou la rivière, plus large et plus grave
         if eaux > 0.004 {
-            let fort = eaux.powf(1.25) * 1.2;
+            let fort = eaux.powf(1.9) * 0.6;
             self.vague = (self.vague + dt / 5.7).fract();
             let houle = 0.35 + 0.65 * (0.5 + 0.5 * (self.vague * TAU).sin()).powi(2);
-            for (j, (son, vit, g)) in [(RUISSEAU, 1.0, 0.7), (PLUIE, 1.0, 0.85), (RUISSEAU, 0.75, houle * 0.8), (RUISSEAU, 0.5, 0.75)].into_iter().enumerate() {
+            for (j, (son, vit, g)) in [(RUISSEAU, 1.0, 0.6), (PLUIE, 1.0, 0.55), (RUISSEAU, 0.75, houle * 0.8), (RUISSEAU, 0.5, 0.6)].into_iter().enumerate() {
                 let g = g * fort * self.eaux[j];
                 if self.eaux[j] < 0.003 { continue; }
                 let c = coef(2400.0 + 7000.0 * houle, 0.6, self.sr);
@@ -216,13 +216,13 @@ impl Nature {
             self.prochaine_goutte -= dt;
             if self.prochaine_goutte < 0.0 {
                 self.prochaine_goutte = 0.25 - self.u().max(0.02).ln() * 1.1 / (0.25 + eaux);
-                self.goutte(eau, 0.17 * (0.3 + 0.7 * fort.min(1.0)));
+                self.goutte(eau, 0.10 * (0.3 + 0.7 * (fort * 1.6).min(1.0)));
             }
         }
 
         // ---- oiseaux : le chœur du matin au loin, et des solistes accordés
         if oiseaux > 0.004 {
-            let fond = oiseaux.powf(1.4) * 0.42 * (1.0 - nuit * 1.6).max(0.0);
+            let fond = oiseaux.powi(2) * 0.21 * (1.0 - nuit * 1.6).max(0.0);
             if fond > 0.001 {
                 let c = coef(8000.0, 0.6, self.sr);
                 for i in 0..n {
@@ -236,7 +236,7 @@ impl Nature {
                 self.chant = 1.1 - self.u().max(0.03).ln() * if nuit > 0.5 { 5.5 } else { 2.3 } / (0.25 + oiseaux);
             }
         }
-        let sifflets = 0.62 * oiseaux.powf(0.8);
+        let sifflets = 0.31 * oiseaux.powf(1.2);
         for (c, fort) in self.chants.iter_mut().map(|c| (c, sifflets)).chain(self.gouttes.iter_mut().map(|c| (c, 1.0))).filter(|c| c.0.son > 0) {
             let v = &b[c.son].c[0];
             let lisse = 1.0 - (-TAU * (11_000.0 - 7000.0 * c.loin) / self.sr).exp();
@@ -250,7 +250,7 @@ impl Nature {
 
         // ---- nuit : les grillons
         if nuit > 0.04 {
-            let fort = 0.62 * nuit.powf(1.6);
+            let fort = 0.2 * nuit.powi(2);
             for i in 0..n {
                 let x = Self::boucle(&mut self.pos[4], &b[GRILLONS], pas);
                 for k in 0..2 { o[i][k] += x[k] * fort; e[i][k] += x[k] * fort * 0.25; }

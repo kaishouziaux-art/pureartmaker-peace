@@ -3,12 +3,12 @@ use std::sync::OnceLock;
 
 const N: usize = 2048;
 const NIVEAUX: usize = 18;
-const ONDES: usize = 8;
+const ONDES: usize = 9;
 const PAS: usize = N + 3;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 #[repr(usize)]
-pub enum Onde { Sinus, Triangle, Carre, Scie, Fente, Anche, Verre, Creux }
+pub enum Onde { Sinus, Triangle, Carre, Scie, Fente, Anche, Verre, Creux, Vive }
 
 pub struct Tables(Vec<f32>);
 
@@ -30,7 +30,9 @@ fn amplitude(o: usize, h: usize) -> f32 {
         4 => (std::f32::consts::PI * x * 0.25).sin() / x,
         5 => (1.0 + 1.6 * (-((x - 5.0) / 2.6).powi(2)).exp()) / x,
         6 => if h % 3 == 1 { 1.0 / x.powf(1.15) } else { 0.0 },
-        _ => if impair { 1.0 / x.powf(1.7) } else { 0.0 },
+        7 => if impair { 1.0 / x.powf(1.7) } else { 0.0 },
+        // des bosses, comme deux ondes accrochées l'une à l'autre : ça grogne
+        _ => (0.25 + [(3.0, 1.2, 1.4), (7.0, 1.8, 1.1), (13.0, 3.0, 0.7), (22.0, 5.0, 0.4)].iter().map(|(c, l, f)| f * (-((x - c) / l).powi(2)).exp()).sum::<f32>()) / x.sqrt() * if x > 40.0 { (40.0 / x).powi(2) } else { 1.0 },
     }
 }
 

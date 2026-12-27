@@ -181,7 +181,7 @@ mod essais {
     fn les_nuanceurs_passent() {
         let mut fautes = String::new();
         let g = Metal::nouveau(None).expect("carte graphique");
-        for (nom, s) in [("SCENE", nu::SCENE), ("ECLATS", nu::ECLATS), ("REDUIT", nu::REDUIT), ("MONTE", nu::MONTE), ("RAYONS", nu::RAYONS), ("COULURE", nu::COULURE), ("FINAL", nu::FINAL), ("INTERFACE", nu::INTERFACE)] {
+        for (nom, s) in [("SCENE", nu::SCENE), ("ECLATS", nu::ECLATS), ("REDUIT", nu::REDUIT), ("MONTE", nu::MONTE), ("RAYONS", nu::RAYONS), ("COULURE", nu::COULURE), ("FINAL", nu::FINAL), ("BRANCHE", nu::BRANCHE), ("INTERFACE", nu::INTERFACE)] {
             let t = std::time::Instant::now();
             let source = NSString::from_str(&format!("{ENTETE}{COMMUN}{s}{PIED}"));
             match g.dev.newLibraryWithSource_options_error(&source, None) {

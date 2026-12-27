@@ -294,6 +294,90 @@ vec4 peint(vec2 p, vec2 q, vec4 r, vec4 a, vec4 b, vec4 c0, vec4 d) {
 }
 "#;
 
+/// La branche : son bois et ses feuilles. a.y : genre. t0 feuilles, t1 relief (pentes en rouge et vert, découpe en bleu), t2 écorce, t3 image floue.
+pub const BRANCHE: &str = r#"
+vec3 ambiance(vec2 p) { vec3 c = tex3(p, 0.0).rgb * u[1].y * 0.8; return c / (v3(1.0) + c); }
+vec3 montre(vec3 t) { t = max(t, v3(0.0)); return pow(t * (v3(1.0) + t * 0.12) / (v3(1.0) + t * 0.62), v3(0.4545)); }
+/* du repere de la forme a celui de l'ecran */
+vec2 tourne(vec2 n, float an) { float co = cos(an), si = sin(an); return vec2(n.x * co - n.y * si, n.x * si + n.y * co); }
+vec4 peint(vec2 p, vec2 q, vec4 r, vec4 a, vec4 b, vec4 c, vec4 d) {
+    vec2 x = q * r.zw;
+    float nuit = u[4].x;
+    /* le jour vient du soleil de la photo, toujours un peu d'en haut et de devant */
+    vec2 vers = (vec2(u[7].w, u[8].w) - p) * vec2(u[0].w, 1.0);
+    vec3 L = normalize(vec3(vers.x * 0.8, min(vers.y, 0.0) * 0.5 - 0.60, 0.72));
+    vec3 ciel = ambiance(vec2(p.x, p.y * 0.5)) * 1.15 + v3(0.05);
+    vec3 soleil = u[8].rgb * (0.62 + 0.55 * u[7].z) * (1.0 - 0.82 * nuit) + vec3(0.12, 0.18, 0.26) * nuit;
+
+    if (a.y < 11.5) {             /* un bout de bois : c = rayon, chemin parcouru, pixels par point, survol. b = lumiere des notes. d.x : pente du rayon */
+        float R = c.x + x.x * d.x;
+        float s = c.y + x.x / c.z, bord = x.y > 0.0 ? 1.0 : -1.0;
+        /* le contour suit les bosses de l'ecorce, et la mousse y fait un duvet */
+        float bosse = lum(tex2(vec2(s / 260.0, 0.25 + 0.2 * bord), 1.0).rgb);
+        float duvet = tex2(vec2(s / 36.0, 0.61), 0.0).g;
+        R *= 0.93 + 0.22 * bosse;
+        if (bord < 0.0) R += c.z * 2.6 * duvet * smoothstep(3.0, 9.0, c.x / c.z);
+        float v = clamp(x.y / R, -1.0, 1.0);
+        float f = 1.0 - smoothstep(-1.0, 0.7, abs(x.y) - R);
+        if (f < 0.004) return v4(0.0);
+        float tour = arctan(v, sqrt(max(1.0 - v * v, 0.0)));
+        vec2 t = vec2(s / 460.0, tour * c.x / c.z / 230.0 + 0.37);
+        float lod = max(1.15 - log2(c.z), 0.0);
+        vec3 e = tex2(t, lod).rgb;
+        float l0 = lum(e), pas = 0.0022;
+        float gx = lum(tex2(t + vec2(pas, 0.0), lod).rgb) - l0, gy = lum(tex2(t + vec2(0.0, pas * 2.0), lod).rgb) - l0;
+        vec2 n = tourne(vec2(-gx * 3.4, v - gy * 3.4), a.x);
+        vec3 N = normalize(vec3(n, sqrt(max(1.0 - v * v, 0.0)) + 0.10));
+        vec3 alb = pow(e, v3(2.2)) * 1.55;
+        /* la mousse pousse sur le dessus */
+        float dessus = -N.y;
+        float vert = smoothstep(0.05, 0.75, dessus + (tex2(t * 2.3 + v2(0.31), lod).g - 0.42) * 1.5);
+        alb = mix(alb, vec3(0.150, 0.235, 0.030) * (0.35 + 2.1 * l0), vert * 0.80);
+        float dif = max(dot(N, L), 0.0);
+        vec3 o = alb * (ciel * (0.50 + 0.55 * dessus) * 1.25 + soleil * dif * 1.55 + v3(0.05));
+        o += alb * soleil * pow(1.0 - N.z, 2.5) * max(dessus, 0.0) * 2.4;
+        o *= 0.55 + 0.45 * smoothstep(0.10, 0.34, l0);
+        /* la lumiere des notes court sous l'ecorce et sort par les fentes */
+        float fente = 1.0 - smoothstep(0.10, 0.42, l0);
+        o += b.rgb * (alb * 5.5 + v3(0.10) + v3(1.10) * fente * fente) * (0.35 + 0.65 * N.z);
+        o *= 1.0 + 0.45 * c.w;
+        return vec4(montre(o) * f, f) * b.a;
+    }
+
+    /* une feuille : c = case de l'image, sens, pli, valeur. d = survol, sommeil, lumiere des notes, flou */
+    float h = 0.5 - 0.5 * q.y;
+    float X = q.x * 1.5 - c.z * h * h;
+    float bord = 1.0 - smoothstep(0.90, 1.0, abs(X));
+    if (bord < 0.004) return v4(0.0);
+    float li = floor(c.x / 3.0), co = c.x - 3.0 * li;
+    vec2 t = vec2((co + 0.5 + 0.5 * X * c.y) / 3.0, (li + 0.5 + 0.5 * q.y) * 0.5);
+    float lod = max(log2(256.0 / r.w) - 0.4, 0.0) + d.w;
+    vec4 re = tex1(t, lod);
+    if (a.y > 12.5) return vec4(0.0, 0.012, 0.0, 1.0) * re.b * bord * b.a;      /* son ombre */
+    float f = (d.w > 0.0 ? re.b : smoothstep(0.30, 0.70, re.b)) * bord;
+    if (f < 0.004) return v4(0.0);
+    vec3 alb = pow(tex0(t, lod).rgb, v3(2.2));
+    /* une feuille n'est jamais plate : pliee sur sa nervure, la pointe qui retombe */
+    vec2 n = (re.rg - v2(0.502)) * 2.2;
+    n.x = n.x * c.y + 0.50 * tanh(X * 5.0) * smoothstep(0.05, 0.3, h);
+    n.y += (h - 0.52) * 0.85;
+    vec3 N = normalize(vec3(tourne(n, a.x), 1.0));
+    float dif = max(dot(N, L), 0.0);
+    vec3 derriere = ambiance(p);
+    vec3 o = alb * (ciel * (0.62 - 0.40 * N.y) * 1.35 + soleil * dif * 1.75 + v3(0.05));
+    /* le jour passe au travers */
+    o += alb * vec3(1.25, 1.15, 0.35) * (derriere * 0.85 + soleil * 0.42 * (1.0 - dif));
+    vec3 H = normalize(L + vec3(0.0, 0.0, 1.0));
+    o += soleil * 0.16 * pow(max(dot(N, H), 0.0), 26.0);
+    o *= (0.60 + 0.46 * c.w) * (0.55 + 0.45 * smoothstep(0.02, 0.30, h));
+    o = mix(o, lum(o) * vec3(0.92, 0.80, 0.56) * 0.62, 0.80 * d.y);
+    float lisere = 1.0 - smoothstep(0.45, 0.98, tex1(t, lod + 2.2).b);
+    o += d.x * (o * 0.38 + vec3(0.42, 0.62, 0.16) * lisere);
+    o += u[11].rgb * d.z * (alb * 3.2 + v3(0.05) + v3(0.35) * lisere);
+    return vec4(montre(o) * f, f) * b.a;
+}
+"#;
+
 /// L'interface : image, textes, herbe, gouttes, touches. a.y : genre. t0 image, t1 lettres, t2 bruit, t3 image floue, t4 image en petit.
 pub const INTERFACE: &str = r#"
 /* ce qu'on voit a travers une goutte : tout le paysage, tout petit, a l'envers */

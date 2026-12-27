@@ -23,12 +23,7 @@ fn ecrit(chemin: &str, g: &[f32], d: &[f32]) {
 /// Rend `secondes` de son. `regle` : réglages en plus de ceux du lieu.
 fn rend(chemin: String, lieu: usize, regle: &[(usize, f32)], notes: &[(f32, Ev)], joue: bool, secondes: f32) {
     let (c, mut m) = Moteur::nouveau(SR as f32);
-    let l = &LIEUX[lieu];
-    c.p.ecrit(LIEU, valeur(LIEU, lieu));
-    for (k, v) in l.depart.iter().enumerate() { c.p.ecrit(LUMIERE + k, *v); }
-    c.p.ecrit(ARPEGE, valeur(ARPEGE, l.arpege));
-    c.p.ecrit(TEMPO, tempo(l.bpm));
-    for &(i, v) in regle { c.p.ecrit(i, v); }
+    for (i, v) in c.p.va(lieu, true, true).into_iter().chain(regle.iter().copied()) { c.p.ecrit(i, v); }
     m.cale();
     if joue { c.joue(Some(Arc::new(morceau(lieu, 2, true)))); }
     let n = (secondes * SR as f32) as usize;

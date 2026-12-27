@@ -15,14 +15,14 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering::Relaxed;
 
 /// Un enregistrement en train de se faire. Les moments sont ceux du son, à l'échantillon près. `depart` : les réglages à la première note.
-struct Prise { debut: Option<u64>, depart: [f32; INFLEXION], evs: Vec<(u64, Ev)>, duree: f32 }
+struct Prise { debut: Option<u64>, depart: [f32; N], evs: Vec<(u64, Ev)>, duree: f32 }
 
 impl Prise {
     /// L'enregistrement devient un morceau, compté en temps. Seuls les réglages qui ont bougé en font partie : pour le reste, il suit la personne.
     fn morceau(&self, sr: f64) -> Option<Morceau> {
         let regle = |e: Ev| if let Ev::Reglage(i, _) = e { i as usize } else { N };
         let bouge = |i: usize| i != VOLUME && self.evs.iter().any(|e| regle(e.1) == i);
-        let mut notes: Vec<(f64, Ev)> = (0..INFLEXION).filter(|i| bouge(*i)).map(|i| (0.0, Ev::Reglage(i as u8, self.depart[i]))).collect();
+        let mut notes: Vec<(f64, Ev)> = (0..N).filter(|i| bouge(*i)).map(|i| (0.0, Ev::Reglage(i as u8, self.depart[i]))).collect();
         // temps par échantillon. Un souffle avant la première note, pour que les réglages soient en place
         let mut v = bpm(self.depart[TEMPO]) as f64 / 60.0 / sr;
         let (mut avant, mut t) = (self.debut?, 0.12 * sr * v);
@@ -301,7 +301,7 @@ impl App {
         commun.p.charge(texte);
         // on ne rouvre jamais une app muette
         if commun.p.lit(VOLUME) < 0.2 { commun.p.ecrit(VOLUME, LISTE[VOLUME].defaut); }
-        let liens: Vec<(usize, u8)> = texte.lines().filter_map(|l| l.strip_prefix("bouton=")?.split_once(' ')).filter_map(|(a, b)| Some((a.parse().ok().filter(|a| *a < 128)?, b.trim().parse().ok().filter(|b| (*b as usize) < INFLEXION)?))).collect();
+        let liens: Vec<(usize, u8)> = texte.lines().filter_map(|l| l.strip_prefix("bouton=")?.split_once(' ')).filter_map(|(a, b)| Some((a.parse().ok().filter(|a| *a < 128)?, b.trim().parse().ok().filter(|b| reglable(*b as usize))?))).collect();
         if !liens.is_empty() { for b in &commun.boutons { b.store(255, Relaxed); } for (cc, p) in liens { commun.boutons[cc].store(p, Relaxed); } }
         let cherche = |c: &str| texte.lines().find_map(|l| l.strip_prefix(c)).map(|s| s.trim().to_string());
         (cherche("langue=").map(|l| l == "fr"), cherche("sortie=").unwrap_or_default(), cherche("dossier=").map(PathBuf::from))

@@ -5,7 +5,9 @@ use super::scene::{AIGU, GRAVE, Scene, noire, rang};
 use super::texte::{Cale, Lettres, Police, largeur};
 use crate::params::*;
 use crate::son::{Commun, lieux::LIEUX};
+mod branche;
 mod pose;
+use branche::{Branche, FEUILLES, NOEUDS, manque, regles, tombe};
 pub use pose::{Etape, Pose};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -30,10 +32,16 @@ pub enum Fait {
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Panneau { Aucun, Export, Reglages, Tonalite }
+pub enum Panneau { Aucun, Export, Reglages, Tonalite, Branche }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Zone { Rien, Lieu(usize), Brin(usize), Choix(usize, usize), Tempo, Volume, Touche(u8), Panneau(Panneau), Fait(Fait), Ferme }
+pub enum Zone {
+    Rien, Lieu(usize), Brin(usize), Choix(usize, usize), Tempo, Volume, Touche(u8), Panneau(Panneau), Fait(Fait), Ferme,
+    /// Toutes les ambiances d'un coup.
+    Nature,
+    /// Sur la branche : une feuille, un nœud du bois, le coup de vent et le retour en arrière.
+    Feuille(usize), Noeud(usize), Vent, Revient,
+}
 
 pub enum Souris { Bouge, Appuie { double: bool }, Droit, Lache, Molette(f32), Sort }
 
@@ -79,8 +87,10 @@ const CLAIR: [f32; 4] = [0.985, 0.975, 0.90, 1.0];
 const VERT: [f32; 4] = [0.84, 1.0, 0.50, 1.0];
 fn voile(c: [f32; 4], a: f32) -> [f32; 4] { [c[0], c[1], c[2], c[3] * a] }
 
-fn aide(z: Zone, lieu: usize, etat: &Etat) -> Option<&'static str> {
+fn aide(z: Zone, branche: bool, commun: &Commun, etat: &Etat) -> Option<&'static str> {
+    let lieu = commun.p.cran(LIEU);
     let (en, f) = match z {
+        Zone::Brin(5..) if commun.p.cran(NATURE) == 0 => ("Nature is muted, bring it back on the right", "La nature est coupée, remets-la à droite"),
         Zone::Brin(0) => ("Opens the sound and raises the sun", "Ouvre le son et lève le soleil"),
         Zone::Brin(1) => ("Notes open slowly and last longer", "Les notes s'ouvrent lentement et durent"),
         Zone::Brin(2) => ("Notes float, a little out of tune", "Les notes flottent, un peu désaccordées"),
@@ -96,6 +106,36 @@ fn aide(z: Zone, lieu: usize, etat: &Etat) -> Option<&'static str> {
         Zone::Choix(..) => ("Hold a chord, the notes follow each other in time", "Tiens un accord, les notes se suivent en rythme"),
         Zone::Panneau(Panneau::Tonalite) => ("The key for chords, birds and drops", "La tonalité des accords, des oiseaux et des gouttes"),
         Zone::Panneau(Panneau::Export) => ("Video, sound or MIDI", "Vidéo, son ou MIDI"),
+        Zone::Nature => ("Wind, water, birds and night, all at once", "Vent, eau, oiseaux et nuit, d'un seul coup"),
+        Zone::Panneau(Panneau::Branche) => ("Bend a real branch to build your own sound", "Plie une vraie branche pour fabriquer ton son"),
+        Zone::Feuille(i) => match (manque(FEUILLES[i], |p| commun.p.lit(p)), FEUILLES[i]) {
+            (Some(CORPS), _) => ("Grow Body first", "Fais d'abord pousser Corps"),
+            (Some(BALAYAGE), _) => ("Move Sweep first", "Bouge d'abord Balayage"),
+            (Some(_), _) => ("Grow Echo first", "Fais d'abord pousser Écho"),
+            (_, CORPS) => ("The heart of the sound", "Le cœur du son"),
+            (_, SUB) => ("A deep note, one octave below", "Une note grave, une octave plus bas"),
+            (_, CLOCHE) => ("The bell of this place, struck with each note", "La cloche de ce lieu, frappée à chaque note"),
+            (_, SOUFFLE) => ("Air in the sound, like a flute", "De l'air dans le son, comme une flûte"),
+            (_, FRAPPE) => ("A small knock when the note starts", "Un petit choc quand la note commence"),
+            (_, ONDE) => ("From round and soft to bright and biting", "De rond et doux à brillant et mordant"),
+            (_, ESSAIM) => ("How many voices sing together", "Combien de voix chantent ensemble"),
+            (_, LARGEUR) => ("From the centre out to both sides", "Du centre jusqu'aux deux côtés"),
+            (_, RESONANCE) => ("Makes the filter sing", "Fait chanter le filtre"),
+            (_, BALAYAGE) => ("Each note opens or closes like an eye", "Chaque note s'ouvre ou se ferme comme un œil"),
+            (_, DUREE) => ("How long the sweep takes", "Combien de temps dure le balayage"),
+            (_, VIBRATO) => ("The note trembles, like a voice", "La note tremble, comme une voix"),
+            (_, GLISSE) => ("One note at a time, sliding to the next", "Une seule note à la fois, qui glisse vers la suivante"),
+            (_, CHALEUR) => ("A warm grain, up to a growl", "Un grain chaud, jusqu'au grondement"),
+            (_, ECHO) => ("The valley answers", "La vallée répond"),
+            _ => ("The echo follows your tempo", "L'écho suit ton tempo"),
+        },
+        Zone::Noeud(0) => ("Pull sideways: the note is born fast or slowly", "Tire de côté : la note naît vite ou lentement"),
+        Zone::Noeud(1) => ("Pull anywhere: how it settles, and how loud it stays", "Tire où tu veux : comment elle se pose, et ce qu'il en reste"),
+        Zone::Noeud(2) => ("Pull up or down: how loud it stays while you hold", "Tire en haut ou en bas : ce qui reste tant que tu tiens"),
+        Zone::Noeud(_) => ("Pull sideways: how long it rings after you let go", "Tire de côté : combien de temps elle résonne ensuite"),
+        Zone::Vent => ("The wind tries another sound", "Le vent essaie un autre son"),
+        Zone::Revient => ("Back to the sound before the wind", "Revient au son d'avant le vent"),
+        Zone::Rien if branche => ("Pull a leaf and it grows. Bend the wood and the note changes shape.", "Tire une feuille, elle pousse. Plie le bois, la note change de forme."),
         Zone::Tempo => ("Drag up or down", "Glisse vers le haut ou le bas"),
         Zone::Fait(Fait::Ecoute) => ("A short piece made for this place", "Un petit morceau écrit pour ce lieu"),
         Zone::Fait(Fait::Enregistre) => ("Records everything you play", "Enregistre tout ce que tu joues"),
@@ -108,7 +148,7 @@ fn aide(z: Zone, lieu: usize, etat: &Etat) -> Option<&'static str> {
     Some(if etat.fr { f } else { en })
 }
 
-enum Tient { Rien, Glisse { p: usize, axe: usize, de: f32, v: f32, long: f32 }, Touche(u8) }
+enum Tient { Rien, Glisse { p: usize, axe: usize, de: f32, v: f32, long: f32 }, Touche(u8), Feuille { i: usize, axe: [f32; 2], de: [f32; 2], v: f32, long: f32 }, Noeud { j: usize, de: [f32; 2] } }
 
 pub struct Ui {
     pub panneau: Panneau,
@@ -141,6 +181,7 @@ pub struct Ui {
     fini: bool,
     tremble_pose: f32,
     v_pose: f32,
+    branche: Branche,
 }
 
 /// Écrit et dessine en points.
@@ -168,6 +209,13 @@ impl Pinceau<'_> {
     }
     fn goutte(&mut self, x: f32, y: f32, r: f32, chaud: f32, tremble: f32, a: f32) {
         self.forme(3.0, [x, y, r * 1.6, r * 1.6], 0.0, [0.0, 0.0, 0.0, a], [r * self.e, chaud, tremble, 0.0], [0.0; 4]);
+    }
+    /// Une feuille de la branche (`genre` 12), ou son ombre (13). `pied` : là où elle tient. `angle` comme un brin. Voir le nuanceur pour `c` et `d`.
+    #[allow(clippy::too_many_arguments)]
+    fn feuille(&mut self, genre: f32, pied: [f32; 2], long: f32, angle: f32, large: f32, a: f32, c: [f32; 4], d: [f32; 4]) {
+        // dans sa case de 320 × 512, la feuille s'arrête à 11 pixels du bord ; en largeur, de la place pour se plier
+        let (m, h) = (long * 0.5, long * 0.5 * 512.0 / 490.0);
+        self.forme(genre, [pied[0] + angle.sin() * m, pied[1] - angle.cos() * m, h * 320.0 / 512.0 * 1.5 * large, h], angle, [0.0, 0.0, 0.0, a], c, d);
     }
     /// L'herbe folle, qui ne sert qu'à être belle : `n` brins, de `x` à `x + large`. `jour` : jusqu'où la lumière y monte, partout pareil.
     #[allow(clippy::too_many_arguments)]
@@ -199,7 +247,7 @@ impl Ui {
     pub fn nouvelle() -> Ui {
         Ui {
             panneau: Panneau::Aucun, octave: 60, souris: [-1.0; 2], dessus: Zone::Rien, tient: Tient::Rien, fond: 0.0, dernier: Panneau::Export, vus: [0.0; N], tremble: [0.0; N], chauds: Vec::new(), lignes: [0.0; 8], choisi: [0.0; 8],
-            temps: 0.0, dit: String::new(), dit_vu: 0.0, e: 1.0, zones: Vec::new(), neuve: true, fr: false, app: false, avant: 8, tempo: None, page: Default::default(), page_vu: 0.0, fini: false, tremble_pose: 0.0, v_pose: 0.0,
+            temps: 0.0, dit: String::new(), dit_vu: 0.0, e: 1.0, zones: Vec::new(), neuve: true, fr: false, app: false, avant: 8, tempo: None, page: Default::default(), page_vu: 0.0, fini: false, tremble_pose: 0.0, v_pose: 0.0, branche: Branche::default(),
         }
     }
 
@@ -210,7 +258,7 @@ impl Ui {
     /// Nom et centre de chaque bouton, pour le scénario.
     pub fn carte(&self) -> Vec<(String, i32, i32)> {
         self.zones.iter().filter(|z| !matches!(z.0, Zone::Touche(_) | Zone::Rien)).map(|(z, r)| {
-            let n = match z { Zone::Brin(i) => format!("Brin({})", LISTE[BRINS[*i]].en), Zone::Lieu(i) => format!("Lieu({})", LIEUX[*i].nom.0), Zone::Choix(p, c) => format!("{}({})", LISTE[*p].en, texte(*p, valeur(*p, *c), false)), z => format!("{z:?}") };
+            let n = match z { Zone::Brin(i) => format!("Brin({})", LISTE[BRINS[*i]].en), Zone::Feuille(i) => format!("Feuille({})", LISTE[FEUILLES[*i]].en), Zone::Noeud(i) => format!("Noeud({})", LISTE[NOEUDS[*i]].en), Zone::Lieu(i) => format!("Lieu({})", LIEUX[*i].nom.0), Zone::Choix(p, c) => format!("{}({})", LISTE[*p].en, texte(*p, valeur(*p, *c), false)), z => format!("{z:?}") };
             (n, (r[0] + r[2]) as i32 / 2, (r[1] + r[3]) as i32 / 2)
         }).collect()
     }
@@ -234,6 +282,12 @@ impl Ui {
                     if n != commun.p.lit(p) { o.push(Fait::Valeur(p, n)); }
                 }
                 Tient::Touche(t) => if let Zone::Touche(n) = z && n != t { o.extend([Fait::Lache(t), Fait::Appuie(n, force(r))]); self.tient = Tient::Touche(n); },
+                Tient::Feuille { i, axe, de, v, long } => {
+                    let p = FEUILLES[i];
+                    let n = tombe(p, v + ((x - de[0]) * axe[0] + (y - de[1]) * axe[1]) / long);
+                    if n != commun.p.lit(p) { o.push(Fait::Valeur(p, n)); }
+                }
+                Tient::Noeud { j, de } => o.extend(self.branche.tire(j, (x + de[0]) / self.e, (y + de[1]) / self.e, commun).into_iter().filter(|&(p, v)| v != commun.p.lit(p)).map(|(p, v)| Fait::Valeur(p, v))),
             },
             Souris::Appuie { double } => {
                 self.dessus = z;
@@ -268,6 +322,24 @@ impl Ui {
                     // un double clic remet le lieu à neuf, mais seulement si on y était déjà
                     Zone::Lieu(i) => o.push(Fait::Lieu(i, double && self.avant == i)),
                     Zone::Choix(p, c) => { regle(p, valeur(p, c), &mut o); if p == TONALITE { self.panneau = Panneau::Aucun; } }
+                    Zone::Nature => regle(NATURE, 1.0 - commun.p.lit(NATURE).round(), &mut o),
+                    Zone::Feuille(i) => {
+                        let p = FEUILLES[i];
+                        if double { regle(p, origine(ici, p), &mut o); return o; }
+                        let ((sous, long), v) = (self.branche.sous(i, x / self.e, y / self.e), commun.p.lit(p));
+                        // tirer loin du bout y amène la feuille
+                        let v = if (sous - v).abs() * long > 26.0 { sous.clamp(0.0, 1.0) } else { v };
+                        o.extend([Fait::Debut(p), Fait::Valeur(p, tombe(p, v))]);
+                        self.tient = Tient::Feuille { i, axe: self.branche.axe(i), de: [x, y], v, long: long * self.e };
+                    }
+                    Zone::Noeud(j) => {
+                        if double { for &p in regles(j) { regle(p, origine(ici, p), &mut o); } return o; }
+                        o.extend(regles(j).iter().map(|p| Fait::Debut(*p)));
+                        let n = self.branche.noeud(j, commun);
+                        self.tient = Tient::Noeud { j, de: [n[0] * self.e - x, n[1] * self.e - y] };
+                    }
+                    Zone::Vent => for (p, v) in self.branche.souffle(commun, self.temps) { regle(p, v, &mut o); },
+                    Zone::Revient => for (p, v) in self.branche.revient() { regle(p, v, &mut o); },
                     Zone::Touche(t) => { o.push(Fait::Appuie(t, force(r))); self.tient = Tient::Touche(t); }
                     Zone::Panneau(p) => self.panneau = p,
                     Zone::Ferme => self.panneau = Panneau::Aucun,
@@ -275,13 +347,13 @@ impl Ui {
                     Zone::Rien => {}
                 }
             }
-            Souris::Droit => if self.app { match z { Zone::Brin(i) => o.push(Fait::Apprend(BRINS[i])), Zone::Volume => o.push(Fait::Apprend(VOLUME)), _ => {} } },
+            Souris::Droit => if self.app { match z { Zone::Brin(i) => o.push(Fait::Apprend(BRINS[i])), Zone::Volume => o.push(Fait::Apprend(VOLUME)), Zone::Feuille(i) => o.push(Fait::Apprend(FEUILLES[i])), Zone::Noeud(j) => o.push(Fait::Apprend(NOEUDS[j])), _ => {} } },
             Souris::Lache => {
-                match std::mem::replace(&mut self.tient, Tient::Rien) { Tient::Glisse { p, .. } => o.push(Fait::Fin(p)), Tient::Touche(t) => o.push(Fait::Lache(t)), Tient::Rien => {} }
+                match std::mem::replace(&mut self.tient, Tient::Rien) { Tient::Glisse { p, .. } => o.push(Fait::Fin(p)), Tient::Touche(t) => o.push(Fait::Lache(t)), Tient::Feuille { i, .. } => o.push(Fait::Fin(FEUILLES[i])), Tient::Noeud { j, .. } => o.extend(regles(j).iter().map(|p| Fait::Fin(*p))), Tient::Rien => {} }
                 self.dessus = z;
             }
             Souris::Molette(d) => {
-                let (p, pas) = match z { Zone::Brin(i) => (BRINS[i], 0.03), Zone::Volume => (VOLUME, 0.03), Zone::Tempo => (TEMPO, 1.0 / 280.0), Zone::Panneau(Panneau::Tonalite) => (TONALITE, 1.0 / 23.0), _ => return o };
+                let (p, pas) = match z { Zone::Brin(i) => (BRINS[i], 0.03), Zone::Volume => (VOLUME, 0.03), Zone::Tempo => (TEMPO, 1.0 / 280.0), Zone::Panneau(Panneau::Tonalite) => (TONALITE, 1.0 / 23.0), Zone::Feuille(i) => (FEUILLES[i], if LISTE[FEUILLES[i]].pas > 0 { valeur(FEUILLES[i], 1) } else { 0.03 }), Zone::Noeud(j) => (NOEUDS[j], 0.03), _ => return o };
                 let v = (commun.p.lit(p) + d * pas).clamp(0.0, 1.0);
                 if !self.occupe() { regle(p, if p == TEMPO { rond(v) } else { v }, &mut o); }
             }
@@ -315,7 +387,7 @@ impl Ui {
         }
         vers(&mut self.fond, (self.panneau != Panneau::Aucun) as u8 as f32, 0.09);
         if self.panneau != Panneau::Aucun { self.dernier = self.panneau; }
-        let dit = etat.message.as_deref().or_else(|| aide(self.dessus, lieu, etat)).unwrap_or("");
+        let dit = etat.message.as_deref().or_else(|| aide(self.dessus, self.panneau == Panneau::Branche, commun, etat)).unwrap_or("");
         if dit != self.dit { self.dit_vu -= dt / 0.08; if self.dit_vu <= 0.0 { self.dit = dit.into(); } } else { vers(&mut self.dit_vu, 1.0, 0.10); }
         self.dit_vu = self.dit_vu.max(0.0);
         if std::mem::take(&mut self.neuve) { self.vus = std::array::from_fn(|i| commun.p.lit(i)); self.tremble = [0.0; N]; self.avance(5.0, commun, etat); }
@@ -335,6 +407,8 @@ impl Ui {
         let mut p = Pinceau { gpu, lettres, f: Vec::with_capacity(1200), e };
         let fond = self.fond;
         let vif = 1.0 - fond * 0.85;
+        // devant la branche, le clavier reste là : on joue en sculptant
+        let sculpte = self.dernier == Panneau::Branche && (fond > 0.01 || self.branche.la());
 
         // le paysage, puis les gouttes tombées sur l'objectif, qui s'effacent devant les mots
         p.forme(10.0, [vl * 0.5, vh * 0.5, vl * 0.5, vh * 0.5], 0.0, [0.0; 4], [0.0; 4], [0.0; 4]);
@@ -347,7 +421,7 @@ impl Ui {
         if let Some(i) = &etat.pose { self.installeur(&mut p, scene, i, fr, vl, vh, dt); return p.f; }
 
         self.brins(&mut p, scene, vl, vh, vif);
-        self.clavier(&mut p, scene, commun, etat, vl, vh);
+        if !sculpte { self.clavier(&mut p, scene, commun, etat, vl, vh); }
 
         // à gauche : le nom, puis les lieux
         p.texte(Police::Marque, 37.0, MARGE, 70.0, Cale::Gauche, voile(CLAIR, vif), "Peace Melody");
@@ -364,12 +438,19 @@ impl Ui {
 
         self.droite(&mut p, commun, etat, vl, vif);
 
+        if sculpte {
+            p.forme(9.0, [vl * 0.5, vh * 0.5, vl * 0.5, vh * 0.5], 0.0, [0.56, 0.60, 0.52, fond], [0.0; 4], [0.0; 4]);
+            if self.panneau == Panneau::Branche { self.zones.clear(); }
+            self.rameau(&mut p, scene, commun, etat, vl, vh, fond, dt);
+            self.clavier(&mut p, scene, commun, etat, vl, vh);
+        }
+
         // une seule ligne d'aide, toujours au même endroit
         let dit_ici = std::mem::take(&mut self.dit);
-        p.texte(Police::Texte, 21.0, vl * 0.5, vh - CLAVIER - 15.0, Cale::Centre, voile(CLAIR, 0.92 * self.dit_vu * vif), &dit_ici);
+        p.texte(Police::Texte, 21.0, vl * 0.5, vh - CLAVIER - 15.0, Cale::Centre, voile(CLAIR, 0.92 * self.dit_vu * if sculpte { 1.0 } else { vif }), &dit_ici);
         self.dit = dit_ici;
 
-        if fond > 0.01 {
+        if fond > 0.01 && !sculpte {
             // le reste s'en va dans le flou, comme quand l'appareil fait le point plus près
             p.forme(9.0, [vl * 0.5, vh * 0.5, vl * 0.5, vh * 0.5], 0.0, [0.42, 0.45, 0.40, fond], [0.0; 4], [0.0; 4]);
             if self.panneau != Panneau::Aucun { self.zones.clear(); self.zone(Zone::Ferme, [0.0, 0.0, vl, vh]); }
@@ -394,7 +475,10 @@ impl Ui {
             let (x, v, c) = (gauche + PAS * i as f32, self.vus[BRINS[i]], self.chaud(Zone::Brin(i)));
             let tenu = matches!(self.tient, Tient::Glisse { p, .. } if p == BRINS[i]);
             let c = if tenu { 1.0 } else { c };
-            let (hb, courbe) = (HAUTEURS[i], COURBES[i] + bouge(i as f32 + 0.3) * (1.0 - 0.6 * c));
+            // la nature coupée, ses quatre brins se couchent
+            let dort = if i < 5 { 0.0 } else { 1.0 - self.vus[NATURE] };
+            let vif = vif * (1.0 - 0.52 * dort);
+            let (hb, courbe) = (HAUTEURS[i] * (1.0 - 0.16 * dort), COURBES[i] * (1.0 + 1.5 * dort) + bouge(i as f32 + 0.3) * (1.0 - 0.6 * c) * (1.0 - 0.7 * dort));
             let large = 9.0;
             p.brin(x, base, hb, 0.0, courbe, large, haut_goutte(v), c, vif);
             let q = haut_goutte(v);
@@ -410,46 +494,25 @@ impl Ui {
             }
             self.zone(Zone::Brin(i), [x - PAS * 0.5, base - hb - 26.0, x + PAS * 0.5, base]);
         }
+        let (x, c, oui) = (gauche + PAS * 8.0 + 74.0, self.chaud(Zone::Nature), self.vus[NATURE] > 0.5);
+        let nom = match (oui, self.fr) { (true, false) => "Mute nature", (true, true) => "Couper la nature", (false, false) => "Bring nature back", (false, true) => "Remettre la nature" };
+        let lg = p.texte(Police::Titre, 25.0, x + 4.0 * c, base + 28.0, Cale::Gauche, voile(if oui { CLAIR } else { VERT }, (0.88 + 0.12 * c) * vif), nom);
+        self.zone(Zone::Nature, [x - 12.0, base, x + lg + 14.0, base + 42.0]);
     }
 
     fn droite(&mut self, p: &mut Pinceau, commun: &Commun, etat: &Etat, vl: f32, vif: f32) {
         let fr = etat.fr;
         let dit = |en: &'static str, f: &'static str| if fr { f } else { en };
         // en haut : ce qu'on fait
-        let mut x = vl - MARGE;
         let temps = etat.prise.map(|s| format!("{}:{:02}", s as u32 / 60, s as u32 % 60));
-        let fait = if let Travail::EnCours(v) = etat.travail { Some((v, format!("{} %", (v * 100.0) as u32))) } else { None };
         let mut boutons: Vec<(Zone, &str, u8)> = vec![(Zone::Panneau(Panneau::Reglages), dit("Settings", "Réglages"), 0)];
         if etat.app {
             boutons.push((Zone::Panneau(Panneau::Export), dit("Export", "Exporter"), 3));
             boutons.push((Zone::Fait(Fait::Enregistre), temps.as_deref().unwrap_or(dit("Record", "Enregistrer")), 2));
         }
         boutons.push((Zone::Fait(Fait::Ecoute), if etat.joue { "Stop" } else { dit("Listen", "Écouter") }, 1));
-        for (z, nom, signe) in boutons {
-            let c = self.chaud(z);
-            let droite = x;
-            let actif = (signe == 1 && etat.joue) || (signe == 2 && etat.prise.is_some());
-            let lg = if signe == 3 && let Some((v, s)) = &fait {
-                // un export se fait : il avance ici, à la place du mot, et rien d'autre ne bouge
-                let lg = largeur(Police::Titre, 28.0 * p.e, nom) / p.e;
-                p.texte(Police::Titre, 28.0, x - lg * 0.5, 70.0, Cale::Centre, voile(VERT, vif), s);
-                p.brin(x - lg, 86.0, lg, std::f32::consts::FRAC_PI_2, -4.0, 2.6, *v, 0.0, vif);
-                lg
-            } else {
-                p.texte(Police::Titre, 28.0, x, 70.0, Cale::Droite, voile(if actif { VERT } else { CLAIR }, if actif { 1.0 } else { 0.84 + 0.16 * c } * vif), nom)
-            };
-            x -= lg;
-            let (sx, sy, b) = (x - 16.0, 61.0, voile(if actif { VERT } else { CLAIR }, vif));
-            match signe {
-                1 if etat.joue => p.forme(1.0, [sx, sy, 7.0, 7.0], 0.0, b, [1.5 * p.e, 0.0, 0.0, 0.0], [0.0; 4]),
-                1 => p.forme(7.0, [sx, sy, 10.0, 10.0], 0.0, b, [0.0; 4], [0.0; 4]),
-                2 => { let k = if actif { 0.65 + 0.35 * (self.temps * 5.0).sin() } else { 1.0 }; p.forme(1.0, [sx, sy, 8.0, 8.0], 0.0, [1.0, 0.36, 0.26, vif * k], [7.0 * p.e, 0.0, 0.0, 0.0], [0.0; 4]) }
-                _ => {}
-            }
-            if matches!(signe, 1 | 2) { x -= 28.0; }
-            self.zone(z, [x - 12.0, 36.0, droite + 12.0, 88.0]);
-            x -= 40.0;
-        }
+        boutons.push((Zone::Panneau(Panneau::Branche), dit("Sculpt", "Sculpter"), 4));
+        self.barre(p, etat, boutons, vl, vif);
         // dessous : d'où vient le morceau
         if etat.app {
             let c = self.chaud(Zone::Fait(Fait::Ouvre));
@@ -518,6 +581,38 @@ impl Ui {
         }
     }
 
+    /// Les boutons du haut, de droite à gauche. Signe : 1 écouter, 2 enregistrer, 3 exporter, 4 sculpter.
+    fn barre(&mut self, p: &mut Pinceau, etat: &Etat, boutons: Vec<(Zone, &str, u8)>, vl: f32, vif: f32) {
+        let mut x = vl - MARGE;
+        let fait = if let Travail::EnCours(v) = etat.travail { Some((v, format!("{} %", (v * 100.0) as u32))) } else { None };
+        for (z, nom, signe) in boutons {
+            let c = self.chaud(z);
+            let droite = x;
+            let actif = (signe == 1 && etat.joue) || (signe == 2 && etat.prise.is_some());
+            let lg = if signe == 3 && let Some((v, s)) = &fait {
+                // un export se fait : il avance ici, à la place du mot, et rien d'autre ne bouge
+                let lg = largeur(Police::Titre, 28.0 * p.e, nom) / p.e;
+                p.texte(Police::Titre, 28.0, x - lg * 0.5, 70.0, Cale::Centre, voile(VERT, vif), s);
+                p.brin(x - lg, 86.0, lg, std::f32::consts::FRAC_PI_2, -4.0, 2.6, *v, 0.0, vif);
+                lg
+            } else {
+                p.texte(Police::Titre, 28.0, x, 70.0, Cale::Droite, voile(if actif { VERT } else { CLAIR }, if actif { 1.0 } else { 0.84 + 0.16 * c } * vif), nom)
+            };
+            x -= lg;
+            let (sx, sy, b) = (x - 16.0, 61.0, voile(if actif { VERT } else { CLAIR }, vif));
+            match signe {
+                1 if etat.joue => p.forme(1.0, [sx, sy, 7.0, 7.0], 0.0, b, [1.5 * p.e, 0.0, 0.0, 0.0], [0.0; 4]),
+                1 => p.forme(7.0, [sx, sy, 10.0, 10.0], 0.0, b, [0.0; 4], [0.0; 4]),
+                2 => { let k = if actif { 0.65 + 0.35 * (self.temps * 5.0).sin() } else { 1.0 }; p.forme(1.0, [sx, sy, 8.0, 8.0], 0.0, [1.0, 0.36, 0.26, vif * k], [7.0 * p.e, 0.0, 0.0, 0.0], [0.0; 4]) }
+                4 => p.feuille(12.0, [sx - 9.0, sy + 13.0], 38.0 + 5.0 * c, 0.62 + 0.10 * c + 0.05 * (self.temps * 1.3).sin(), 1.0, vif, [0.0, 1.0, 0.0, 1.0], [c, 0.0, 0.0, 0.0]),
+                _ => {}
+            }
+            if matches!(signe, 1 | 2 | 4) { x -= 28.0; }
+            self.zone(z, [x - 12.0, 36.0, droite + 12.0, 88.0]);
+            x -= 40.0;
+        }
+    }
+
     fn clavier(&mut self, p: &mut Pinceau, scene: &Scene, commun: &Commun, etat: &Etat, vl: f32, vh: f32) {
         let (e, l) = (p.e, vl / 36.0);
         let haut = vh - CLAVIER;
@@ -538,7 +633,7 @@ impl Ui {
             }
         }
         // les lettres du clavier de l'ordinateur
-        if etat.app && self.panneau == Panneau::Aucun {
+        if etat.app && matches!(self.panneau, Panneau::Aucun | Panneau::Branche) {
             for (k, s) in etat.lettres.iter().enumerate() {
                 let t = self.octave + k as u8;
                 if !(GRAVE..=AIGU).contains(&t) || *s == ' ' { continue; }

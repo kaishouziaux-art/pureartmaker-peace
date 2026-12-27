@@ -3,7 +3,7 @@
 use crate::app;
 use crate::boucle::{Hote, joue};
 use crate::params::*;
-use crate::son::{self, Commun, Ev, Moteur, Vu, morceau};
+use crate::son::{self, Commun, Ev, Moteur, Vu, enveloppe, morceau};
 use crate::sys;
 use crate::vue::ui::{Etat, Fait};
 use std::cell::{Cell, RefCell};
@@ -92,7 +92,7 @@ impl Class for Plugin { type Interfaces = (IComponent, IAudioProcessor, IEditCon
 /// Un réglage ou une commande MIDI, tel que l'hôte l'envoie.
 fn commande(id: usize, v: f32) -> Option<Ev> {
     Some(match id {
-        0..INFLEXION => Ev::Reglage(id as u8, v),
+        0..INFLEXION | NATURE..N => Ev::Reglage(id as u8, v),
         INFLEXION => Ev::Inflexion(v * 2.0 - 1.0),
         MOLETTE => Ev::Molette(v),
         PEDALE => Ev::Pedale(v >= 0.5),
@@ -239,7 +239,8 @@ impl IAudioProcessorTrait for Plugin {
         kResultOk
     }
     /// Le temps que la salle et la forêt mettent à se taire.
-    unsafe fn getTailSamples(&self) -> u32 { (f32::from_bits(self.p.commun.sr.load(Relaxed)) * 15.0) as u32 }
+    // la note qui s'éteint, puis l'écho entre les arbres
+    unsafe fn getTailSamples(&self) -> u32 { let c = &self.p.commun; (f32::from_bits(c.sr.load(Relaxed)) * (10.0 + 7.0 * enveloppe(c.p.cran(LIEU), |i| c.p.lit(i))[3]).max(15.0)) as u32 }
 }
 
 impl IProcessContextRequirementsTrait for Plugin {
@@ -270,7 +271,7 @@ impl IEditControllerTrait for Plugin {
         long(nom, &mut o.shortTitle);
         long("", &mut o.units);
         o.stepCount = p.pas;
-        o.defaultNormalizedValue = p.defaut as f64;
+        o.defaultNormalizedValue = origine(0, i as usize) as f64;
         o.unitId = 0;
         use ParameterInfo_::ParameterFlags_::*;
         o.flags = (if p.cache { kIsHidden } else if p.pas > 0 { kCanAutomate | kIsList } else { kCanAutomate }) as i32;

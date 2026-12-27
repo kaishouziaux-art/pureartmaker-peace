@@ -7,16 +7,22 @@ pub const BLOC: usize = 16;
 const UNISSON: usize = 7;
 const LAMES: usize = 10;
 
-/// Le son d'un lieu, manettes au milieu.
+/// Le son d'un lieu au départ. Ses nombres sont aussi les valeurs que la branche montre.
 pub struct Timbre {
     /// Onde, force, octave.
     pub grave: (Onde, f32, i8),
+    /// Un sinus qui fait partie du son : force, octave. Aucun réglage n'y touche.
+    pub fixe: (f32, i8),
     /// Onde de départ, onde d'arrivée, mélange des deux, force.
     pub nappe: (Onde, Onde, f32, f32),
+    /// L'onde vers laquelle le réglage Onde emmène la nappe quand on le monte.
+    pub riche: Onde,
     pub unisson: usize,
     /// Désaccord en cents, largeur stéréo.
     pub desaccord: f32,
     pub largeur: f32,
+    /// Force des lames et des paires FM. À 0, le lieu n'en a pas au départ : celles qu'on ajoute passent après le filtre, pour rester claires.
+    pub cloche: f32,
     /// Lames frappées : rapport à la note, force, durée en secondes pour un do médium.
     pub lames: &'static [(f32, f32, f32)],
     /// Bruit du coup : force, fréquence, durée.
@@ -25,9 +31,9 @@ pub struct Timbre {
     pub fm: &'static [(f32, f32, f32, f32, f32, f32)],
     /// Souffle : force, attaque.
     pub souffle: (f32, f32),
-    /// Attaque, extinction, maintien, relâche. Les durées sont des constantes de temps.
-    pub enveloppe: (f32, f32, f32, f32),
-    /// Coupure en Hz, résonance, ouverture en octaves, durée de l'ouverture (négative : s'ouvre au lieu de se fermer).
+    /// Extinction, maintien, relâche. Les durées sont des constantes de temps. L'attaque vient d'Éclosion.
+    pub enveloppe: (f32, f32, f32),
+    /// Coupure en Hz, résonance, balayage en octaves (négatif : s'ouvre au lieu de se fermer), durée du balayage.
     pub filtre: (f32, f32, f32, f32),
     pub raide: bool,
     pub choeur_humain: bool,
@@ -35,12 +41,23 @@ pub struct Timbre {
     pub vibrato: (f32, f32, f32),
     /// Balancement gauche-droite : Hz, force.
     pub balance: (f32, f32),
-    /// Une seule note à la fois, avec cette glissade en secondes.
-    pub glisse: Option<f32>,
+    /// Une seule note à la fois, avec cette glissade en secondes. 0 : autant de notes qu'on veut.
+    pub glisse: f32,
     pub gain: f32,
 }
 
-/// Réglages communs à toutes les voix, recalculés à chaque bloc à partir des manettes.
+impl Timbre {
+    // les lieux n'ont pas tous la même force de voix : ce qu'on ajoute doit s'entendre pareil partout
+    pub fn souffle_max(&self) -> f32 { 0.4 / self.gain }
+    pub fn choc_max(&self) -> f32 { 3.5 / self.gain }
+    pub fn cloche_pleine(&self) -> f32 { if self.cloche > 0.0 { 1.0 / self.cloche } else { 0.53 / self.gain } }
+    /// Ce que les voyelles du chœur ajoutent à la nappe : le sub doit suivre.
+    pub fn voyelles(&self) -> f32 { if self.choeur_humain { 4.0 } else { 1.0 } }
+    /// Puissance des lames et des paires FM.
+    pub fn eclat(&self) -> f32 { self.lames.iter().map(|l| l.1 * l.1).chain(self.fm.iter().map(|f| f.4 * f.4)).sum::<f32>() * 0.5 }
+}
+
+/// Réglages communs à toutes les voix d'un lieu, recalculés à chaque bloc à partir des manettes.
 #[derive(Clone, Copy, Default)]
 pub struct Reglages {
     pub sr: f32,
@@ -49,11 +66,26 @@ pub struct Reglages {
     pub maintien: f32,
     pub relache: f32,
     pub coupure: f32,
+    pub resonance: f32,
+    pub balayage: f32,
+    pub duree_balayage: f32,
     pub lumiere: f32,
     pub desaccord: f32,
     pub derive: f32,
     pub vibrato: f32,
+    /// Allongement des lames et du FM.
     pub duree: f32,
+    pub corps: f32,
+    pub sub: f32,
+    pub cloche: f32,
+    pub souffle: f32,
+    pub choc: f32,
+    /// 0 : sinus. 0,5 : l'onde du lieu. 1 : son onde riche.
+    pub onde: f32,
+    pub unisson: f32,
+    pub largeur: f32,
+    pub glisse: f32,
+    pub gain: f32,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -76,7 +108,10 @@ pub struct Voix {
     derive: [f32; 2],
     lfo: f32,
     lfo_balance: f32,
+    /// Nombre d'ondes de la nappe : il change en douceur.
+    unisson: f32,
     ph_grave: u32,
+    ph_fixe: u32,
     ph_nappe: [u32; UNISSON],
     lames: [[f32; 2]; LAMES],
     ph_fm: [[u32; 2]; 2],
@@ -93,7 +128,7 @@ impl Default for Voix {
     fn default() -> Voix {
         Voix {
             etape: Etape::Libre, lieu: 0, touche: 0, age: 0, env: 0.0, pression: 0.0, note: 60.0, hauteur: 60.0, vel: 0.0,
-            t: 0.0, monte: 0.0, env_filtre: 0.0, hasard: 1, derive: [0.0; 2], lfo: 0.0, lfo_balance: 0.0, ph_grave: 0, ph_nappe: [0; UNISSON],
+            t: 0.0, monte: 0.0, env_filtre: 0.0, hasard: 1, derive: [0.0; 2], lfo: 0.0, lfo_balance: 0.0, unisson: 1.0, ph_grave: 0, ph_fixe: 0, ph_nappe: [0; UNISSON],
             lames: [[0.0; 2]; LAMES], ph_fm: [[0; 2]; 2], env_fm: [[0.0; 2]; 2], choc: 0.0, bruit_choc: [0.0; 2], bruit: [[0.0; 2]; 2],
             voyelles: [[[0.0; 2]; 2]; 4], svf: [[[0.0; 2]; 2]; 2], gains: [0.0; 2],
         }
@@ -139,9 +174,9 @@ impl Voix {
     pub fn libre(&self) -> bool { self.etape == Etape::Libre }
     pub fn tenue(&self) -> bool { matches!(self.etape, Etape::Attaque | Etape::Tient) }
 
-    pub fn attaque(&mut self, t: &Timbre, lieu: u8, touche: u8, vel: f32, age: u64) {
+    pub fn attaque(&mut self, t: &Timbre, r: &Reglages, lieu: u8, touche: u8, vel: f32, age: u64) {
         let h = (age as u32).wrapping_mul(2_654_435_769) | 1;
-        *self = Voix { hasard: h, lieu, touche, age, note: touche as f32, hauteur: touche as f32, vel, etape: Etape::Attaque, choc: 1.0, ..Voix::default() };
+        *self = Voix { hasard: h, lieu, touche, age, note: touche as f32, hauteur: touche as f32, vel, etape: Etape::Attaque, choc: 1.0, unisson: r.unisson, ..Voix::default() };
         for p in &mut self.ph_nappe { bruit(&mut self.hasard); *p = self.hasard; }
         self.lfo = 0.5 + 0.5 * bruit(&mut self.hasard);
         self.env_filtre = 1.0;
@@ -149,7 +184,7 @@ impl Voix {
         // un coup doux fait chanter surtout la première lame, un coup fort les réveille toutes
         for (l, &(r, a, _)) in self.lames.iter_mut().zip(t.lames) { l[0] = a * vel.powf(0.35 * (r - 1.0).max(0.0).min(3.0)); }
         for e in &mut self.env_fm { *e = [1.0, 1.0]; }
-        let pan = bruit(&mut self.hasard) * 0.22 * t.largeur + (touche as f32 - 62.0) * 0.006 * t.largeur;
+        let pan = bruit(&mut self.hasard) * 0.22 * r.largeur + (touche as f32 - 62.0) * 0.006 * r.largeur;
         let a = (pan.clamp(-0.6, 0.6) + 1.0) * std::f32::consts::FRAC_PI_4;
         self.gains = [a.cos() * std::f32::consts::SQRT_2, a.sin() * std::f32::consts::SQRT_2];
     }
@@ -184,7 +219,7 @@ impl Voix {
         self.t += dt;
 
         // hauteur : glissade, vibrato, dérive lente comme un vieil instrument
-        match t.glisse { Some(g) => self.hauteur += (self.note - self.hauteur) * (1.0 - fondu(g)), None => self.hauteur = self.note }
+        if r.glisse > 0.0 { self.hauteur += (self.note - self.hauteur) * (1.0 - fondu(r.glisse)) } else { self.hauteur = self.note }
         self.lfo = (self.lfo + t.vibrato.0 * dt).fract();
         let arrive = ((self.t - t.vibrato.2) * 2.5).clamp(0.0, 1.0);
         let vib = (self.lfo * std::f32::consts::TAU).sin() * (r.vibrato * arrive + molette * 45.0 + pression * 25.0);
@@ -198,19 +233,25 @@ impl Voix {
         let mut g = [0.0f32; BLOC];
         let mut d = [0.0f32; BLOC];
 
-        if t.nappe.3 > 0.0 {
-            let u = t.unisson.clamp(1, UNISSON);
-            let force = t.nappe.3 / (u as f32).sqrt();
-            let (ta, tb) = (tables.table(t.nappe.0, inc * 1.01), tables.table(t.nappe.1, inc * 1.01));
-            let m = t.nappe.2;
-            for (k, ph) in self.ph_nappe[..u].iter_mut().enumerate() {
-                let x = if u > 1 { k as f32 / (u - 1) as f32 * 2.0 - 1.0 } else { 0.0 };
+        if r.corps > 0.0 {
+            self.unisson += (r.unisson - self.unisson) * (1.0 - fondu(0.03));
+            if (r.unisson - self.unisson).abs() < 0.001 { self.unisson = r.unisson; }
+            let u = self.unisson.clamp(1.0, UNISSON as f32);
+            let force = r.corps / u.sqrt();
+            let onde = r.onde * 2.0 - 1.0;
+            let (ta, tb, tc) = (tables.table(t.nappe.0, inc * 1.01), tables.table(t.nappe.1, inc * 1.01), tables.table(if onde < 0.0 { Onde::Sinus } else { t.riche }, inc * 1.01));
+            let (m, w) = (t.nappe.2, onde.abs());
+            for (k, ph) in self.ph_nappe[..u.ceil() as usize].iter_mut().enumerate() {
+                let x = if u > 1.0 { (k as f32 / (u - 1.0)).min(1.0) * 2.0 - 1.0 } else { 0.0 };
                 let pi = pas(inc * (x * (0.55 + 0.45 * x.abs()) * r.desaccord * (1.0 / 1200.0)).exp2());
-                let cote = if k % 2 == 0 { x } else { -x } * t.largeur;
+                let cote = if k % 2 == 0 { x } else { -x } * r.largeur;
+                // la dernière onde arrive ou s'en va petit à petit
+                let force = force * (u - k as f32).min(1.0);
                 let (gg, gd) = (force * (1.0 - cote).min(1.0), force * (1.0 + cote).min(1.0));
                 for i in 0..n {
                     let mut v = lit(ta, *ph);
                     if m > 0.0 { v += (lit(tb, *ph) - v) * m; }
+                    if w > 0.0 { v += (lit(tc, *ph) - v) * w; }
                     g[i] += v * gg;
                     d[i] += v * gd;
                     *ph = ph.wrapping_add(pi);
@@ -234,27 +275,36 @@ impl Voix {
                     s[1][i] += svf(&mut self.voyelles[k][1], d[i], c).1 * fo;
                 }
             }
-            for i in 0..n { g[i] = g[i] * 0.03 + s[0][i] * 1.7; d[i] = d[i] * 0.03 + s[1][i] * 1.7; }
+            // une onde plus riche laisse passer la gorge elle-même
+            let gorge = 0.03 + 0.5 * (r.onde - 0.5).max(0.0);
+            for i in 0..n { g[i] = g[i] * gorge + s[0][i] * 1.7; d[i] = d[i] * gorge + s[1][i] * 1.7; }
         }
 
         let mut mono = [0.0f32; BLOC];
-        if t.grave.1 > 0.0 {
-            let i2 = inc * (t.grave.2 as f32).exp2();
-            let (tb, pi) = (tables.table(t.grave.0, i2), pas(i2));
-            for v in &mut mono[..n] { *v += lit(tb, self.ph_grave) * t.grave.1; self.ph_grave = self.ph_grave.wrapping_add(pi); }
+        for (onde, force, octave, ph) in [(t.grave.0, r.sub, t.grave.2, &mut self.ph_grave), (Onde::Sinus, t.fixe.0, t.fixe.1, &mut self.ph_fixe)] {
+            if force <= 0.0 { continue; }
+            let i2 = inc * (octave as f32).exp2();
+            let (tb, pi) = (tables.table(onde, i2), pas(i2));
+            for v in &mut mono[..n] { *v += lit(tb, *ph) * force; *ph = ph.wrapping_add(pi); }
         }
 
+        // la cloche d'un lieu qui n'en a pas au départ passe après le filtre
+        let mut clair = [0.0f32; BLOC];
+        let sonne = if t.cloche > 0.0 { &mut mono } else { &mut clair };
+        let (lames, fm) = if r.cloche > 0.0 { (t.lames, t.fm) } else { (&t.lames[..0], &t.fm[..0]) };
+        // une onde plus riche fait aussi briller les lames et le FM
+        let brille = ((r.onde - 0.5) * 3.0).exp2();
         // les lames aiguës s'éteignent plus vite que les graves
         let court = (262.0 / f).sqrt().clamp(0.25, 2.2) * r.duree;
-        for (l, &(ra, _, du)) in self.lames.iter_mut().zip(t.lames) {
+        for (l, &(ra, _, du)) in self.lames.iter_mut().zip(lames) {
             let w = inc * ra;
             // Light éclaire les lames du haut
-            let fo = if ra > 1.5 { ((r.lumiere - 0.5) * 3.2).exp2() } else { 1.0 };
+            let fo = r.cloche * if ra > 1.5 { ((r.lumiere - 0.5) * 3.2).exp2() * brille } else { 1.0 };
             if w > 0.46 || l[0].abs() + l[1].abs() < 1e-6 { continue; }
             let k = (-1.0 / (du * court * r.sr)).exp();
             let (s, c) = (w * std::f32::consts::TAU).sin_cos();
             let (s, c) = (s * k, c * k);
-            for v in &mut mono[..n] {
+            for v in &mut sonne[..n] {
                 let [a, b] = *l;
                 *l = [a * c - b * s, a * s + b * c];
                 *v += l[1] * fo;
@@ -262,16 +312,16 @@ impl Voix {
         }
 
         let sinus = tables.table(Onde::Sinus, 0.4);
-        for (k, &(pc, pm, prof, dp, fo, du)) in t.fm.iter().enumerate() {
+        for (k, &(pc, pm, prof, dp, fo, du)) in fm.iter().enumerate() {
             let (ic, im) = (pas(inc * pc), pas((inc * pm).min(0.45)));
             let e = &mut self.env_fm[k];
             e[0] *= fondu(dp * r.duree);
             e[1] *= fondu(du * court);
             // deux tables de sinus à la même force (0,707 crête) : on revient à 1
-            let prof = prof * e[0] * (0.35 + 0.65 * self.vel) * (0.4 + 1.2 * r.lumiere) * std::f32::consts::SQRT_2 / std::f32::consts::TAU * 4_294_967_296.0;
-            let fo = fo * e[1];
+            let prof = prof * e[0] * (0.35 + 0.65 * self.vel) * (0.4 + 1.2 * r.lumiere) * brille * std::f32::consts::SQRT_2 / std::f32::consts::TAU * 4_294_967_296.0;
+            let fo = fo * e[1] * r.cloche;
             let q = &mut self.ph_fm[k];
-            for v in &mut mono[..n] {
+            for v in &mut sonne[..n] {
                 let m = (lit(sinus, q[1]) * prof) as i64 as u32;
                 *v += lit(sinus, q[0].wrapping_add(m)) * fo;
                 q[0] = q[0].wrapping_add(ic);
@@ -279,40 +329,39 @@ impl Voix {
             }
         }
 
-        if t.souffle.0 > 0.0 {
+        if r.souffle > 0.0 {
             let (c1, c2) = (coef(f, 3.5, r.sr), coef(f * 2.0, 3.0, r.sr));
-            let fo = t.souffle.0 * (1.0 + t.souffle.1 * (-self.t / 0.045).exp());
+            let fo = r.souffle * (1.0 + t.souffle.1 * (-self.t / 0.045).exp());
             for v in &mut mono[..n] {
                 let b = bruit(&mut self.hasard);
                 *v += (svf(&mut self.bruit[0], b, c1).1 + svf(&mut self.bruit[1], b, c2).1 * 0.6 + b * 0.06) * fo;
             }
         }
 
-        if t.choc.0 > 0.0 && self.choc > 0.001 {
+        if r.choc > 0.0 && self.choc > 0.001 {
             let c = coef(t.choc.1, 1.6, r.sr);
             let k = (-1.0 / (t.choc.2 * r.sr)).exp();
-            let fo = t.choc.0 * (0.25 + 0.75 * self.vel * self.vel);
+            let fo = r.choc * (0.25 + 0.75 * self.vel * self.vel);
             for v in &mut mono[..n] { *v += svf(&mut self.bruit_choc, bruit(&mut self.hasard) * self.choc, c).1 * fo; self.choc *= k; }
         }
 
         // filtre, enveloppe et place dans l'image stéréo
-        let (_, reso, ouverture, duree) = t.filtre;
-        self.env_filtre *= fondu(duree.abs() * r.duree.clamp(0.5, 2.0));
-        let ef = if duree < 0.0 { 1.0 - self.env_filtre } else { self.env_filtre };
-        let fc = r.coupure * (ouverture * ef + 0.42 * (p - 60.0) / 12.0 + 1.4 * (self.vel - 0.7) + pression).exp2();
-        let c1 = coef(fc, if t.raide { reso * 0.7 } else { reso }, r.sr);
+        self.env_filtre *= fondu(r.duree_balayage);
+        let ef = if r.balayage < 0.0 { 1.0 - self.env_filtre } else { self.env_filtre };
+        let fc = r.coupure * (r.balayage.abs() * ef + 0.42 * (p - 60.0) / 12.0 + 1.4 * (self.vel - 0.7) + pression).exp2();
+        let c1 = coef(fc, if t.raide { r.resonance * 0.7 } else { r.resonance }, r.sr);
         let c2 = coef(fc, 1.05, r.sr);
         self.lfo_balance = (self.lfo_balance + t.balance.0 * dt).fract();
         let bal = (self.lfo_balance * std::f32::consts::TAU).sin() * t.balance.1;
-        let vol = t.gain * (0.18 + 0.82 * self.vel.powf(1.3));
+        let vol = r.gain * (0.18 + 0.82 * self.vel.powf(1.3));
         let (gg, gd) = (vol * self.gains[0] * (1.0 - bal), vol * self.gains[1] * (1.0 + bal));
         let pente = (self.env - avant) / n as f32;
         for i in 0..n {
             let e = avant + pente * (i + 1) as f32;
             let (mut a, mut b) = (svf(&mut self.svf[0][0], g[i] + mono[i], c1).0, svf(&mut self.svf[0][1], d[i] + mono[i], c1).0);
             if t.raide { a = svf(&mut self.svf[1][0], a, c2).0; b = svf(&mut self.svf[1][1], b, c2).0; }
-            sortie[0][i] += a * e * gg;
-            sortie[1][i] += b * e * gd;
+            sortie[0][i] += (a + clair[i]) * e * gg;
+            sortie[1][i] += (b + clair[i]) * e * gd;
         }
     }
 }

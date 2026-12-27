@@ -27,6 +27,31 @@ impl Ligne {
     fn vide(&mut self) { self.b.fill(0.0); }
 }
 
+// ---------------------------------------------------------------- chaleur
+
+/// Un vieil ampli à lampes, poussé doucement. On passe par la primitive de tanh : la saturation ne crée pas de faux aigus.
+#[derive(Default)]
+pub struct Chaleur { x: [f64; 2] }
+
+impl Chaleur {
+    pub fn traite(&mut self, s: &mut [[f32; 2]], dose: f32) {
+        if dose < 0.002 { return; }
+        // un peu de travers, comme une lampe : la note gagne aussi des harmoniques paires. Le continu s'en va à la sortie
+        const PENCHE: f64 = 0.18;
+        let pousse = 1.0 + 11.0 * (dose * dose) as f64;
+        let (rend, repos, mix) = (pousse.powf(-0.72), PENCHE.tanh(), (dose * 6.0).min(1.0));
+        // ln(cosh x), sans déborder
+        let l = |x: f64| x.abs() + (-2.0 * x.abs()).exp().ln_1p();
+        for x in s { for c in 0..2 {
+            let e = x[c] as f64 * pousse + PENCHE;
+            let d = e - self.x[c];
+            let y = if d.abs() > 1e-5 { (l(e) - l(self.x[c])) / d } else { e.tanh() };
+            self.x[c] = e;
+            x[c] += (((y - repos) * rend) as f32 - x[c]) * mix;
+        } }
+    }
+}
+
 // ---------------------------------------------------------------- ensemble
 
 pub struct Ensemble { l: [Ligne; 2], ph: [f32; 2], sr: f32 }
@@ -259,11 +284,11 @@ impl Sortie {
 }
 
 /// Tous les effets d'un moteur, avec leurs tampons.
-pub struct Effets { pub ensemble: Ensemble, pub echo: Echo, pub salle: Salle, pub souvenir: Souvenir, pub sortie: Sortie }
+pub struct Effets { pub chaleur: Chaleur, pub ensemble: Ensemble, pub echo: Echo, pub salle: Salle, pub souvenir: Souvenir, pub sortie: Sortie }
 
 impl Effets {
     pub fn nouveaux(sr: f32) -> Self {
-        Effets { ensemble: Ensemble::nouveau(sr), echo: Echo::nouveau(sr), salle: Salle::nouvelle(sr), souvenir: Souvenir::nouveau(sr), sortie: Sortie::nouvelle(sr) }
+        Effets { chaleur: Chaleur::default(), ensemble: Ensemble::nouveau(sr), echo: Echo::nouveau(sr), salle: Salle::nouvelle(sr), souvenir: Souvenir::nouveau(sr), sortie: Sortie::nouvelle(sr) }
     }
     pub fn vide(&mut self) { self.ensemble.vide(); self.echo.vide(); self.salle.vide(); self.souvenir.vide(); self.sortie.hp = [0.0; 2]; }
 }

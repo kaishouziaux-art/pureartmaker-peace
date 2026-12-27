@@ -10,7 +10,7 @@ use crate::params::{self, *};
 use effets::Effets;
 use lieux::LIEUX;
 use nature::Nature;
-use std::sync::atomic::{AtomicU8, AtomicU32, Ordering::Relaxed};
+use std::sync::atomic::{AtomicU8, AtomicU32, AtomicU64, Ordering::Relaxed};
 use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 use std::sync::{Arc, Mutex};
 use tables::Tables;
@@ -52,7 +52,13 @@ pub struct Morceau { pub notes: Vec<(f64, Ev)>, pub duree: f64, pub boucle: bool
 pub struct Hote { pub tempo: f64, pub joue: bool, pub temps: f64 }
 
 /// Les boutons 21 à 29 tournent les neuf brins d'herbe : ce sont ceux que les claviers envoient sans rien régler.
-pub const BOUTONS: [u8; 128] = { let mut b = [255; 128]; let mut k = 0; while k < 9 { b[21 + k] = (LUMIERE + k) as u8; k += 1; } b };
+/// Les autres sont ceux que la norme MIDI réserve à l'attaque, au filtre, au vibrato…
+pub const BOUTONS: [u8; 128] = {
+    let (mut b, mut k) = ([255; 128], 0);
+    while k < 9 { b[21 + k] = (LUMIERE + k) as u8; k += 1; }
+    (b[5], b[71], b[72], b[73], b[74], b[75], b[77]) = (GLISSE as u8, RESONANCE as u8, RELACHE as u8, ATTAQUE as u8, LUMIERE as u8, DECLIN as u8, VIBRATO as u8);
+    b
+};
 
 /// Ce que le son, l'image et l'hôte partagent.
 pub struct Commun {
@@ -76,7 +82,7 @@ pub struct Commun {
     /// Le morceau en cours est fini (hors boucle).
     pub fini: AtomicU32,
     /// Un bit par réglage repris à la main depuis que le morceau est ouvert : le morceau n'y touche plus.
-    pub mains: AtomicU32,
+    pub mains: AtomicU64,
 }
 
 impl Commun {
@@ -86,7 +92,7 @@ impl Commun {
         let (tv, vus) = sync_channel(4096);
         let commun = Arc::new(Commun {
             p: Valeurs::default(), touches: std::array::from_fn(|_| AtomicU8::new(0)), niveaux: Default::default(), temps: AtomicU32::new(0), tempo: AtomicU32::new(120f32.to_bits()),
-            hote_joue: AtomicU32::new(0), boutons: BOUTONS.map(AtomicU8::new), apprend: AtomicU8::new(255), ev, vus: Mutex::new(vus), morceau: Mutex::new(None), tour: AtomicU32::new(0), fini: AtomicU32::new(0), mains: AtomicU32::new(0), sr: AtomicU32::new(sr.to_bits()),
+            hote_joue: AtomicU32::new(0), boutons: BOUTONS.map(AtomicU8::new), apprend: AtomicU8::new(255), ev, vus: Mutex::new(vus), morceau: Mutex::new(None), tour: AtomicU32::new(0), fini: AtomicU32::new(0), mains: AtomicU64::new(0), sr: AtomicU32::new(sr.to_bits()),
         });
         (commun, rx, tv)
     }
@@ -102,6 +108,20 @@ impl Commun {
     pub fn regle(&self, p: usize, v: f32) { self.p.ecrit(p, v); self.envoie(Ev::Reglage(p as u8, v)); }
     pub fn joue(&self, m: Option<Arc<Morceau>>) { *self.morceau.lock().unwrap() = m; self.fini.store(0, Relaxed); self.tour.fetch_add(1, Relaxed); }
     pub fn niveau(&self, i: usize) -> f32 { f32::from_bits(self.niveaux[i].load(Relaxed)) }
+}
+
+/// La forme d'une note dans un lieu, Éclosion comprise : attaque, déclin, maintien, relâche, puis de combien tout s'allonge. Les durées sont des constantes de temps.
+pub fn enveloppe(lieu: usize, v: impl Fn(usize) -> f32) -> [f32; 5] {
+    let (d, b, maintien) = (LIEUX[lieu].depart[1], v(ECLOSION), v(MAINTIEN));
+    let plus = ((b - d) / (1.0 - d).max(0.01)).clamp(0.0, 1.0);
+    let longue = 1.0 + 2.6 * plus;
+    [
+        (vrai(ATTAQUE, v(ATTAQUE)) + 3.0 * (b * b * b - d * d * d)).max(0.0015),
+        vrai(DECLIN, v(DECLIN)) * longue,
+        maintien + (1.0 - maintien) * plus.powf(0.7),
+        vrai(RELACHE, v(RELACHE)) * longue * if b < d { 0.4 + 0.6 * b / d } else { 1.0 },
+        longue,
+    ]
 }
 
 pub fn gamme(ton: u8, mineur: bool) -> u16 {
@@ -153,6 +173,9 @@ pub struct Moteur {
     fx: Effets,
     nature: Nature,
     p: [f32; N],
+    /// Le lieu où l'on est, et la branche de chaque lieu : une note qui finit de sonner garde celle du sien.
+    ici: usize,
+    branches: [[f32; N - ATTAQUE]; 8],
     /// Effets du lieu, adoucis pour passer d'un lieu à l'autre sans clic.
     e: [f32; 10],
     tenues: Vec<Tenue>,
@@ -220,7 +243,7 @@ impl Moteur {
         let (commun, rx, tv) = Commun::nouveau(sr);
         let mut m = Moteur {
             sr, commun: commun.clone(), rx, vus: tv, tables: Tables::commune(), voix: std::array::from_fn(|_| Voix::default()), fx: Effets::nouveaux(sr), nature: Nature::nouvelle(sr),
-            p: std::array::from_fn(|i| LISTE[i].defaut), e: [0.0; 10], tenues: Vec::with_capacity(128), pedale: false, inflexion: 0.0, molette: 0.0, pression: 0.0, expression: 1.0,
+            p: [0.0; N], ici: 0, branches: std::array::from_fn(|l| std::array::from_fn(|k| origine(l, ATTAQUE + k))), e: [0.0; 10], tenues: Vec::with_capacity(128), pedale: false, inflexion: 0.0, molette: 0.0, pression: 0.0, expression: 1.0,
             age: 1, horloge: 0, tempo: 120.0, temps: 0.0, hote: false, suit: false, arpege: 0, pas: i64::MIN, rang: 0, en_arpege: None, lecture: None, tour: 0, pos: 0.0, suivante: 0,
             calme: 1e9, lp_loin: [0.0; 2], eclat: [[0.0; 2]; 2], mesure: [0.0; 3],
         };
@@ -242,22 +265,38 @@ impl Moteur {
     /// Prend les réglages tout de suite, sans transition.
     pub fn cale(&mut self) {
         for i in 0..N { self.p[i] = self.commun.p.lit(i); }
-        self.e = self.effets_du_lieu(cran(LIEU, self.p[LIEU]));
+        self.ici = cran(LIEU, self.p[LIEU]);
+        self.branches[self.ici].copy_from_slice(&self.p[ATTAQUE..]);
+        self.e = self.effets_du_lieu();
     }
 
-    fn effets_du_lieu(&self, l: usize) -> [f32; 10] {
-        let l = &LIEUX[l];
-        [l.ensemble, l.echo.0, l.echo.1, l.echo.2, l.salle.0, l.salle.1, l.salle.2, l.salle.3, l.salle.4, l.salle.5]
+    /// On vient d'arriver dans un lieu : sa branche est prise d'un coup, celle qu'on quitte reste à ses notes.
+    fn arrive(&mut self) {
+        let l = cran(LIEU, self.p[LIEU]);
+        if l == self.ici { return; }
+        self.ici = l;
+        for i in ATTAQUE..N { self.p[i] = self.commun.p.lit(i); }
+        self.branches[l].copy_from_slice(&self.p[ATTAQUE..]);
+    }
+
+    /// Ce que l'écho a de plus que celui du lieu, de 0 à 1.
+    fn echo_en_plus(&self) -> f32 { let d = origine(self.ici, ECHO); ((self.p[ECHO] - d) / (1.0 - d)).max(0.0) }
+
+    fn effets_du_lieu(&self) -> [f32; 10] {
+        let l = &LIEUX[self.ici];
+        let retour = l.echo.2 + (0.78 - l.echo.2) * self.echo_en_plus();
+        [l.ensemble, ECHOS[cran(TEMPS_ECHO, self.p[TEMPS_ECHO])], 0.9 * self.p[ECHO] * self.p[ECHO], retour, l.salle.0, l.salle.1, l.salle.2, l.salle.3, l.salle.4, l.salle.5]
     }
 
     fn montre(&self, quoi: Quoi) { let _ = self.vus.try_send(Vu { quand: self.horloge, quoi }); }
 
     // ------------------------------------------------------------ notes
 
-    fn mono(&self, lieu: usize) -> bool { LIEUX[lieu].timbre.glisse.is_some() && self.p[ACCORDS] < 0.25 }
+    fn mono(&self) -> bool { vrai(GLISSE, self.p[GLISSE]) > 0.0 && self.p[ACCORDS] < 0.25 }
 
     fn declenche(&mut self, touche: u8, vel: f32) {
-        let lieu = cran(LIEU, self.p[LIEU]);
+        self.arrive();
+        let lieu = self.ici;
         let (ton, mineur) = params::tonalite(self.p[TONALITE]);
         let seule = !self.voix.iter().any(|v| v.tenue());
         self.nature.note(touche, seule, gamme(ton, mineur));
@@ -265,7 +304,7 @@ impl Moteur {
         self.commun.touches[touche as usize].store((vel * 127.0) as u8 | 1, Relaxed);
         self.calme = 0.0;
         self.age += 1;
-        if self.mono(lieu) && let Some(v) = self.voix.iter_mut().find(|v| v.tenue() && v.lieu as usize == lieu) {
+        if self.mono() && let Some(v) = self.voix.iter_mut().find(|v| v.tenue() && v.lieu as usize == lieu) {
             let avant = v.touche;
             v.glisse_vers(touche);
             if avant != touche { self.commun.touches[avant as usize].store(0, Relaxed); self.montre(Quoi::Fin(avant)); }
@@ -278,11 +317,12 @@ impl Moteur {
             if let Some(k) = k { self.voix[k].coupe(); }
         }
         let k = (0..VOIX).min_by(|&a, &b| { let c = |k: usize| if self.voix[k].libre() { -1.0 } else { self.voix[k].env }; c(a).total_cmp(&c(b)) }).unwrap();
-        self.voix[k].attaque(&LIEUX[lieu].timbre, lieu as u8, touche, vel, self.age);
+        let r = self.reglages(lieu);
+        self.voix[k].attaque(&LIEUX[lieu].timbre, &r, lieu as u8, touche, vel, self.age);
     }
 
     fn lache(&mut self, touche: u8) {
-        if self.mono(cran(LIEU, self.p[LIEU])) && self.arpege == 0 {
+        if self.mono() && self.arpege == 0 {
             // revient à la dernière touche encore tenue
             if let Some(t) = self.tenues.iter().filter(|t| t.touche != touche).max_by_key(|t| t.ordre).map(|t| t.touche)
                 && let Some(v) = self.voix.iter_mut().find(|v| v.tenue() && v.touche == touche) {
@@ -343,7 +383,7 @@ impl Moteur {
                 self.tenues.push(Tenue { touche, vel: vel.min(1.0), jouees, n, pedale: false, ordre: self.age });
                 if self.arpege == 0 {
                     for (k, &t) in jouees[..n].iter().enumerate() {
-                        for v in &mut self.voix { if v.tenue() && v.touche == t && LIEUX[v.lieu as usize].timbre.glisse.is_none() { v.relache(); } }
+                        if !self.mono() { for v in &mut self.voix { if v.tenue() && v.touche == t { v.relache(); } } }
                         self.declenche(t, vel.min(1.0) * if k == 0 { 1.0 } else { 0.86 });
                     }
                 }
@@ -425,23 +465,46 @@ impl Moteur {
     // ------------------------------------------------------------ rendu
 
     fn reglages(&self, l: usize) -> Reglages {
-        let (t, d) = (&LIEUX[l].timbre, &LIEUX[l].depart);
-        let p = &self.p;
-        let b = p[ECLOSION];
-        let plus = ((b - d[1]) / (1.0 - d[1]).max(0.01)).clamp(0.0, 1.0);
-        let longue = 1.0 + 2.6 * plus;
+        let t = &LIEUX[l].timbre;
+        let (p, branche) = (&self.p, &self.branches[l]);
+        let s = |i: usize| branche[i - ATTAQUE];
+        let [attaque, extinction, maintien, relache, longue] = enveloppe(l, |i| if i < ATTAQUE { p[i] } else { s(i) });
+        // une lame frappée s'éteint toute seule : pour que la note tienne, il faut qu'elle dure
+        let dure = (vrai(DECLIN, s(DECLIN)) / t.enveloppe.0).max(1.0) * (1.0 + 6.0 * (s(MAINTIEN) - t.enveloppe.1).max(0.0));
+        let (sub, cloche) = (s(SUB) * t.voyelles(), s(CLOCHE) * t.cloche_pleine());
+        // plus on ajoute de matières, plus chacune s'efface : le son s'épaissit sans devenir beaucoup plus fort
+        let force = |corps: f32, sub: f32, cloche: f32| 0.25 * ((corps * t.voyelles()).powi(2) + sub * sub) + cloche * cloche * t.eclat();
+        let trop = force(s(CORPS), sub, cloche) / force(t.nappe.3, t.grave.1, if t.cloche > 0.0 { 1.0 } else { 0.0 });
+        let (resonance, balayage) = (vrai(RESONANCE, s(RESONANCE)), vrai(BALAYAGE, s(BALAYAGE)));
+        // un filtre grand ouvert ne peut ni siffler ni balayer : ces deux feuilles le ramènent là où on l'entend
+        let siffle = (resonance / t.filtre.1).max(1.0).log2() * 0.25;
+        let ouvert = (p[LUMIERE] - 0.5) * 5.0;
+        let ouvert = ouvert - siffle * ((t.filtre.0 / 3000.0).log2() + ouvert).max(0.0) - (balayage.abs() - t.filtre.2.abs()).max(0.0) + (s(ONDE) * 2.0 - 1.0).max(0.0);
         Reglages {
             sr: self.sr,
-            attaque: 0.0015 + 3.0 * b * b * b,
-            extinction: t.enveloppe.1 * longue,
-            maintien: t.enveloppe.2 + (1.0 - t.enveloppe.2) * plus.powf(0.7),
-            relache: t.enveloppe.3 * longue * if b < d[1] { 0.4 + 0.6 * b / d[1] } else { 1.0 },
-            coupure: t.filtre.0 * ((p[LUMIERE] - 0.5) * 5.0).exp2(),
+            attaque,
+            extinction,
+            maintien,
+            relache,
+            coupure: t.filtre.0 * ouvert.exp2(),
+            resonance,
+            balayage,
+            duree_balayage: vrai(DUREE, s(DUREE)) * longue.min(2.0),
             lumiere: p[LUMIERE],
             desaccord: t.desaccord * (0.15 + 2.1 * p[DERIVE]),
             derive: 26.0 * p[DERIVE] * p[DERIVE],
-            vibrato: t.vibrato.1 * (0.3 + 1.75 * p[DERIVE]),
-            duree: longue,
+            vibrato: vrai(VIBRATO, s(VIBRATO)) * (0.3 + 1.75 * p[DERIVE]),
+            duree: longue * dure,
+            corps: s(CORPS),
+            sub,
+            cloche,
+            souffle: s(SOUFFLE) * s(SOUFFLE) * t.souffle_max(),
+            choc: s(FRAPPE) * s(FRAPPE) * t.choc_max(),
+            onde: s(ONDE),
+            unisson: 1.0 + cran(ESSAIM, s(ESSAIM)) as f32,
+            largeur: s(LARGEUR),
+            glisse: vrai(GLISSE, s(GLISSE)),
+            gain: t.gain * trop.max(1.0).powf(-0.3) * (-0.6 * siffle).exp2(),
         }
     }
 
@@ -450,7 +513,9 @@ impl Moteur {
         let c = &self.commun.p;
         let k = 1.0 - (-(n as f32) / (0.03 * self.sr)).exp();
         for i in 0..N { let v = c.lit(i); if LISTE[i].pas > 0 { self.p[i] = v } else { self.p[i] += (v - self.p[i]) * k } }
-        let but = self.effets_du_lieu(cran(LIEU, self.p[LIEU]));
+        self.arrive();
+        self.branches[self.ici].copy_from_slice(&self.p[ATTAQUE..]);
+        let but = self.effets_du_lieu();
         let lent = 1.0 - (-(n as f32) / (0.22 * self.sr)).exp();
         for i in 0..10 { self.e[i] += (but[i] - self.e[i]) * lent; }
 
@@ -477,6 +542,7 @@ impl Moteur {
         let dist = p[DISTANCE];
         let mut x: [[f32; 2]; BLOC] = std::array::from_fn(|i| [bus[0][i], bus[1][i]]);
         let x = &mut x[..n];
+        self.fx.chaleur.traite(x, p[CHALEUR]);
         // au-dessus de la moitié, Light ajoute de l'éclat : dans plusieurs lieux, le filtre est déjà grand ouvert
         let vif = ((p[LUMIERE] - 0.5) * 2.0).max(0.0) * 1.2;
         if vif > 0.0 {
@@ -487,8 +553,11 @@ impl Moteur {
         self.fx.ensemble.traite(x, self.e[0]);
         let mut envoi = [[0.0f32; 2]; BLOC];
         let mut echo = [[0.0f32; 2]; BLOC];
+        // Distance éloigne aussi l'écho, sauf celui qu'on demande en plus
+        let loin = (dist * 2.2).min(1.5);
+        let loin = loin + (1.0 - loin).max(0.0) * self.echo_en_plus();
         let e = &self.e;
-        self.fx.echo.traite(x, &mut echo[..n], e[1] * 60.0 / self.tempo as f32, e[2] * (dist * 2.2).min(1.5), e[3], 0.3 + p[DERIVE]);
+        self.fx.echo.traite(x, &mut echo[..n], e[1] * 60.0 / self.tempo as f32, e[2] * loin, e[3], 0.3 + p[DERIVE]);
         // plus loin : moins de son direct, moins d'aigus, plus de salle
         let direct = (dist * 1.28).cos();
         let lp = 1.0 - (-std::f32::consts::TAU * (19_000.0 * (-3.4 * (dist - 0.35).max(0.0)).exp2()).min(0.45 * self.sr) / self.sr).exp();
@@ -499,7 +568,8 @@ impl Moteur {
             x[i][k] = self.lp_loin[k] * direct;
         } }
         let mut foret = [[0.0f32; 2]; BLOC];
-        self.nature.rend(n, [p[VENT], p[EAU], p[OISEAUX], p[NUIT]], LIEUX[cran(LIEU, p[LIEU])].eau, &mut foret, &mut envoi);
+        let ambiance = if p[NATURE] > 0.5 { [p[VENT], p[EAU], p[OISEAUX], p[NUIT]] } else { [0.0; 4] };
+        self.nature.rend(n, ambiance, LIEUX[self.ici].eau, &mut foret, &mut envoi);
         let mut salle = [[0.0f32; 2]; BLOC];
         self.fx.salle.traite(&envoi[..n], &mut salle[..n], e[4], e[5] * (0.6 + 0.8 * dist), e[6], e[7], e[8]);
         for i in 0..n { for k in 0..2 { x[i][k] += salle[i][k] + foret[i][k]; } }
@@ -584,14 +654,33 @@ mod essais {
             for l in 0..8 {
                 if sr > 48_000.0 && l % 3 != 0 { continue; }
                 let (c, mut m) = Moteur::nouveau(sr);
-                c.p.ecrit(LIEU, valeur(LIEU, l));
-                for (k, v) in LIEUX[l].depart.iter().enumerate() { c.p.ecrit(LUMIERE + k, *v); }
+                for (p, v) in c.p.va(l, true, true) { if p != ARPEGE { c.p.ecrit(p, v); } }
                 m.cale();
                 assert_eq!(tourne(&mut m, 0.1, &[]), 0.0);
                 assert!(tourne(&mut m, 0.8, &[(10, note(60)), (200, note(64))]) > 0.02, "{} muet", LIEUX[l].nom.0);
                 tourne(&mut m, 40.0, &[(0, fin(60)), (900, fin(64))]);
                 assert_eq!(tourne(&mut m, 0.5, &[]), 0.0, "{} ne s'arrête pas", LIEUX[l].nom.0);
             }
+        }
+    }
+
+    /// Une feuille à la fois à zéro puis à fond, puis tout au hasard : le son reste sain, et finit par se taire.
+    #[test]
+    fn branche_a_fond() {
+        let mut h = 7u32;
+        for l in 0..8 {
+            let (c, mut m) = Moteur::nouveau(48_000.0);
+            for k in 0..60 {
+                for (p, v) in c.p.va(l, true, true) { if p != ARPEGE { c.p.ecrit(p, v); } }
+                if k < 40 { c.p.ecrit(ATTAQUE + k / 2, (k % 2) as f32); }
+                else { for p in (LUMIERE..=NUIT).chain(ATTAQUE..N) { let v = voix::bruit(&mut h); c.p.ecrit(p, if v.abs() > 0.5 { (v > 0.0) as u8 as f32 } else { v + 0.5 }); } }
+                println!("{} {k}", LIEUX[l].nom.0);
+                tourne(&mut m, 0.25, &[(0, note(41)), (30, note(60)), (60, note(88)), (9000, fin(41)), (9100, fin(60)), (9200, fin(88))]);
+            }
+            c.p.va(l, true, true).into_iter().for_each(|(p, v)| if p != ARPEGE { c.p.ecrit(p, v) });
+            c.p.ecrit(RELACHE, 0.0);
+            tourne(&mut m, 40.0, &[]);
+            assert_eq!(tourne(&mut m, 0.5, &[]), 0.0, "{} ne s'arrête pas", LIEUX[l].nom.0);
         }
     }
 
@@ -635,7 +724,7 @@ mod essais {
     /// Un morceau suit ses changements de tempo, sauf si la main a repris le curseur.
     #[test]
     fn tempo_du_morceau() {
-        for (mains, attendu) in [(0u32, [0, 48_000, 64_000]), (1 << TEMPO, [0, 24_000, 48_000])] {
+        for (mains, attendu) in [(0u64, [0, 48_000, 64_000]), (1 << TEMPO, [0, 24_000, 48_000])] {
             let (c, mut m) = Moteur::nouveau(48_000.0);
             c.mains.store(mains, Relaxed);
             let regle = |b: f32| Ev::Reglage(TEMPO as u8, tempo(b));
