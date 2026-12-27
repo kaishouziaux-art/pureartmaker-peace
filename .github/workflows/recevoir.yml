@@ -1,0 +1,27 @@
+# Reçoit un envoi fait depuis le navigateur, sans clé ni mot de passe.
+# On dépose un « git bundle » coupé en morceaux (partie-00, partie-01…) dans une branche « envoi » :
+# ses commits arrivent dans main tels quels, puis la branche « envoi » s'efface. Marche à suivre : source/README.md.
+name: Recevoir
+on:
+  push:
+    branches: [envoi]
+permissions:
+  contents: write
+defaults:
+  run:
+    shell: bash
+jobs:
+  recevoir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - run: |
+          cat partie-* > "$RUNNER_TEMP/envoi.bundle"
+          sha256sum "$RUNNER_TEMP/envoi.bundle"
+          git bundle verify "$RUNNER_TEMP/envoi.bundle"
+          git fetch "$RUNNER_TEMP/envoi.bundle" main:recu
+          git push origin recu:main
+          git push origin --delete envoi
