@@ -318,7 +318,7 @@ impl Ui {
                 match z {
                     Zone::Brin(i) => {
                         let p = BRINS[i];
-                        if double { regle(p, lieu.depart[i], &mut o); return o; }
+                        if double { regle(p, self.debut(commun, p), &mut o); return o; }
                         let (h, base, v) = (HAUTEURS[i] * self.e, r[3], commun.p.lit(p));
                         let long = h * 0.84;
                         // cliquer loin de la goutte l'amène sous le doigt
@@ -346,7 +346,7 @@ impl Ui {
                     Zone::Nature => regle(NATURE, 1.0 - commun.p.lit(NATURE).round(), &mut o),
                     Zone::Feuille(i) => {
                         let p = FEUILLES[i];
-                        if double { regle(p, origine(ici, p), &mut o); return o; }
+                        if double { regle(p, self.debut(commun, p), &mut o); return o; }
                         let ((sous, long), v) = (self.branche.sous(i, x / self.e, y / self.e), commun.p.lit(p));
                         // tirer loin du bout y amène la feuille
                         let v = if (sous - v).abs() * long > 26.0 { sous.clamp(0.0, 1.0) } else { v };
@@ -354,7 +354,7 @@ impl Ui {
                         self.tient = Tient::Feuille { i, axe: self.branche.axe(i), de: [x, y], v, long: long * self.e };
                     }
                     Zone::Noeud(j) => {
-                        if double { for &p in regles(j) { regle(p, origine(ici, p), &mut o); } return o; }
+                        if double { for &p in regles(j) { regle(p, self.debut(commun, p), &mut o); } return o; }
                         o.extend(regles(j).iter().map(|p| Fait::Debut(*p)));
                         let n = self.branche.noeud(j, commun);
                         self.tient = Tient::Noeud { j, de: [n[0] * self.e - x, n[1] * self.e - y] };

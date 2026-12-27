@@ -128,14 +128,16 @@ fn lit(t: &str) -> Vec<Son> {
 /// Garde un son. Il prend le nom de celui d'où il vient, avec un numéro. None : la liste est pleine.
 pub fn garde(de: &Son, v: [f32; 25]) -> std::io::Result<Option<Son>> {
     let (f, racine) = (fichier(), |n: &str| n.trim_end_matches(|c: char| c.is_ascii_digit() || c == ' ').to_string());
-    let (en, fr, l) = (racine(&de.en), racine(&de.fr), lit(&std::fs::read_to_string(&f).unwrap_or_default()));
+    let t = std::fs::read_to_string(&f).unwrap_or_default();
+    let (en, fr, l) = (racine(&de.en), racine(&de.fr), lit(&t));
     if l.len() >= PLACES { return Ok(None); }
     let n = (2..).find(|n| l.iter().all(|s| s.en != format!("{en} {n}"))).unwrap_or(2);
     let s = Son { lieu: de.lieu, en: format!("{en} {n}"), fr: format!("{fr} {n}"), a_moi: true, v };
     let regle: Vec<String> = TENUS.iter().zip(v).map(|(p, v)| format!("{}={v}", LISTE[*p].cle)).collect();
     if let Some(d) = f.parent() { std::fs::create_dir_all(d)?; }
-    // à la suite, sans jamais réécrire ceux d'avant
-    writeln!(std::fs::OpenOptions::new().create(true).append(true).open(f)?, "{}|{}|{}|{}", s.en, s.fr, s.lieu, regle.join(" "))?;
+    // à la suite, sans jamais réécrire ceux d'avant, et sur une ligne à lui même si la dernière est coupée
+    let bout = if t.is_empty() || t.ends_with('\n') { "" } else { "\n" };
+    writeln!(std::fs::OpenOptions::new().create(true).append(true).open(f)?, "{bout}{}|{}|{}|{}", s.en, s.fr, s.lieu, regle.join(" "))?;
     Ok(Some(s))
 }
 
@@ -174,8 +176,9 @@ fn sons_prets_et_gardes() {
     for _ in 2..PLACES { garde(&b, v).unwrap().unwrap(); }
     assert!(garde(&b, v).unwrap().is_none());
     // une ligne abîmée n'emporte pas les autres
-    std::fs::write(&f, "n'importe quoi\nA|A|9|\nB 2|B 2|3|sub=0.5 inconnu=1 echo=NaN\n").unwrap();
+    std::fs::write(&f, "n'importe quoi\nA|A|9|\nB 2|B 2|3|sub=0.5 inconnu=1 echo=NaN").unwrap();
     let l = tous();
     assert_eq!((l.len(), l[56].lieu, l[56].v[10], l[56].v[23]), (57, 3, 0.5, origine(3, ECHO)));
+    assert_eq!(garde(&b, v).unwrap(), tous().get(57).cloned());
     std::fs::remove_file(f).unwrap();
 }

@@ -12,6 +12,11 @@ impl Ui {
         (k, k.is_none_or(|k| self.sons[k].v.iter().zip(TENUS).any(|(v, p)| (v - commun.p.lit(p)).abs() > 0.002)))
     }
 
+    /// Ce que vaut un réglage dans le son choisi, avant qu'on le retouche.
+    pub(super) fn debut(&self, commun: &Commun, p: usize) -> f32 {
+        match (self.son_ici(commun).0, TENUS.iter().position(|q| *q == p)) { (Some(k), Some(j)) => self.sons[k].v[j], _ => origine(commun.p.cran(LIEU), p) }
+    }
+
     /// Met un son en place. Ailleurs, on y va d'abord.
     pub(super) fn met(&self, lieu: usize, nom: &str, v: &[f32; 25], commun: &Commun, o: &mut Vec<Fait>) {
         let ailleurs = lieu != commun.p.cran(LIEU);
@@ -134,4 +139,13 @@ impl Ui {
         if self.branche.peut_revenir() { boutons.push((Zone::Revient, if self.fr { "Annuler" } else { "Undo" }, 0)); }
         if retouche { boutons.push((Zone::Garde, if self.fr { "Garder" } else { "Keep" }, 0)); }
     }
+}
+
+#[test]
+fn double_clic_revient_au_son_choisi() {
+    let (c, ..) = Commun::nouveau(48_000.0);
+    let ui = Ui::nouvelle();
+    assert_eq!(ui.debut(&c, CLOCHE), origine(0, CLOCHE));
+    c.p.nomme(0, "Morning pluck");
+    assert!((ui.debut(&c, CLOCHE) - 0.20).abs() < 0.001 && ui.debut(&c, VENT) == origine(0, VENT));
 }

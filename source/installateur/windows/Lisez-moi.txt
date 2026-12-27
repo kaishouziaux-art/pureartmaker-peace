@@ -47,7 +47,7 @@ JOUER
 4. « Accords » : un doigt joue tout un accord, toujours juste.
    « Arpège » : tiens un accord, les notes se suivent au tempo.
 
-Double-clique sur un brin d'herbe pour revenir au réglage du lieu.
+Double-clique sur un brin d'herbe ou une feuille pour revenir à son début.
 Chaque lieu garde tes réglages. Double-clique sur son nom pour revenir à
 ses réglages du début.
 
@@ -159,7 +159,7 @@ PLAY
 4. "Chords": one finger plays a whole chord, always in key.
    "Arpeggio": hold a chord, the notes follow each other in tempo.
 
-Double-click a blade of grass to go back to the setting of the place.
+Double-click a blade of grass or a leaf to go back to where it started.
 Each place keeps your settings. Double-click its name to go back to its
 first settings.
 
