@@ -42,6 +42,10 @@ split -d -b 9000000 envoi.bundle partie-
 Dépose les fichiers `partie-…` sur la page **Add file** > **Upload files**, choisis « Create a new branch » et nomme-la `envoi`.
 Le travail **Recevoir** range tes changements dans `main`, puis efface `envoi`. La « pull request » proposée ne sert à rien.
 
+GitHub prend trois morceaux à la fois, pas plus. S'il y en a davantage, dépose les premiers dans une branche `morceaux`, puis
+les derniers à partir d'elle dans une nouvelle branche `envoi`. Efface `morceaux` à la fin.
+Les fichiers de `.github/workflows` font exception : eux se changent directement sur la page GitHub.
+
 ## Essayer
 
 ```
