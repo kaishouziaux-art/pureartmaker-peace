@@ -166,7 +166,8 @@ unsafe fn clavier(hwnd: HWND, lien: &Lien, oui: bool) {
 /// Un logiciel de musique lit le clavier avant ses plugins : les touches qui vont à notre fenêtre, on les lui prend au passage.
 unsafe extern "system" fn guette(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
     unsafe {
-        if code >= 0 && w.0 as u32 == PM_REMOVE.0 {
+        // PM_REMOVE est parfois mélangé à d'autres drapeaux, quand l'hôte est débordé : on ne regarde que lui
+        if code >= 0 && w.0 as u32 & PM_REMOVE.0 != 0 {
             let m = &mut *(l.0 as *mut MSG);
             if (WM_KEYFIRST..=WM_KEYLAST).contains(&m.message) && m.hwnd == PLUME.get() {
                 let _ = TranslateMessage(m);

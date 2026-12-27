@@ -149,6 +149,9 @@ pub fn tourne<H: Hote>(toile: &impl Toile, rx: Receiver<Entree>, mut b: Boucle<H
         else if passe < Duration::from_micros(13_300) { std::thread::sleep(Duration::from_micros(13_300) - passe); }
         else if n > 30 { b.vue.rythme(dt); }
     }
+    // la fenêtre se ferme : les derniers gestes comptent, et un nom en train de s'écrire est gardé
+    for e in rx.try_iter() { b.entree(e); }
+    b.vue.ui.finit(&b.commun);
     b
 }
 
