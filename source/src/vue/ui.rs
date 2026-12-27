@@ -5,6 +5,8 @@ use super::scene::{AIGU, GRAVE, Scene, noire, rang};
 use super::texte::{Cale, Lettres, Police, largeur};
 use crate::params::*;
 use crate::son::{Commun, lieux::LIEUX};
+mod pose;
+pub use pose::{Etape, Pose};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Format { Paysage, Portrait, Carre, Son, Notes }
@@ -23,6 +25,8 @@ pub enum Fait {
     Sortie(usize), Langue(bool),
     /// Lier ce réglage au prochain bouton tourné sur le clavier MIDI, ou y renoncer.
     Apprend(usize), Renonce,
+    /// Dans l'installeur : y aller, passer à la page « Retirer » ou en revenir, choisir son logiciel, fermer.
+    Installe, Retire(bool), Logiciel(usize), Quitte,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -60,6 +64,8 @@ pub struct Etat {
     /// Lettres du clavier de l'ordinateur, de do à mi une octave plus haut.
     pub lettres: Vec<char>,
     pub message: Option<String>,
+    /// Dans l'installeur, rien que lui.
+    pub pose: Option<Pose>,
 }
 
 pub const BRINS: [usize; 9] = [LUMIERE, ECLOSION, DERIVE, DISTANCE, MEMOIRE, VENT, EAU, OISEAUX, NUIT];
@@ -130,6 +136,11 @@ pub struct Ui {
     /// Lieu au moment du dernier clic simple, et tempo où revient le double clic.
     avant: usize,
     tempo: Option<f32>,
+    page: pose::Page,
+    page_vu: f32,
+    fini: bool,
+    tremble_pose: f32,
+    v_pose: f32,
 }
 
 /// Écrit et dessine en points.
@@ -158,6 +169,25 @@ impl Pinceau<'_> {
     fn goutte(&mut self, x: f32, y: f32, r: f32, chaud: f32, tremble: f32, a: f32) {
         self.forme(3.0, [x, y, r * 1.6, r * 1.6], 0.0, [0.0, 0.0, 0.0, a], [r * self.e, chaud, tremble, 0.0], [0.0; 4]);
     }
+    /// L'herbe folle, qui ne sert qu'à être belle : `n` brins, de `x` à `x + large`. `jour` : jusqu'où la lumière y monte, partout pareil.
+    #[allow(clippy::too_many_arguments)]
+    fn herbe(&mut self, x: f32, large: f32, base: f32, n: usize, haut: f32, bouge: &impl Fn(f32) -> f32, opaque: f32, jour: Option<f32>) {
+        for k in 0..n {
+            let f = k as f32;
+            let (a, b) = ((f * 12.9898).sin() * 43758.547, (f * 78.233).sin() * 24634.635);
+            let (a, b) = (a - a.floor(), b - b.floor());
+            // du côté de la lumière, un brin fin est à moitié transparent
+            self.brin(x + large * (f + a) / n as f32, base + 4.0 + 6.0 * a, haut * (0.24 + 0.76 * b * b), 0.0, (a - 0.5) * 62.0 + bouge(f) * 0.45, 1.5 + 1.6 * a, jour.unwrap_or(0.35 + 0.55 * b * a), 0.0, opaque);
+            // la lumière s'y perd doucement, au lieu de s'arrêter net comme sur un réglage
+            if let Some(f) = self.f.last_mut() { f.d[1] = 0.30; }
+        }
+    }
+}
+
+/// Le vent dans l'herbe : de combien de points un brin se penche.
+fn vent(scene: &Scene, t: f32) -> impl Fn(f32) -> f32 + use<> {
+    let v = scene.u[4][1] * (0.25 + 0.9 * scene.u[3][1]);
+    move |k| ((t * 1.25 + k * 1.9).sin() * 0.6 + (t * 2.3 + k * 3.1).sin() * 0.4) * (5.0 + 22.0 * v) + 16.0 * v
 }
 
 /// Où est la goutte sur un brin, pour une valeur.
@@ -169,7 +199,7 @@ impl Ui {
     pub fn nouvelle() -> Ui {
         Ui {
             panneau: Panneau::Aucun, octave: 60, souris: [-1.0; 2], dessus: Zone::Rien, tient: Tient::Rien, fond: 0.0, dernier: Panneau::Export, vus: [0.0; N], tremble: [0.0; N], chauds: Vec::new(), lignes: [0.0; 8], choisi: [0.0; 8],
-            temps: 0.0, dit: String::new(), dit_vu: 0.0, e: 1.0, zones: Vec::new(), neuve: true, fr: false, app: false, avant: 8, tempo: None,
+            temps: 0.0, dit: String::new(), dit_vu: 0.0, e: 1.0, zones: Vec::new(), neuve: true, fr: false, app: false, avant: 8, tempo: None, page: Default::default(), page_vu: 0.0, fini: false, tremble_pose: 0.0, v_pose: 0.0,
         }
     }
 
@@ -314,6 +344,7 @@ impl Ui {
             f.b[3] *= (1.0 - loin / 30.0).clamp(0.0, 1.0);
             f
         }));
+        if let Some(i) = &etat.pose { self.installeur(&mut p, scene, i, fr, vl, vh, dt); return p.f; }
 
         self.brins(&mut p, scene, vl, vh, vif);
         self.clavier(&mut p, scene, commun, etat, vl, vh);
@@ -353,21 +384,12 @@ impl Ui {
 
     fn brins(&mut self, p: &mut Pinceau, scene: &Scene, vl: f32, vh: f32, vif: f32) {
         let base = vh - CLAVIER - 72.0;
-        let (vent, t) = (scene.u[4][1] * (0.25 + 0.9 * scene.u[3][1]), self.temps);
-        let bouge = |k: f32| ((t * 1.25 + k * 1.9).sin() * 0.6 + (t * 2.3 + k * 3.1).sin() * 0.4) * (5.0 + 22.0 * vent) + 16.0 * vent;
+        let bouge = vent(scene, self.temps);
         let gauche = vl * 0.5 - PAS * 4.0;
         p.halo(vl * 0.5, base - 20.0, PAS * 6.0, 210.0, 0.42);
         // au pied de l'herbe il fait plus sombre : les noms se lisent
         p.forme(1.0, [vl * 0.5, base + 38.0, PAS * 5.4, 62.0], 0.0, [0.0, 0.02, 0.0, 0.40 * vif], [30.0 * p.e, 0.0, 34.0 * p.e, 0.0], [0.0; 4]);
-        // l'herbe folle autour, qui ne sert qu'à être belle
-        for k in 0..84 {
-            let f = k as f32;
-            let (a, b) = ((f * 12.9898).sin() * 43758.547, (f * 78.233).sin() * 24634.635);
-            let (a, b) = (a - a.floor(), b - b.floor());
-            let x = gauche - 90.0 + (PAS * 8.0 + 180.0) * (f + a) / 84.0;
-            // du côté de la lumière, un brin fin est à moitié transparent
-            p.brin(x, base + 4.0 + 6.0 * a, 30.0 + 96.0 * b * b, 0.0, (a - 0.5) * 62.0 + bouge(f) * 0.45, 1.5 + 1.6 * a, 0.25 + 0.55 * b * a, 0.0, 0.80 * vif);
-        }
+        p.herbe(gauche - 90.0, PAS * 8.0 + 180.0, base, 84, 126.0, &bouge, 0.80 * vif, None);
         for i in 0..9 {
             let (x, v, c) = (gauche + PAS * i as f32, self.vus[BRINS[i]], self.chaud(Zone::Brin(i)));
             let tenu = matches!(self.tient, Tient::Glisse { p, .. } if p == BRINS[i]);

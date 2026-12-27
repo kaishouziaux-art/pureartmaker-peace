@@ -3,19 +3,23 @@
 use super::App;
 use super::export::{PAR_IMAGE, SR};
 use crate::boucle::{Boucle, Entree, Hote, Raccourci};
+use crate::son::Commun;
 use crate::son::{Ev, Moteur};
 use crate::sys;
 use crate::vue::ui::{Fait, Panneau, Souris};
 use crate::vue::{gpu::{Format, Tex}, png::png};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-struct Scene { b: Boucle<App>, m: Moteur, cible: Tex, film: Option<sys::Film>, souris: (f32, f32) }
+/// Ce qui remplit un bout de son, à gauche et à droite.
+type Son = Box<dyn FnMut(&mut [f32], &mut [f32])>;
+struct Scene<H: Hote> { b: Boucle<H>, commun: Arc<Commun>, son: Son, cible: Tex, film: Option<sys::Film>, souris: (f32, f32) }
 
-impl Scene {
+impl<H: Hote> Scene<H> {
     fn avance(&mut self, images: usize) -> Result<(), String> {
         for _ in 0..images {
             let (mut g, mut d) = ([0.0; PAR_IMAGE], [0.0; PAR_IMAGE]);
-            self.m.rend(&mut g, &mut d, &[], None);
+            (self.son)(&mut g, &mut d);
             self.b.tic(1.0 / 60.0, Some(self.cible), true);
             if let Some(f) = &mut self.film { f.image(&self.b.vue.gpu.lit(self.cible))?; f.son(&g, &d)?; }
         }
@@ -55,7 +59,7 @@ impl Scene {
         let ou = |i: usize, d: f32| mots.get(i).and_then(|m| m.parse().ok()).unwrap_or(d);
         match nom {
             "taille" => self.taille((n(0)? as u32).clamp(320, 7680), (n(1)? as u32).clamp(240, 4320)),
-            "langue" => { let app = &mut self.b.hote; app.fait(Fait::Langue(reste == "fr")); app.etat.lettres = if reste == "fr" { "QZSEDFTGYHUJKOLPM" } else { "AWSEDFTGYHUJKOLP;" }.chars().collect(); }
+            "langue" => { self.b.hote.fait(Fait::Langue(reste == "fr")); if let Some(a) = self.b.hote.app() { a.etat.lettres = if reste == "fr" { "QZSEDFTGYHUJKOLPM" } else { "AWSEDFTGYHUJKOLP;" }.chars().collect(); } }
             "attends" => self.avance((n(0)? * 0.06).round() as usize)?,
             "bouge" => self.bouge(n(0)?, n(1)?, ou(2, 300.0))?,
             "clic" | "double" => { self.souris = (n(0)?, n(1)?); self.souris(Souris::Bouge); self.avance(1)?; self.clic(false)?; if nom == "double" { self.clic(true)?; } }
@@ -69,19 +73,19 @@ impl Scene {
                 self.avance(1)?;
             }
             "droit" => { self.souris = (n(0)?, n(1)?); self.souris(Souris::Bouge); self.souris(Souris::Droit); self.avance(1)?; }
-            "bouton" => { self.b.hote.commun.envoie(Ev::Bouton(n(0)? as u8, n(1)?)); self.avance(1)?; }
+            "bouton" => { self.commun.envoie(Ev::Bouton(n(0)? as u8, n(1)?)); self.avance(1)?; }
             "molette" => { self.souris = (n(0)?, n(1)?); self.souris(Souris::Bouge); self.souris(Souris::Molette(n(2)?)); self.avance(1)?; }
             // un clavier MIDI
-            "appuie" => { for m in &mots[..mots.len().saturating_sub((mots.last().is_some_and(|m| m.contains('.'))) as usize)] { let touche = m.parse().map_err(|_| format!("note attendue : {ligne}"))?; self.b.hote.commun.envoie(Ev::Note { touche, vel: mots.last().filter(|m| m.contains('.')).and_then(|m| m.parse().ok()).unwrap_or(0.75), canal: 0, id: -1 }); } }
-            "lache" => { for m in &mots { let touche = m.parse().map_err(|_| format!("note attendue : {ligne}"))?; self.b.hote.commun.envoie(Ev::Fin { touche, canal: 0, id: -1 }); } }
-            "pedale" => self.b.hote.commun.envoie(Ev::Pedale(reste == "oui")),
+            "appuie" => { for m in &mots[..mots.len().saturating_sub((mots.last().is_some_and(|m| m.contains('.'))) as usize)] { let touche = m.parse().map_err(|_| format!("note attendue : {ligne}"))?; self.commun.envoie(Ev::Note { touche, vel: mots.last().filter(|m| m.contains('.')).and_then(|m| m.parse().ok()).unwrap_or(0.75), canal: 0, id: -1 }); } }
+            "lache" => { for m in &mots { let touche = m.parse().map_err(|_| format!("note attendue : {ligne}"))?; self.commun.envoie(Ev::Fin { touche, canal: 0, id: -1 }); } }
+            "pedale" => self.commun.envoie(Ev::Pedale(reste == "oui")),
             "touche" => {
                 let r = match reste.to_lowercase().as_str() {
                     "espace" => Raccourci::Espace, "echap" => Raccourci::Echap, "gauche" | "bas" => Raccourci::Octave(-1), "droite" | "haut" => Raccourci::Octave(1),
                     "r" => Raccourci::Enregistre, "ctrl+e" => Raccourci::Exporte,
                     s => {
                         if let Some(k) = s.parse::<u8>().ok().filter(|k| (1..=8).contains(k)) { self.b.entree(Entree::Raccourci(Raccourci::Lieu(k - 1))); return Ok(()); }
-                        let k = self.b.hote.etat.lettres.iter().position(|l| l.to_lowercase().to_string() == s).ok_or_else(|| format!("touche inconnue : {ligne}"))? as u8;
+                        let k = self.b.hote.app().and_then(|a| a.etat.lettres.iter().position(|l| l.to_lowercase().to_string() == s)).ok_or_else(|| format!("touche inconnue : {ligne}"))? as u8;
                         self.b.entree(Entree::Piano(k, true));
                         self.avance((ou(1, 300.0) * 0.06) as usize)?;
                         self.b.entree(Entree::Piano(k, false));
@@ -91,11 +95,12 @@ impl Scene {
                 self.b.entree(Entree::Raccourci(r));
             }
             "ouvre" => self.b.entree(Entree::Fichier(PathBuf::from(reste))),
-            "dossier" => self.b.hote.dossier = PathBuf::from(reste),
-            "attends_export" => while self.b.hote.exporte_encore() { std::thread::sleep(std::time::Duration::from_millis(16)); self.b.hote.regarde_export(); },
+            "dossier" => if let Some(a) = self.b.hote.app() { a.dossier = PathBuf::from(reste); },
+            "attends_export" => if let Some(a) = self.b.hote.app() { while a.exporte_encore() { std::thread::sleep(std::time::Duration::from_millis(16)); a.regarde_export(); } },
+            "attends_pose" => while self.b.hote.occupe() { std::thread::sleep(std::time::Duration::from_millis(16)); self.avance(1)?; },
             "capture" => { let (l, h) = self.b.taille; self.avance(1)?; std::fs::write(reste, png(l, h, &self.b.vue.gpu.lit(self.cible))).map_err(|e| format!("{e} : {ligne}"))?; }
             // le paysage seul, sans interface, au format demandé
-            "photo" => { let (l, h) = (n(0)? as u32, n(1)? as u32); let c = self.b.hote.commun.clone(); let i = self.b.vue.image(l, h, 1.0 / 60.0, &c, &[]); std::fs::write(mots[2..].join(" "), png(l, h, &i)).map_err(|e| format!("{e} : {ligne}"))?; }
+            "photo" => { let (l, h) = (n(0)? as u32, n(1)? as u32); let c = self.commun.clone(); let i = self.b.vue.image(l, h, 1.0 / 60.0, &c, &[]); std::fs::write(mots[2..].join(" "), png(l, h, &i)).map_err(|e| format!("{e} : {ligne}"))?; }
             "filme" => { let (l, h) = self.b.taille; self.film = Some(sys::Film::ouvre(Path::new(reste), l, h)?); }
             "coupe" => if let Some(f) = self.film.take() { f.ferme()?; },
             "boutons" => {
@@ -112,14 +117,27 @@ impl Scene {
     }
 }
 
-pub fn joue(fichier: &Path) -> Result<(), String> {
-    let texte = std::fs::read_to_string(fichier).map_err(|e| format!("{} : {e}", fichier.display()))?;
+/// Joue un scénario avec l'app.
+pub fn app(fichier: &Path) {
     let (commun, mut m) = Moteur::nouveau(SR as f32);
     super::premier(&commun);
     m.cale();
+    lance(fichier, App::nouvelle(commun, false), Box::new(move |g, d| m.rend(g, d, &[], None)));
+}
+
+/// Joue un scénario. Une erreur s'écrit à côté de lui : ces programmes n'ont pas de console.
+pub fn lance(fichier: &Path, hote: impl Hote, son: Son) {
+    let journal = fichier.with_extension("erreur.txt");
+    let _ = std::fs::remove_file(&journal);
+    if let Err(e) = joue(fichier, hote, son) { let _ = std::fs::write(journal, e); std::process::exit(1); }
+}
+
+fn joue(fichier: &Path, hote: impl Hote, son: Son) -> Result<(), String> {
+    let texte = std::fs::read_to_string(fichier).map_err(|e| format!("{} : {e}", fichier.display()))?;
     let mut gpu = sys::carte()?;
     let cible = gpu.texture(1600, 900, Format::Rgba8, true, false, None);
-    let mut s = Scene { b: Boucle::nouvelle(gpu, App::nouvelle(commun, false), (1600, 900)), m, cible, film: None, souris: (-1.0, -1.0) };
+    let commun = hote.commun();
+    let mut s = Scene { b: Boucle::nouvelle(gpu, hote, (1600, 900)), commun, son, cible, film: None, souris: (-1.0, -1.0) };
     s.commande("langue en")?;
     for (k, l) in texte.trim_start_matches('\u{feff}').lines().enumerate() {
         let l = l.trim();

@@ -70,7 +70,8 @@ fn touche(e: &NSEvent, bas: bool) -> Option<Entree> {
     if let Some(k) = PIANO.iter().position(|c| *c == code) && (!commande || !bas) { return (!repete).then_some(Entree::Piano(k as u8, bas)); }
     if !bas || commande || (repete && !(123..=126).contains(&code)) { return None; }
     Some(Entree::Raccourci(match code {
-        49 => Raccourci::Espace,
+        // espace, et les deux touches Entrée
+        49 | 36 | 76 => Raccourci::Espace,
         53 => Raccourci::Echap,
         123 | 125 => Raccourci::Octave(-1),
         124 | 126 => Raccourci::Octave(1),
@@ -126,7 +127,7 @@ extern "C-unwind" fn ouvre_fichier(v: &NSView, _: Sel, _: &AnyObject, p: &NSStri
     if let Some(l) = lien(v) { l.dit(Entree::Fichier(PathBuf::from(p.to_string()))); }
     Bool::YES
 }
-extern "C-unwind" fn quitte(_: &NSView, _: Sel, _: &AnyObject) { super::quitte(); }
+extern "C-unwind" fn quitte(_: &NSView, _: Sel, _: &AnyObject) { super::range(); }
 
 fn classe() -> &'static AnyClass {
     static C: OnceLock<&'static AnyClass> = OnceLock::new();
@@ -156,10 +157,10 @@ fn classe() -> &'static AnyClass {
 
 // ------------------------------------------------------------ la fenêtre
 
-/// La vraie fenêtre de l'app : grande, au milieu, avec le bureau visible autour.
-fn vraie_fenetre(m: MainThreadMarker, l: f64, h: f64) -> Retained<NSWindow> {
+/// Une vraie fenêtre, au milieu, avec le bureau visible autour. `part` : ce qu'elle prend de l'écran.
+fn vraie_fenetre(m: MainThreadMarker, l: f64, h: f64, part: (f32, f32)) -> Retained<NSWindow> {
     let e = NSScreen::mainScreen(m).map_or(NSSize::new(1440.0, 875.0), |e| e.visibleFrame().size);
-    let k = (e.width * 0.84 / l).min((e.height * 0.90 - 28.0) / h);
+    let k = (e.width * part.0 as f64 / l).min((e.height * part.1 as f64 - 28.0) / h).max(800.0 / l);
     let style = NSWindowStyleMask::Titled | NSWindowStyleMask::Closable | NSWindowStyleMask::Miniaturizable | NSWindowStyleMask::Resizable;
     let r = NSRect::new(NSPoint::ZERO, NSSize::new((l * k).round(), (h * k).round()));
     let f = unsafe { NSWindow::initWithContentRect_styleMask_backing_defer(NSWindow::alloc(m), r, style, NSBackingStoreType::Buffered, false) };
@@ -186,7 +187,7 @@ impl Fenetre {
     pub fn ouvre<H: Hote + Send + 'static>(parent: Option<&NSView>, l: i32, h: i32, hote: H, parle: Box<dyn Fn() + Send + Sync>, avant: impl FnOnce(&mut Boucle<H>) + Send + 'static, apres: impl FnOnce(Boucle<H>) + Send + 'static) -> Option<Fenetre> {
         let m = MainThreadMarker::new()?;
         let (l, h) = (l as f64, h as f64);
-        let fenetre = parent.is_none().then(|| vraie_fenetre(m, l, h));
+        let fenetre = parent.is_none().then(|| vraie_fenetre(m, l, h, H::PART));
         let cadre = fenetre.as_ref().and_then(|f| f.contentView()).map_or(NSRect::new(NSPoint::ZERO, NSSize::new(l, h)), |v| v.bounds());
         let couche = CAMetalLayer::new();
         couche.setOpaque(true);

@@ -187,6 +187,7 @@ impl App {
 
 impl Hote for App {
     fn commun(&self) -> Arc<Commun> { self.commun.clone() }
+    fn app(&mut self) -> Option<&mut App> { Some(self) }
 
     fn fait(&mut self, f: Fait) {
         match f {
@@ -285,7 +286,8 @@ impl App {
     pub fn lance() -> App {
         let (commun, mut moteur) = Moteur::nouveau(48_000.0);
         let garde = std::fs::read_to_string(memoire()).unwrap_or_default();
-        if garde.is_empty() { premier(&commun); }
+        // l'installeur et le plugin n'y écrivent que la langue
+        if !garde.starts_with("PEACE MELODY") { premier(&commun); }
         let (fr, sortie, dossier) = App::retrouve(&commun, &garde);
         moteur.cale();
         let mut app = App::nouvelle(commun.clone(), fr.unwrap_or_else(sys::francais));

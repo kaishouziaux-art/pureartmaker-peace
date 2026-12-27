@@ -80,6 +80,16 @@ pub struct Commun {
 }
 
 impl Commun {
+    /// Rend aussi le bout qui reçoit les notes et celui qui raconte à l'image ce qui se joue.
+    pub fn nouveau(sr: f32) -> (Arc<Commun>, Receiver<Ev>, SyncSender<Vu>) {
+        let (ev, rx) = sync_channel(2048);
+        let (tv, vus) = sync_channel(4096);
+        let commun = Arc::new(Commun {
+            p: Valeurs::default(), touches: std::array::from_fn(|_| AtomicU8::new(0)), niveaux: Default::default(), temps: AtomicU32::new(0), tempo: AtomicU32::new(120f32.to_bits()),
+            hote_joue: AtomicU32::new(0), boutons: BOUTONS.map(AtomicU8::new), apprend: AtomicU8::new(255), ev, vus: Mutex::new(vus), morceau: Mutex::new(None), tour: AtomicU32::new(0), fini: AtomicU32::new(0), mains: AtomicU32::new(0), sr: AtomicU32::new(sr.to_bits()),
+        });
+        (commun, rx, tv)
+    }
     pub fn envoie(&self, e: Ev) {
         let e = if let Ev::Bouton(cc, v) = e {
             let (b, p) = (&self.boutons[cc as usize & 127], self.apprend.swap(255, Relaxed));
@@ -207,12 +217,7 @@ impl Drop for Rapide {
 
 impl Moteur {
     pub fn nouveau(sr: f32) -> (Arc<Commun>, Moteur) {
-        let (ev, rx) = sync_channel(2048);
-        let (tv, vus) = sync_channel(4096);
-        let commun = Arc::new(Commun {
-            p: Valeurs::default(), touches: std::array::from_fn(|_| AtomicU8::new(0)), niveaux: Default::default(), temps: AtomicU32::new(0), tempo: AtomicU32::new(120f32.to_bits()),
-            hote_joue: AtomicU32::new(0), boutons: BOUTONS.map(AtomicU8::new), apprend: AtomicU8::new(255), ev, vus: Mutex::new(vus), morceau: Mutex::new(None), tour: AtomicU32::new(0), fini: AtomicU32::new(0), mains: AtomicU32::new(0), sr: AtomicU32::new(sr.to_bits()),
-        });
+        let (commun, rx, tv) = Commun::nouveau(sr);
         let mut m = Moteur {
             sr, commun: commun.clone(), rx, vus: tv, tables: Tables::commune(), voix: std::array::from_fn(|_| Voix::default()), fx: Effets::nouveaux(sr), nature: Nature::nouvelle(sr),
             p: std::array::from_fn(|i| LISTE[i].defaut), e: [0.0; 10], tenues: Vec::with_capacity(128), pedale: false, inflexion: 0.0, molette: 0.0, pression: 0.0, expression: 1.0,

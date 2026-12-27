@@ -4,7 +4,7 @@ use crate::midi;
 use crate::params::*;
 use crate::son::{Commun, Ev, Morceau, Moteur, Quoi};
 use crate::sys;
-use crate::vue::{Vue, ui::Format};
+use crate::vue::{Vue, scene::DECORS, ui::Format};
 use std::io::{BufWriter, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
@@ -165,7 +165,7 @@ fn notes(c: &Commande, s: &Suivi, p: &Path) -> Fini {
 fn film(c: &Commande, s: &Suivi, p: &Path) -> Fini {
     let (l, h) = dimensions(c.format);
     let mut film = sys::Film::ouvre(p, l, h).map_err(|_| Echec::Video)?;
-    let mut vue = Vue::nouvelle(sys::carte()?);
+    let mut vue = Vue::nouvelle(sys::carte()?, &DECORS);
     let m = mesure(c, s, 0.03, |_| {})?;
     deroule(c, s, 0.03, m, |k, commun, g, d| {
         let vus: Vec<_> = commun.vus.lock().map_err(|_| Echec::Autre)?.try_iter().collect();

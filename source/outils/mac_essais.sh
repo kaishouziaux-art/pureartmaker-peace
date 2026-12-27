@@ -12,14 +12,14 @@ essai() {
 
 ditto -x -k "$Z/PeaceMelody_Mac.zip" "$T"; ditto -x -k "$Z/PeaceMelody_Plugin_Mac.zip" "$T"
 APP="$T/Peace Melody/Peace Melody.app"; X="$APP/Contents/MacOS/PeaceMelody"
-PLUGIN="$T/Peace Melody plugin/VST3/Peace Melody.vst3"; L="$PLUGIN/Contents/MacOS/Peace Melody"
+POSE="$T/Peace Melody plugin/Installer.app"; ENLEVE="$T/Peace Melody plugin/Désinstaller.app"
+PLUGIN="$POSE/Contents/Resources/Peace Melody.vst3"; L="$PLUGIN/Contents/MacOS/Peace Melody"
 
 fichiers() {
   ls -lR "$T/Peace Melody" "$T/Peace Melody plugin"
-  [ -x "$T/Peace Melody plugin/Installer.command" ]
-  codesign --verify --strict --verbose=2 "$APP"; codesign --verify --strict --verbose=2 "$PLUGIN"
   local f
-  for f in "$X" "$L"; do
+  for f in "$APP" "$PLUGIN" "$POSE" "$ENLEVE"; do codesign --verify --strict --verbose=2 "$f"; done
+  for f in "$X" "$L" "$POSE/Contents/MacOS/Installer"; do
     lipo "$f" -verify_arch arm64 x86_64
     # macOS 11 partout, et rien d'autre que ce qui vient avec le Mac
     vtool -show-build "$f" | grep minos; [ -z "$(vtool -show-build "$f" | grep minos | grep -v 'minos 11.0')" ]
@@ -28,14 +28,15 @@ fichiers() {
   [ "$(nm -gU -arch arm64 "$L" | grep -cE ' _(bundleEntry|bundleExit|GetPluginFactory)$')" = 3 ]
 }
 installe() {
-  local E="$T/essai" d="Library/Audio/Plug-Ins/VST3/Peace Melody.vst3"; mkdir -p "$E"
-  PM_ESSAI="$E" bash "$T/Peace Melody plugin/Installer.command"; diff -r "$PLUGIN" "$E/$d"; codesign --verify --strict "$E/$d"
-  PM_ESSAI="$E" bash "$T/Peace Melody plugin/Désinstaller.command"; [ ! -e "$E/$d" ]
+  local E="$T/essai" d="Library/Audio/Plug-Ins/VST3/Peace Melody.vst3" i="$POSE/Contents/MacOS/Installer" r="$ENLEVE/Contents/MacOS/Installer"; mkdir -p "$E"
+  X="$i" PM_ESSAI="$E" joue installe; diff -r "$PLUGIN" "$E/$d"; codesign --verify --strict "$E/$d"
+  X="$r" PM_ESSAI="$E" joue retire; [ ! -e "$E/$d" ]
   # puis pour de vrai, sur le Mac jetable de GitHub seulement : ailleurs, on ne touche pas aux logiciels de la personne
   if [ -n "${GITHUB_ACTIONS:-}" ]; then
-    bash "$T/Peace Melody plugin/Installer.command"; diff -r "$PLUGIN" "/$d"; codesign --verify --strict "/$d"
+    sudo "$i" --pose; diff -r "$PLUGIN" "/$d"; codesign --verify --strict "/$d"
     [ "$(stat -f '%Su:%Sg' "/$d")" = root:wheel ]
-    bash "$T/Peace Melody plugin/Désinstaller.command"; [ ! -e "/$d" ]
+    PM_LANGUE=fr "$i" & local p=$!; sleep 6; screencapture -x "$R/fenetre_installeur.png"; kill $p
+    sudo "$r" --retire; [ ! -e "/$d" ]
   fi
 }
 # joue : nom du scénario, puis de quoi lancer l'app

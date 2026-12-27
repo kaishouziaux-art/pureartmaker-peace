@@ -8,9 +8,10 @@ Un synthé dans la forêt : 8 lieux, 8 sons, des oiseaux qui chantent juste.
 
 INSTALLER
 
-1. Sors tout le dossier du fichier zip.
-2. Ferme tes logiciels de musique.
-3. Double-clique sur « Installer.cmd » et réponds Oui.
+1. Double-clique sur « Installer.exe ».
+2. Clique sur la goutte de rosée, et réponds Oui à Windows.
+3. La goutte monte et le soleil se lève : c'est installé. La fenêtre te dit
+   quoi faire dans ton logiciel de musique.
 
 Windows peut afficher un avertissement, parce que le plugin n'a pas de
 signature payante. Clique alors sur « Informations complémentaires »,
@@ -19,10 +20,12 @@ puis « Exécuter quand même ».
 
 OÙ LE TROUVER
 
-FL Studio         Options > Manage plugins > Find installed plugins.
-                  Puis clique sur le + du Channel Rack et prends Peace Melody.
-Ableton Live      Préférences > Plug-ins : active les dossiers système VST3.
-                  Puis glisse Peace Melody sur une piste MIDI.
+FL Studio         Options > Manage plugins > Find installed plugins. Clique
+                  sur l'étoile à côté de Peace Melody : il est maintenant
+                  dans le + du Channel Rack.
+Ableton Live      Réglages > Plug-ins : active les dossiers système VST3 et
+                  relance la recherche. Puis glisse Peace Melody sur une
+                  piste MIDI.
 Les autres        Cubase, Studio One, Bitwig, REAPER… : tout logiciel de
                   musique 64 bits qui lit les instruments VST3.
 
@@ -69,7 +72,8 @@ DANS FL STUDIO
 
 RETIRER
 
-Double-clique sur « Désinstaller.cmd ».
+Double-clique sur « Désinstaller.exe », ou passe par Windows : Paramètres >
+Applications > Applications installées > Peace Melody.
 
 
 Windows 10 ou 11, 64 bits, avec une carte graphique récente. Rien d'autre
@@ -86,9 +90,10 @@ A synth in the forest: 8 places, 8 sounds, and birds that sing in tune.
 
 INSTALL
 
-1. Take the whole folder out of the zip file.
-2. Close your music software.
-3. Double-click "Installer.cmd" and answer Yes.
+1. Double-click "Installer.exe".
+2. Click the dew drop, and answer Yes to Windows.
+3. The drop climbs and the sun rises: it is installed. The window tells you
+   what to do in your music software.
 
 Windows may show a warning, because the plugin has no paid signature.
 Click "More info", then "Run anyway".
@@ -96,10 +101,11 @@ Click "More info", then "Run anyway".
 
 WHERE TO FIND IT
 
-FL Studio         Options > Manage plugins > Find installed plugins.
-                  Then click the + of the Channel Rack and pick Peace Melody.
-Ableton Live      Settings > Plug-ins: turn on the VST3 system folders.
-                  Then drop Peace Melody on a MIDI track.
+FL Studio         Options > Manage plugins > Find installed plugins. Click
+                  the star next to Peace Melody: it is now under the + of the
+                  Channel Rack.
+Ableton Live      Settings > Plug-Ins: turn on the VST3 system folders and
+                  rescan. Then drop Peace Melody on a MIDI track.
 Others            Cubase, Studio One, Bitwig, REAPER...: any 64-bit music
                   software that reads VST3 instruments.
 
@@ -146,7 +152,8 @@ IN FL STUDIO
 
 REMOVE
 
-Double-click "Désinstaller.cmd".
+Double-click "Désinstaller.exe", or use Windows: Settings > Apps > Installed
+apps > Peace Melody.
 
 
 Windows 10 or 11, 64-bit, with a recent graphics card. Nothing else to

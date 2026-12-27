@@ -12,7 +12,7 @@ pub mod ui;
 
 use crate::son::{Commun, Vu};
 use gpu::*;
-use scene::{Rendu, Scene};
+use scene::{Decor, Rendu, Scene};
 use texte::Lettres;
 use ui::{Etat, Ui};
 
@@ -29,9 +29,9 @@ pub struct Vue {
 }
 
 impl Vue {
-    pub fn nouvelle(mut gpu: Box<dyn Gpu>) -> Vue {
+    pub fn nouvelle(mut gpu: Box<dyn Gpu>, decors: &'static [Decor]) -> Vue {
         let g = &mut *gpu;
-        let (scene, lettres, interface) = (Scene::nouvelle(g), Lettres::nouvelles(g), g.programme(nuanceurs::INTERFACE));
+        let (scene, lettres, interface) = (Scene::nouvelle(g, decors), Lettres::nouvelles(g), g.programme(nuanceurs::INTERFACE));
         Vue { scene, lettres, interface, ui: Ui::nouvelle(), gpu, finesse: 1.0, lent: 0.0, film: None }
     }
 

@@ -69,7 +69,7 @@ impl Fenetre {
                 let _ = AdjustWindowRectEx(&mut r, style, false, WINDOW_EX_STYLE(0));
                 let (bl, bh) = ((r.right - r.left) - l, (r.bottom - r.top) - h);
                 // grande, mais avec le bureau visible autour
-                let k = ((el * 84 / 100 - bl) as f32 / l as f32).min((eh * 90 / 100 - bh) as f32 / h as f32);
+                let k = ((el as f32 * H::PART.0 - bl as f32) / l as f32).min((eh as f32 * H::PART.1 - bh as f32) / h as f32).max((900 - bl) as f32 / l as f32);
                 let (l, h) = ((l as f32 * k) as i32 + bl, (h as f32 * k) as i32 + bh);
                 (x, y) = (m.rcWork.left + (el - l) / 2, m.rcWork.top + (eh - h) / 2);
                 r = RECT { left: 0, top: 0, right: l, bottom: h };
@@ -142,7 +142,7 @@ fn touche(l: LPARAM, w: WPARAM, bas: bool) -> Option<Entree> {
     if let Some(k) = super::PIANO.iter().position(|c| *c == code) && (!ctrl || !bas) { return (!repete || !bas).then_some(Entree::Piano(k as u8, bas)); }
     if !bas || (repete && w.0 != VK_LEFT.0 as usize && w.0 != VK_RIGHT.0 as usize) { return None; }
     let r = match (VIRTUAL_KEY(w.0 as u16), ctrl) {
-        (VK_SPACE, _) => Raccourci::Espace,
+        (VK_SPACE | VK_RETURN, _) => Raccourci::Espace,
         (VK_ESCAPE, _) => Raccourci::Echap,
         (VK_LEFT | VK_DOWN, _) => Raccourci::Octave(-1),
         (VK_RIGHT | VK_UP, _) => Raccourci::Octave(1),

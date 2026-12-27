@@ -1,0 +1,11 @@
+# « Désinstaller » : la question, la nuit qui tombe. PM_ESSAI : le dossier où il travaille
+taille 1200 675
+langue en
+attends 2500
+capture @retire_1.png
+touche espace
+attends_pose
+attends 1000
+capture @retire_2.png
+attends 6000
+capture @retire_3.png

@@ -1,7 +1,9 @@
 //! Les gestes entrent, une image sort. Le même code pour l'app, le plugin, Windows, Mac et les scénarios.
+use crate::app::App;
 use crate::son::{Commun, Ev, Vu};
 use crate::vue::Vue;
 use crate::vue::gpu::{Gpu, Tex};
+use crate::vue::scene::{DECORS, Decor};
 use crate::vue::ui::{Etat, Fait, Format, Panneau, Souris};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -26,7 +28,15 @@ pub enum Entree {
 }
 
 pub trait Hote {
+    /// Les paysages qu'il emporte.
+    const DECORS: &'static [Decor] = &DECORS;
+    /// Part de l'écran que prend sa fenêtre, en largeur et en hauteur.
+    const PART: (f32, f32) = (0.84, 0.90);
     fn commun(&self) -> Arc<Commun>;
+    /// L'app, pour les scénarios : elle seule a des exports et un clavier.
+    fn app(&mut self) -> Option<&mut App> { None }
+    /// L'installeur est au travail, pour les scénarios.
+    fn occupe(&self) -> bool { false }
     fn fait(&mut self, f: Fait);
     fn fichier(&mut self, _: PathBuf) {}
     fn dossier(&mut self, _: PathBuf) {}
@@ -39,10 +49,10 @@ pub trait Hote {
 pub struct Boucle<H: Hote> { pub vue: Vue, pub hote: H, pub taille: (u32, u32), commun: Arc<Commun>, piano: [Option<u8>; 24], vus: Vec<Vu> }
 
 impl<H: Hote> Boucle<H> {
-    pub fn nouvelle(gpu: Box<dyn Gpu>, hote: H, taille: (u32, u32)) -> Boucle<H> { Boucle { vue: Vue::nouvelle(gpu), commun: hote.commun(), hote, taille, piano: [None; 24], vus: Vec::new() } }
+    pub fn nouvelle(gpu: Box<dyn Gpu>, hote: H, taille: (u32, u32)) -> Boucle<H> { Boucle { vue: Vue::nouvelle(gpu, H::DECORS), commun: hote.commun(), hote, taille, piano: [None; 24], vus: Vec::new() } }
 
     /// La carte graphique a disparu (mise à jour, veille) : on refait tout, l'interface garde sa place.
-    pub fn repare(&mut self, gpu: Box<dyn Gpu>) { let ui = std::mem::take(&mut self.vue.ui); self.vue = Vue::nouvelle(gpu); self.vue.ui = ui; }
+    pub fn repare(&mut self, gpu: Box<dyn Gpu>) { let ui = std::mem::take(&mut self.vue.ui); self.vue = Vue::nouvelle(gpu, H::DECORS); self.vue.ui = ui; }
 
     pub fn entree(&mut self, e: Entree) {
         let faits = match e {

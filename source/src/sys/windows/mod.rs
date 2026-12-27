@@ -2,13 +2,14 @@
 pub mod fenetre;
 mod film;
 mod midi;
+pub mod pose;
 pub(crate) mod son;
 pub use fenetre::Fenetre;
 pub use film::Film;
 pub use midi::Midi;
 
 use crate::app::App;
-use crate::boucle::{Boucle, Entree};
+use crate::boucle::{Boucle, Entree, Hote};
 use crate::vue::d3d11::D3d11;
 use crate::vue::gpu::Gpu;
 use std::path::{Path, PathBuf};
@@ -20,7 +21,7 @@ use windows::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetP
 use windows::Win32::UI::Input::KeyboardAndMouse::{MAPVK_VK_TO_CHAR, MAPVK_VSC_TO_VK_EX, MapVirtualKeyW};
 use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
 use windows::Win32::UI::Shell::*;
-use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, SW_SHOWNORMAL};
+use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, SW_SHOWNORMAL, WM_CLOSE};
 use windows::core::{GUID, HSTRING, w};
 
 /// Le genre de fenêtre qu'un hôte VST3 nous donne.
@@ -86,11 +87,19 @@ fn boite(parent: HWND, fr: bool, dossier: bool) -> Option<Entree> {
 pub fn carte() -> Result<Box<dyn Gpu>, String> { D3d11::nouveau(None).map(|g| Box::new(g) as Box<dyn Gpu>).map_err(|e| e.message()) }
 
 /// `fichier` : un MIDI glissé sur l'icône.
-pub fn app(fichier: Option<PathBuf>) {
+pub fn app(fichier: Option<PathBuf>) { seule(App::lance, |b| if let Some(f) = fichier { b.entree(Entree::Fichier(f)); }, |mut b| b.hote.range()); }
+
+/// Une vraie fenêtre, jusqu'à ce que la personne la ferme.
+pub fn seule<H: Hote + Send + 'static>(hote: impl FnOnce() -> H, avant: impl FnOnce(&mut Boucle<H>) + Send + 'static, apres: impl FnOnce(Boucle<H>) + Send + 'static) {
     unsafe {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
     }
-    let f = fenetre::Fenetre::ouvre(None, 1600, 900, App::lance(), Box::new(|| {}), |b| if let Some(f) = fichier { b.entree(Entree::Fichier(f)); }, |mut b: Boucle<App>| b.hote.range());
+    let f = fenetre::Fenetre::ouvre(None, 1600, 900, hote(), Box::new(|| {}), avant, apres);
     if let Ok(f) = f { FENETRE.store(f.hwnd.0 as isize, Relaxed); f.attend(); FENETRE.store(0, Relaxed); }
+}
+/// Ferme la fenêtre, comme avec sa croix.
+pub fn quitte() {
+    let f = FENETRE.load(Relaxed);
+    if f != 0 { unsafe { let _ = PostMessageW(Some(HWND(f as _)), WM_CLOSE, WPARAM(0), LPARAM(0)); } }
 }

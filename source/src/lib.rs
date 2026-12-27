@@ -4,6 +4,7 @@ pub mod boucle;
 pub mod midi;
 pub mod params;
 pub mod plugin;
+pub mod pose;
 pub mod son;
 pub mod sys;
 pub mod vue;

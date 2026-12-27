@@ -9,7 +9,7 @@ V="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
 T="${CARGO_TARGET_DIR:-target}"; P="$(mktemp -d)"; trap 'rm -rf "$P"' EXIT
 
 rustup target add aarch64-apple-darwin x86_64-apple-darwin
-cargo build --release --locked --lib --bin PeaceMelody --target aarch64-apple-darwin --target x86_64-apple-darwin
+cargo build --release --locked --lib --bins --target aarch64-apple-darwin --target x86_64-apple-darwin
 
 # paquet : dossier, nom du programme, fiche, fichier construit, genre
 paquet() {
@@ -40,12 +40,20 @@ signe "$A/Peace Melody.app"
 sed "s/@VERSION@/$V/g" "installateur/mac/Lisez-moi app.txt" > "$A/Lisez-moi.txt"; cp installateur/Licences.txt "$A/"
 chmod 644 "$A"/*.txt
 
-D="$P/plugin/Peace Melody plugin"; B="$D/VST3/Peace Melody.vst3"
+D="$P/plugin/Peace Melody plugin"; B="$P/vst3/Peace Melody.vst3"; mkdir -p "$D"
 paquet "$B" "Peace Melody" plugin.plist libpeace_melody.dylib BNDL
 install_name_tool -id "@rpath/Peace Melody" "$B/Contents/MacOS/Peace Melody"
 signe "$B"
-sed "s/@VERSION@/$V/g" installateur/mac/Lisez-moi.txt > "$D/Lisez-moi.txt"; cp installateur/mac/*.command installateur/Licences.txt "$D/"
-chmod 755 "$D"/*.command; chmod 644 "$D"/*.txt
+# l'installeur porte le plugin en lui ; le même programme sans le plugin ne sait que retirer
+for n in Installer Désinstaller; do
+  I="$D/$n.app"; paquet "$I" Installer installeur.plist Installer APPL
+  mkdir -p "$I/Contents/Resources"; cp assets/icone.icns "$I/Contents/Resources/"
+  if [ $n = Installer ]; then ditto "$B" "$I/Contents/Resources/Peace Melody.vst3"; id=installer; else id=uninstaller; fi
+  sed -i '' "s/@ID@/$id/" "$I/Contents/Info.plist"
+  signe "$I"
+done
+sed "s/@VERSION@/$V/g" installateur/mac/Lisez-moi.txt > "$D/Lisez-moi.txt"; cp installateur/Licences.txt "$D/"
+chmod 644 "$D"/*.txt
 
 zippe "$P/app" "$S/PeaceMelody_Mac.zip"
 zippe "$P/plugin" "$S/PeaceMelody_Plugin_Mac.zip"

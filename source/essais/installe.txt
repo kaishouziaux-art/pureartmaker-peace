@@ -1,0 +1,16 @@
+# L'installeur : la demande, le lever du soleil, les étapes. PM_ESSAI : le dossier où il travaille
+taille 1200 675
+langue en
+attends 2500
+capture @installe_1.png
+touche espace
+attends 700
+capture @installe_2.png
+attends 1700
+capture @installe_3.png
+attends_pose
+attends 6000
+capture @installe_4.png
+langue fr
+attends 1500
+capture @installe_5.png

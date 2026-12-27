@@ -7,7 +7,7 @@ use crate::son::{Commun, Quoi, Vu};
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::mpsc::{Receiver, channel};
 
-struct Decor {
+pub struct Decor {
     photo: &'static [u8],
     masque: &'static [u8],
     ciel: &'static [u8],
@@ -40,8 +40,11 @@ const fn decor([photo, masque, ciel]: [&'static [u8]; 3]) -> Decor {
     }
 }
 
-static DECORS: [Decor; 8] = [
-    Decor { centre: [0.50, 0.45], soleil: [0.56, 0.40, 0.42], couleur: [1.0, 0.88, 0.62], brume: [0.85, 0.80, 0.55, 0.05], note: [1.0, 0.75, 0.95], ouverture: 0.84, teinte: [1.03, 1.0, 0.86, 1.25], ..decor(images!("clearing")) },
+const CLAIRIERE: Decor = Decor { centre: [0.50, 0.45], soleil: [0.56, 0.40, 0.42], couleur: [1.0, 0.88, 0.62], brume: [0.85, 0.80, 0.55, 0.05], note: [1.0, 0.75, 0.95], ouverture: 0.84, teinte: [1.03, 1.0, 0.86, 1.25], ..decor(images!("clearing")) };
+/// L'installeur n'emporte que la clairière.
+pub static CLAIRIERE_SEULE: [Decor; 1] = [CLAIRIERE];
+pub static DECORS: [Decor; 8] = [
+    CLAIRIERE,
     Decor { centre: [0.58, 0.55], soleil: [0.64, 0.455, 0.9], couleur: [1.0, 0.66, 0.34], brume: [0.95, 0.62, 0.40, 0.20], note: [1.0, 0.72, 0.30], ouverture: 1.10, teinte: [1.10, 0.96, 0.78, 1.35], ..decor(images!("dawn")) },
     Decor { centre: [0.52, 0.53], soleil: [0.58, 0.10, 0.20], couleur: [0.85, 1.0, 0.95], brume: [0.30, 0.46, 0.44, 0.0], courant: [0.0, 0.075, 0.85, 0.9], note: [0.55, 1.0, 0.95], ouverture: 1.55, teinte: [0.86, 1.03, 1.02, 1.30], horizon: 0.55, eau: [0.24, 0.95, 0.67, 0.80], ..decor(images!("spring")) },
     Decor { centre: [0.55, 0.47], soleil: [0.45, 0.30, 0.10], couleur: [0.85, 0.95, 1.0], brume: [0.62, 0.70, 0.70, 0.75], note: [1.0, 0.70, 0.34], lueur: [13.0, 0.008, 1.5, 1.6], ouverture: 0.62, teinte: [0.86, 0.98, 1.08, 1.30], ..decor(images!("mist")) },
@@ -111,6 +114,7 @@ struct Progs { scene: Prog, eclats: Prog, reduit: Prog, monte: Prog, rayons: Pro
 pub struct Rendu { pub image: Tex, pub flou: Tex, pub petit: Tex, pub bruit: Tex }
 
 pub struct Scene {
+    decors: &'static [Decor],
     progs: Progs,
     bruit: Tex,
     photo: Tex,
@@ -153,18 +157,19 @@ pub struct Scene {
 }
 
 impl Scene {
-    pub fn nouvelle(gpu: &mut dyn Gpu) -> Scene {
+    pub fn nouvelle(gpu: &mut dyn Gpu, decors: &'static [Decor]) -> Scene {
         let progs = Progs { scene: gpu.programme(nu::SCENE), eclats: gpu.programme(nu::ECLATS), reduit: gpu.programme(nu::REDUIT), monte: gpu.programme(nu::MONTE), rayons: gpu.programme(nu::RAYONS), coulure: gpu.programme(nu::COULURE), fin: gpu.programme(nu::FINAL) };
         let bruit = gpu.texture(256, 256, Format::Rgba8, false, true, Some(&image_bruit()));
         let gris = gpu.texture(1, 1, Format::Rgba8, false, false, Some(&[90, 90, 90, 255]));
         let noir = gpu.texture(1, 1, Format::Rgba8, false, false, Some(&[0, 0, 0, 255]));
         Scene {
-            progs, bruit, photo: gris, masque: noir, dim_photo: (4, 3), cibles: None, rx: None, pretes: None, lieu: 8, vise: 8, flash: 1.0, temps: 0.0, vent: 0.0, camera: [0.0; 2], regard: [0.0; 2], regard_doux: [0.0; 2],
+            decors, progs, bruit, photo: gris, masque: noir, dim_photo: (4, 3), cibles: None, rx: None, pretes: None, lieu: 8, vise: 8, flash: 1.0, temps: 0.0, vent: 0.0, camera: [0.0; 2], regard: [0.0; 2], regard_doux: [0.0; 2],
             touches: [0.0; 128], tenues: [false; 128], age: [0.0; 128], eclats: Vec::new(), lueurs: Vec::new(), perles: Vec::new(), ronds: [[0.0; 4]; 8], rond: 0, energie: 0.0, graves: 0.0, eveil: 0.0, battement: 0.0, rafale: 0.12,
             p: std::array::from_fn(|i| LISTE[i].defaut), h: 0x9E37_79B9, reste: [0.0; 4], ombre: [0.0; 4], bas: 0.0, u: [[0.0; 4]; U],
         }
     }
 
+    fn decor(&self) -> &'static Decor { &self.decors[self.lieu.min(self.decors.len() - 1)] }
     fn r(&mut self) -> f32 { crate::son::voix::bruit(&mut self.h) * 0.5 + 0.5 }
     fn e(&mut self, a: f32, b: f32) -> f32 { a + (b - a) * self.r() }
 
@@ -173,8 +178,8 @@ impl Scene {
         if self.vise == lieu { return; }
         self.vise = lieu;
         self.pretes = None;
+        let d = &self.decors[lieu];
         let charge = move || {
-            let d = &DECORS[lieu];
             let mut masque = decode(d.masque);
             for (m, c) in masque.2.chunks_exact_mut(4).zip(decode(d.ciel).2.chunks_exact(4)) { m[3] = c[0]; }
             Images { lieu, photo: decode(d.photo), masque }
@@ -191,7 +196,7 @@ impl Scene {
     /// Une note naît : chaque lieu la montre autrement.
     fn nait(&mut self, t: u8, vel: f32) {
         let (x, f) = (x_touche(t), 0.35 + 0.65 * vel);
-        let d = &DECORS[self.lieu.min(7)];
+        let d = self.decor();
         (self.tenues[t as usize], self.age[t as usize]) = (true, 0.0);
         self.touches[t as usize] = f;
         self.energie = (self.energie + 0.35 * f).min(1.0);
@@ -245,7 +250,7 @@ impl Scene {
     }
 
     /// Couleur des notes du lieu.
-    pub fn note(&self) -> [f32; 3] { DECORS[self.lieu.min(7)].note }
+    pub fn note(&self) -> [f32; 3] { self.decor().note }
 
     /// Point de la photo vers l'écran.
     fn ecran(&self, u: f32, v: f32) -> (f32, f32) { let c = self.u[6]; (((u - c[2]) / c[0] - 0.5) / 0.955 + 0.5, ((v - c[3]) / c[1] - 0.5) / 0.955 + 0.5) }
@@ -305,7 +310,7 @@ impl Scene {
 
     fn goutte(&mut self, pan: f32, f: f32) {
         let x = pan * 0.5 + 0.5;
-        let e = DECORS[self.lieu.min(7)].eau;
+        let e = self.decor().eau;
         if e[1] > 0.0 {
             let v = self.e(e[2], e[3]);
             self.rond(e[0] + (e[1] - e[0]) * x, v, f * 0.55);
@@ -343,7 +348,7 @@ impl Scene {
             self.reste[k] += d * dt;
             while self.reste[k] >= 1.0 {
                 self.reste[k] -= 1.0;
-                let s = DECORS[lieu].couleur;
+                let s = self.decor().couleur;
                 let e = match k {
                     0 => { let f = self.e(0.25, 0.8); Eclat { genre: 0, x: self.r() * 1.1 - 0.05, y: self.e(0.15, 0.9), vx: self.e(-0.01, 0.02), vy: self.e(-0.018, 0.006), vie: self.e(4.0, 9.0), taille: self.e(0.002, 0.007), prof: self.e(0.4, 1.2), c: [s[0] * f, s[1] * f, s[2] * f, 0.0], graine: self.r(), t: 0.0 } }
                     1 => { let z = self.r(); Eclat { genre: 1, x: self.r() * 1.2 - 0.1, y: -0.12, vx: 0.02 + 0.08 * rafale * vent, vy: 1.25 + 0.9 * z, vie: 1.1, taille: 0.030 + 0.050 * z, prof: 0.25 + 0.9 * z, c: { let f = (0.10 + 0.20 * z) * (1.0 - 0.8 * nuit); [f * 0.9, f, f, 0.0] }, graine: z, t: 0.0 } }
@@ -440,7 +445,7 @@ impl Scene {
     }
 
     fn uniformes(&mut self, l: u32, h: u32) {
-        let (d, p) = (&DECORS[self.lieu.min(7)], &self.p);
+        let (d, p) = (self.decor(), &self.p);
         let asp = l as f32 / h as f32;
         let photo = self.dim_photo.0 as f32 / self.dim_photo.1 as f32;
         let e = if asp > photo { [1.0, photo / asp] } else { [asp / photo, 1.0] };
@@ -510,7 +515,7 @@ impl Scene {
             // une boule de lumière au-dessus du lac, et son reflet
             let f = self.touches[n] * self.ouvre(n);
             if f < 0.01 { continue; }
-            let e = DECORS[6].eau;
+            let e = self.decor().eau;
             let u = e[0] + (e[1] - e[0]) * x_touche(n as u8);
             let (x, y) = self.ecran(u, 0.512);
             let haut = 0.018 + 0.13 * ((n as f32 - 36.0) / 60.0).clamp(0.0, 1.0);
@@ -525,7 +530,8 @@ impl Scene {
 
     /// Les gouttes posées sur l'objectif, à dessiner par-dessus l'image finie avec le nuanceur de l'interface.
     pub fn sur_objectif(&self, l: f32, h: f32) -> Vec<Forme> {
-        let c = DECORS[4].note;
+        // la couleur des notes sous la pluie
+        let c = [0.70, 1.0, 0.80];
         self.perles.iter().filter(|p| p.t > 0.0).map(|p| {
             let r = p.r * h * (1.0 - (-p.t * 30.0).exp() * 0.75) * (1.0 + 0.25 * (-p.t * 9.0).exp() * (p.t * 55.0).sin());
             let a = ((p.vie - p.t) / 0.7).min(1.0);

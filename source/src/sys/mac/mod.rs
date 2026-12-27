@@ -2,13 +2,14 @@
 mod fenetre;
 mod film;
 mod midi;
+pub mod pose;
 pub(crate) mod son;
 pub use fenetre::Fenetre;
 pub use film::Film;
 pub use midi::Midi;
 
 use crate::app::{App, langue};
-use crate::boucle::{Boucle, Entree};
+use crate::boucle::{Boucle, Entree, Hote};
 use crate::vue::gpu::Gpu;
 use crate::vue::metal::Metal;
 use block2::RcBlock;
@@ -96,21 +97,21 @@ fn choisit(dossier: bool) {
 /// Une carte graphique sans fenêtre, pour exporter.
 pub fn carte() -> Result<Box<dyn Gpu>, String> { Metal::nouveau(None).map(|g| Box::new(g) as Box<dyn Gpu>) }
 
-fn menu(m: MainThreadMarker, a: &NSApplication, fr: bool) {
+/// `midi` : l'app ouvre des fichiers MIDI et exporte, l'installeur non.
+fn menu(m: MainThreadMarker, a: &NSApplication, fr: bool, midi: bool) {
     let ligne = |en: &str, francais: &str, action: Sel, touche: &str| unsafe { NSMenuItem::initWithTitle_action_keyEquivalent(NSMenuItem::alloc(m), &NSString::from_str(if fr { francais } else { en }), Some(action), &NSString::from_str(touche)) };
     let plein = ligne("Enter Full Screen", "Plein écran", sel!(toggleFullScreen:), "f");
     plein.setKeyEquivalentModifierMask(NSEventModifierFlags::Command | NSEventModifierFlags::Control);
     let barre = NSMenu::new(m);
+    let mut fichier = vec![ligne("Close", "Fermer", sel!(performClose:), "w")];
+    if midi { fichier.splice(..0, [ligne("Open MIDI File…", "Ouvrir un fichier MIDI…", sel!(ouvreMidi:), "o"), ligne("Export…", "Exporter…", sel!(exporte:), "e"), NSMenuItem::separatorItem(m)]); }
     for (titre, lignes) in [
         ("Peace Melody", vec![
             ligne("About Peace Melody", "À propos de Peace Melody", sel!(orderFrontStandardAboutPanel:), ""), NSMenuItem::separatorItem(m),
             ligne("Hide Peace Melody", "Masquer Peace Melody", sel!(hide:), "h"), NSMenuItem::separatorItem(m),
             ligne("Quit Peace Melody", "Quitter Peace Melody", sel!(terminate:), "q"),
         ]),
-        (if fr { "Fichier" } else { "File" }, vec![
-            ligne("Open MIDI File…", "Ouvrir un fichier MIDI…", sel!(ouvreMidi:), "o"), ligne("Export…", "Exporter…", sel!(exporte:), "e"), NSMenuItem::separatorItem(m),
-            ligne("Close", "Fermer", sel!(performClose:), "w"),
-        ]),
+        (if fr { "Fichier" } else { "File" }, fichier),
         (if fr { "Fenêtre" } else { "Window" }, vec![ligne("Minimize", "Placer dans le Dock", sel!(performMiniaturize:), "m"), plein]),
     ] {
         let sous = NSMenu::initWithTitle(NSMenu::alloc(m), &NSString::from_str(titre));
@@ -123,22 +124,29 @@ fn menu(m: MainThreadMarker, a: &NSApplication, fr: bool) {
 }
 
 /// `fichier` : un MIDI donné au lancement.
-pub fn app(fichier: Option<PathBuf>) {
+pub fn app(fichier: Option<PathBuf>) { ouvre(true, App::lance, |b| if let Some(f) = fichier { b.entree(Entree::Fichier(f)); }, |mut b| b.hote.range()); }
+
+/// Une vraie fenêtre, jusqu'à ce que la personne la ferme.
+pub fn seule<H: Hote + Send + 'static>(hote: impl FnOnce() -> H, avant: impl FnOnce(&mut Boucle<H>) + Send + 'static, apres: impl FnOnce(Boucle<H>) + Send + 'static) { ouvre(false, hote, avant, apres); }
+
+fn ouvre<H: Hote + Send + 'static>(midi: bool, hote: impl FnOnce() -> H, avant: impl FnOnce(&mut Boucle<H>) + Send + 'static, apres: impl FnOnce(Boucle<H>) + Send + 'static) {
     let Some(m) = MainThreadMarker::new() else { return };
     let a = NSApplication::sharedApplication(m);
     a.setActivationPolicy(NSApplicationActivationPolicy::Regular);
-    menu(m, &a, langue());
+    menu(m, &a, langue(), midi);
     // le Mac ne doit pas endormir la musique ni un export quand la fenêtre est cachée
     let _eveil = NSProcessInfo::processInfo().beginActivityWithOptions_reason(NSActivityOptions::UserInitiatedAllowingIdleSystemSleep | NSActivityOptions::LatencyCritical, ns_string!("Music"));
-    let f = Fenetre::ouvre(None, 1600, 900, App::lance(), Box::new(|| {}), |b| if let Some(f) = fichier { b.entree(Entree::Fichier(f)); }, |mut b: Boucle<App>| b.hote.range());
-    let Some(f) = f else { return };
+    let Some(f) = Fenetre::ouvre(None, 1600, 900, hote(), Box::new(|| {}), avant, apres) else { return };
     unsafe { let _: () = msg_send![&a, setDelegate: &*f.vue]; }
     FENETRE.set(Some(f));
     a.run();
 }
 
+/// Ferme la fenêtre, comme avec sa croix.
+pub fn quitte() { DispatchQueue::main().exec_async(|| if let Some(m) = MainThreadMarker::new() { NSApplication::sharedApplication(m).terminate(None) }); }
+
 /// Le Mac quitte l'app sans revenir ici : on range tout avant.
-fn quitte() { drop(FENETRE.take()); }
+fn range() { drop(FENETRE.take()); }
 
 /// Pas de carte graphique : on le dit, puis on ferme.
 fn sans_carte() {

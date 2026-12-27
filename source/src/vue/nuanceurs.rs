@@ -317,7 +317,7 @@ vec4 peint(vec2 p, vec2 q, vec4 r, vec4 a, vec4 b, vec4 c, vec4 d) {
         if (c.y > 0.0) f *= smoothstep(-c.y - 0.6, -c.y + 0.6, e);
         return vec4(b.rgb, 1.0) * f * b.a;
     }
-    if (g < 2.5) {                /* brin d'herbe : c = courbure, largeur, valeur, survol */
+    if (g < 2.5) {                /* brin d'herbe : c = courbure, largeur, valeur, survol. d.y : fondu de la lumiere */
         float h = (1.0 - q.y) * 0.5, H = r.w * 2.0;
         float cx = c.x * h * h + sin(h * 5.0 + d.x) * c.y * 0.25;
         float pente = (2.0 * c.x * h + 5.0 * cos(h * 5.0 + d.x) * c.y * 0.25) / H;
@@ -327,7 +327,7 @@ vec4 peint(vec2 p, vec2 q, vec4 r, vec4 a, vec4 b, vec4 c, vec4 d) {
         float cote = e / larg;
         vec3 am = ambiance(p);
         float jour = 0.30 + 0.85 * min(lum(am) * 1.7, 1.0);
-        float plein = 1.0 - smoothstep(c.z - 0.012, c.z + 0.012, h);
+        float plein = 1.0 - smoothstep(c.z - 0.012 - d.y, c.z + 0.012 + d.y, h);
         vec3 sombre = vec3(0.075, 0.150, 0.045), clair = vec3(0.60, 0.86, 0.22);
         vec3 t = mix(sombre, clair, plein * (0.72 + 0.28 * h) + 0.10 * c.w);
         t *= 0.78 + 0.30 * cote * (cote > 0.0 ? 1.0 : 0.35) + 0.06 * sin(cote * 19.0);

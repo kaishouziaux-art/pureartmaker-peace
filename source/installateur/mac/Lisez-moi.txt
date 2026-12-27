@@ -8,34 +8,36 @@ Un synthé dans la forêt : 8 lieux, 8 sons, des oiseaux qui chantent juste.
 
 INSTALLER
 
-1. Double-clique sur le fichier zip : il en sort un dossier. Garde-le entier.
-2. Ferme tes logiciels de musique.
-3. Double-clique sur « Installer.command ».
+1. Double-clique sur le fichier zip : il en sort un dossier.
+2. Double-clique sur « Installer ».
+3. Clique sur la goutte de rosée, et donne ton mot de passe ou ton empreinte.
+4. La goutte monte et le soleil se lève : c'est installé. La fenêtre te dit
+   quoi faire dans ton logiciel de musique.
 
-Le Mac refuse la première fois, parce que le plugin n'a pas de signature
-payante d'Apple. C'est normal :
+Le Mac refuse d'ouvrir « Installer » la première fois, parce qu'il n'a pas de
+signature payante d'Apple. C'est normal :
 
    a. Clique sur « Terminé » (surtout pas « Placer dans la corbeille »).
    b. Ouvre Réglages Système > Confidentialité et sécurité, descends en bas,
-      et clique sur « Ouvrir quand même » à côté de « Installer.command ».
-   c. Donne ton mot de passe ou ton empreinte : l'installation démarre.
+      et clique sur « Ouvrir quand même » à côté de « Installer ».
+   c. Donne ton mot de passe ou ton empreinte : la forêt s'ouvre.
 
 Si ça bloque encore, ce chemin marche toujours :
 
    a. Ouvre l'application Terminal.
-   b. Tape   bash   puis un espace.
-   c. Glisse « Installer.command » dans la fenêtre du Terminal.
-   d. Appuie sur Entrée.
-
-Si le Mac demande si le Terminal peut lire tes Téléchargements, réponds Oui.
+   b. Tape   xattr -cr   puis un espace.
+   c. Glisse « Installer » dans la fenêtre du Terminal.
+   d. Appuie sur Entrée, puis double-clique à nouveau sur « Installer ».
 
 
 OÙ LE TROUVER
 
-FL Studio         Options > Manage plugins > Find installed plugins.
-                  Puis clique sur le + du Channel Rack et prends Peace Melody.
-Ableton Live      Live > Réglages > Plug-ins : active les dossiers système VST3.
-                  Puis glisse Peace Melody sur une piste MIDI.
+FL Studio         Options > Manage plugins > Find installed plugins. Clique
+                  sur l'étoile à côté de Peace Melody : il est maintenant
+                  dans le + du Channel Rack.
+Ableton Live      Live > Réglages > Plug-ins : active les dossiers système VST3
+                  et relance la recherche. Puis glisse Peace Melody sur une
+                  piste MIDI.
 Les autres        Cubase, Studio One, Bitwig, REAPER… : tout logiciel de
                   musique qui lit les instruments VST3.
                   Logic Pro et GarageBand n'en lisent pas : le plugin n'y
@@ -84,7 +86,7 @@ DANS FL STUDIO
 
 RETIRER
 
-« Désinstaller.command », de la même façon que l'installation.
+« Désinstaller », de la même façon que l'installation.
 
 
 macOS 11 ou plus récent, Mac Apple (M1 et suivants) ou Intel. Rien d'autre
@@ -101,34 +103,35 @@ A synth in the forest: 8 places, 8 sounds, and birds that sing in tune.
 
 INSTALL
 
-1. Double-click the zip file: a folder comes out. Keep it whole.
-2. Close your music software.
-3. Double-click "Installer.command".
+1. Double-click the zip file: a folder comes out.
+2. Double-click "Installer".
+3. Click the dew drop, and give your password or your fingerprint.
+4. The drop climbs and the sun rises: it is installed. The window tells you
+   what to do in your music software.
 
-The Mac refuses the first time, because the plugin has no paid Apple
-signature. This is normal:
+The Mac refuses to open "Installer" the first time, because it has no paid
+Apple signature. This is normal:
 
    a. Click "Done" (do not click "Move to Trash").
    b. Open System Settings > Privacy & Security, scroll down, and click
-      "Open Anyway" next to "Installer.command".
-   c. Give your password or your fingerprint: the installation starts.
+      "Open Anyway" next to "Installer".
+   c. Give your password or your fingerprint: the forest opens.
 
 Still blocked? This way always works:
 
    a. Open the Terminal app.
-   b. Type   bash   then a space.
-   c. Drop "Installer.command" into the Terminal window.
-   d. Press Return.
-
-If the Mac asks whether Terminal may read your Downloads, answer Yes.
+   b. Type   xattr -cr   then a space.
+   c. Drop "Installer" into the Terminal window.
+   d. Press Return, then double-click "Installer" again.
 
 
 WHERE TO FIND IT
 
-FL Studio         Options > Manage plugins > Find installed plugins.
-                  Then click the + of the Channel Rack and pick Peace Melody.
-Ableton Live      Live > Settings > Plug-ins: turn on the VST3 system folders.
-                  Then drop Peace Melody on a MIDI track.
+FL Studio         Options > Manage plugins > Find installed plugins. Click
+                  the star next to Peace Melody: it is now under the + of the
+                  Channel Rack.
+Ableton Live      Live > Settings > Plug-Ins: turn on the VST3 system folders
+                  and rescan. Then drop Peace Melody on a MIDI track.
 Others            Cubase, Studio One, Bitwig, REAPER...: any music software
                   that reads VST3 instruments.
                   Logic Pro and GarageBand do not read them: the plugin does
@@ -177,7 +180,7 @@ IN FL STUDIO
 
 REMOVE
 
-"Désinstaller.command", in the same way as the installation.
+"Désinstaller", in the same way as the installation.
 
 
 macOS 11 or later, Apple Mac (M1 and later) or Intel. Nothing else to

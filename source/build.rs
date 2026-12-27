@@ -52,7 +52,7 @@ fn main() {
     println!("cargo:rerun-if-changed=assets/icone.ico");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") { return; }
     let dossier = std::env::var("OUT_DIR").unwrap();
-    for (nom, description, fichier, dll) in [("app", "Peace Melody", "PeaceMelody.exe", false), ("plugin", "Peace Melody VST3", "Peace Melody.vst3", true)] {
+    for (nom, description, fichier, dll) in [("PeaceMelody", "Peace Melody", "PeaceMelody.exe", false), ("Installer", "Peace Melody Installer", "Installer.exe", false), ("plugin", "Peace Melody VST3", "Peace Melody.vst3", true)] {
         let mut o = Vec::new();
         ajoute(&mut o, 0, 0, &[]);
         // la première ressource, vide, annonce un fichier 32 bits
@@ -75,7 +75,9 @@ fn main() {
         }
         let f = Path::new(&dossier).join(format!("{nom}.res"));
         std::fs::write(&f, o).unwrap();
-        println!("cargo:rustc-link-arg-{}={}", if dll { "cdylib" } else { "bins" }, f.display());
-        if !dll { println!("cargo:rustc-link-arg-bins=/MANIFEST:NO"); }
+        println!("cargo:rustc-link-arg-{}={}", if dll { "cdylib".into() } else { format!("bin={nom}") }, f.display());
     }
+    println!("cargo:rustc-link-arg-bins=/MANIFEST:NO");
+    // Windows ne prend ses DLL que dans son propre dossier, jamais une fausse posée à côté dans Téléchargements
+    println!("cargo:rustc-link-arg-bins=/DEPENDENTLOADFLAG:0x800");
 }
