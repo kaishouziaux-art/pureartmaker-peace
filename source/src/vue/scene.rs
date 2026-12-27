@@ -123,7 +123,7 @@ pub struct Scene {
     pub lieu: usize,
     vise: usize,
     /// Éblouissement pendant un changement de lieu, de 0 à 1.
-    flash: f32,
+    pub flash: f32,
     pub temps: f32,
     vent: f32,
     camera: [f32; 2],
@@ -146,7 +146,9 @@ pub struct Scene {
     p: [f32; N],
     h: u32,
     reste: [f32; 4],
+    /// Ombre sous les textes : à gauche, à droite, en bas, force. Et le bas du bloc de droite.
     pub ombre: [f32; 4],
+    pub bas: f32,
     pub u: Uniformes,
 }
 
@@ -159,7 +161,7 @@ impl Scene {
         Scene {
             progs, bruit, photo: gris, masque: noir, dim_photo: (4, 3), cibles: None, rx: None, pretes: None, lieu: 8, vise: 8, flash: 1.0, temps: 0.0, vent: 0.0, camera: [0.0; 2], regard: [0.0; 2], regard_doux: [0.0; 2],
             touches: [0.0; 128], tenues: [false; 128], age: [0.0; 128], eclats: Vec::new(), lueurs: Vec::new(), perles: Vec::new(), ronds: [[0.0; 4]; 8], rond: 0, energie: 0.0, graves: 0.0, eveil: 0.0, battement: 0.0, rafale: 0.12,
-            p: std::array::from_fn(|i| LISTE[i].defaut), h: 0x9E37_79B9, reste: [0.0; 4], ombre: [0.0; 4], u: [[0.0; 4]; U],
+            p: std::array::from_fn(|i| LISTE[i].defaut), h: 0x9E37_79B9, reste: [0.0; 4], ombre: [0.0; 4], bas: 0.0, u: [[0.0; 4]; U],
         }
     }
 
@@ -194,10 +196,13 @@ impl Scene {
         self.touches[t as usize] = f;
         self.energie = (self.energie + 0.35 * f).min(1.0);
         let c = d.note;
+        // Bloom : ce qui naît est plus grand et dure plus longtemps
+        let plus = self.au_dela(1);
+        let (long, grand) = (1.0 + 1.6 * plus, 1.0 + plus);
         match self.lieu {
             1 => for _ in 0..16 {
                 let (dx, v, s) = (self.e(-0.03, 0.03), self.e(0.05, 0.26), self.r());
-                let e = Eclat { genre: 0, x: x + dx, y: self.e(0.74, 0.86), vx: self.e(-0.02, 0.03), vy: -v, vie: self.e(2.2, 5.0), taille: 0.004 + 0.010 * s * s, prof: self.e(0.6, 1.1), c: [c[0] * f * 1.7, c[1] * f * 1.7, c[2] * f * 1.7, 0.0], graine: self.r(), t: 0.0 };
+                let e = Eclat { genre: 0, x: x + dx, y: self.e(0.74, 0.86), vx: self.e(-0.02, 0.03), vy: -v, vie: self.e(2.2, 5.0) * long, taille: (0.004 + 0.010 * s * s) * grand, prof: self.e(0.6, 1.1), c: [c[0] * f * 1.7, c[1] * f * 1.7, c[2] * f * 1.7, 0.0], graine: self.r(), t: 0.0 };
                 self.ajoute(e);
             },
             2 => {
@@ -206,7 +211,7 @@ impl Scene {
                 self.rond(u, v, f * 1.15);
                 let (sx, sy) = self.ecran(u, v);
                 for _ in 0..7 {
-                    let g = Eclat { genre: 4, x: sx + self.e(-0.03, 0.03), y: sy + self.e(-0.012, 0.012), vx: 0.0, vy: 0.0, vie: self.e(0.5, 1.6), taille: self.e(0.012, 0.034), prof: 1.2, c: [c[0] * 3.0 * f, c[1] * 3.0 * f, c[2] * 3.0 * f, 0.0], graine: self.r(), t: -self.e(0.0, 0.35) };
+                    let g = Eclat { genre: 4, x: sx + self.e(-0.03, 0.03), y: sy + self.e(-0.012, 0.012), vx: 0.0, vy: 0.0, vie: self.e(0.5, 1.6) * long, taille: self.e(0.012, 0.034) * grand, prof: 1.2, c: [c[0] * 3.0 * f, c[1] * 3.0 * f, c[2] * 3.0 * f, 0.0], graine: self.r(), t: -self.e(0.0, 0.35) };
                     self.ajoute(g);
                 }
             }
@@ -219,7 +224,7 @@ impl Scene {
             }
             4 => for k in 0..3 {
                 let gros = if k == 0 { 1.0 } else { 0.42 };
-                let p = Perle { x: x + self.e(-0.03, 0.03) * (1 + k) as f32 * 0.6, y: self.e(0.08, 0.62), r: gros * (0.012 + 0.026 * f * self.e(0.5, 1.0)), t: -0.05 * k as f32, vie: self.e(2.6, 6.0), v: 0.0, graine: self.e(0.0, 6.28) };
+                let p = Perle { x: x + self.e(-0.03, 0.03) * (1 + k) as f32 * 0.6, y: self.e(0.08, 0.62), r: gros * (0.012 + 0.026 * f * self.e(0.5, 1.0)) * (1.0 + 0.6 * plus), t: -0.05 * k as f32, vie: self.e(2.6, 6.0) * long, v: 0.0, graine: self.e(0.0, 6.28) };
                 if self.perles.len() < 80 { self.perles.push(p); }
             },
             6 => { let e = d.eau; let v = self.e(e[2], e[3]); self.rond(e[0] + (e[1] - e[0]) * x, v, f * 0.8); }
@@ -231,7 +236,7 @@ impl Scene {
                 let (sx, sy) = self.ecran(u, v);
                 for _ in 0..9 {
                     let k = self.e(0.6, 1.5);
-                    let g = Eclat { genre: 4, x: sx + self.e(-0.035, 0.035), y: sy + self.e(-0.01, 0.05), vx: 0.105 * k, vy: 0.052 * k, vie: self.e(0.9, 2.6), taille: self.e(0.010, 0.030), prof: 1.2, c: [c[0] * 3.2 * f, c[1] * 3.2 * f, c[2] * 3.2 * f, 0.0], graine: self.r(), t: -self.e(0.0, 0.25) };
+                    let g = Eclat { genre: 4, x: sx + self.e(-0.035, 0.035), y: sy + self.e(-0.01, 0.05), vx: 0.105 * k, vy: 0.052 * k, vie: self.e(0.9, 2.6) * long, taille: self.e(0.010, 0.030) * grand, prof: 1.2, c: [c[0] * 3.2 * f, c[1] * 3.2 * f, c[2] * 3.2 * f, 0.0], graine: self.r(), t: -self.e(0.0, 0.25) };
                     self.ajoute(g);
                 }
             }
@@ -275,20 +280,28 @@ impl Scene {
         }
         let lieu = self.lieu.min(7);
         let env = LIEUX[lieu].timbre.enveloppe;
+        let longue = 1.0 + 2.6 * self.au_dela(1);
         for t in 0..128 {
             self.age[t] += dt;
             // tant que la touche est tenue, on la voit, même si le son s'est éteint
             let but = if self.tenues[t] { (env.2 * 0.8).max(0.30) } else { 0.0 };
-            let tau = if self.tenues[t] { env.1.max(0.7) } else { env.3.max(0.22) };
+            let tau = if self.tenues[t] { env.1.max(0.7) } else { env.3.max(0.22) } * longue;
             self.touches[t] += (but - self.touches[t]).min(0.0) * lisse(tau);
         }
         self.particules(dt, rafale);
 
         // caméra tenue à la main, qui regarde un peu où va la souris
-        let (t, k) = (self.temps, 0.35 + 0.9 * self.p[DERIVE]);
+        let (t, k) = (self.temps, 0.35 + 0.9 * self.loin_du_depart(2));
         for i in 0..2 { self.regard_doux[i] += (self.regard[i] - self.regard_doux[i]) * lisse(0.5); }
         self.camera = [((t * 0.31).sin() * 0.6 + (t * 0.83 + 1.0).sin() * 0.25) * k + self.regard_doux[0] * 0.9, ((t * 0.27 + 2.0).sin() * 0.5 + (t * 0.71).sin() * 0.2) * k + self.regard_doux[1] * 0.6];
     }
+
+    /// Un brin d'herbe pour l'image. À son réglage de départ, le lieu garde son image ; plus on s'en éloigne, plus ça se voit.
+    fn loin_du_depart(&self, brin: usize) -> f32 { let (v, d) = (self.p[LUMIERE + brin], LIEUX[self.lieu.min(7)].depart[brin]); (v + 1.5 * (v - d)).max(0.0) }
+    /// De 0, au réglage de départ ou plus bas, à 1, tout en haut.
+    fn au_dela(&self, brin: usize) -> f32 { let d = LIEUX[self.lieu.min(7)].depart[brin]; ((self.p[LUMIERE + brin] - d) / (1.0 - d)).max(0.0) }
+    /// Avec Bloom, une note met le même temps à s'ouvrir à l'image que dans le son.
+    fn ouvre(&self, t: usize) -> f32 { let x = (self.age[t] / (3.0 * self.p[ECLOSION].powi(3)).max(0.01)).min(1.0); x * x * (3.0 - 2.0 * x) }
 
     fn goutte(&mut self, pan: f32, f: f32) {
         let x = pan * 0.5 + 0.5;
@@ -296,19 +309,21 @@ impl Scene {
         if e[1] > 0.0 {
             let v = self.e(e[2], e[3]);
             self.rond(e[0] + (e[1] - e[0]) * x, v, f * 0.55);
-        } else if self.lieu == 4 && self.perles.len() < 80 {
-            let p = Perle { x, y: self.e(0.05, 0.8), r: 0.005 + 0.010 * f, t: 0.0, vie: self.e(2.0, 6.0), v: 0.0, graine: self.e(0.0, 6.28) };
+        } else if self.perles.len() < 80 && (self.lieu == 4 || self.r() < self.au_dela(6)) {
+            // ailleurs, l'eau qu'on ajoute perle sur l'objectif
+            let p = Perle { x, y: self.e(0.05, 0.8), r: (0.005 + 0.010 * f) * if self.lieu == 4 { 1.0 } else { 2.0 }, t: 0.0, vie: self.e(2.0, 6.0), v: 0.0, graine: self.e(0.0, 6.28) };
             self.perles.push(p);
         }
     }
 
     fn oiseau(&mut self, pan: f32, f: f32) {
         // la nuit, on les entend sans les voir
-        if self.p[NUIT] > 0.45 || !matches!(self.lieu, 0 | 1 | 3 | 6 | 7) || self.r() > 0.6 { return; }
+        if self.p[NUIT] > 0.45 || !matches!(self.lieu, 0 | 1 | 3 | 6 | 7) || self.r() > 0.35 + self.p[OISEAUX] { return; }
         let sens = if pan > 0.0 { -1.0 } else { 1.0 };
-        let (y, v, taille) = (self.e(0.10, 0.34), self.e(0.05, 0.10), 0.006 + 0.010 * f);
-        for k in 0..1 + (self.r() * 2.9) as usize {
-            let e = Eclat { genre: 2, x: 0.5 - sens * (0.58 + 0.03 * k as f32), y: y + self.e(-0.03, 0.03), vx: sens * v * self.e(0.93, 1.07), vy: self.e(-0.012, 0.004), vie: 22.0, taille: taille * self.e(0.85, 1.1), prof: 0.10, c: [0.010, 0.014, 0.012, 0.92], graine: self.r(), t: -0.15 * k as f32 };
+        let (y, v, taille) = (self.e(0.10, 0.34), self.e(0.06, 0.13), 0.009 + 0.013 * f);
+        // plus Birds est haut, plus la bande est grande
+        for k in 0..1 + (self.r() * (1.5 + 5.0 * self.p[OISEAUX] * self.p[OISEAUX])) as usize {
+            let e = Eclat { genre: 2, x: 0.5 - sens * (0.58 + 0.03 * k as f32), y: y + self.e(-0.04, 0.04), vx: sens * v * self.e(0.93, 1.07), vy: self.e(-0.012, 0.004), vie: 22.0, taille: taille * self.e(0.80, 1.15), prof: 0.16, c: [0.010, 0.014, 0.012, 0.985], graine: self.r(), t: -0.15 * k as f32 };
             self.ajoute(e);
         }
     }
@@ -353,11 +368,12 @@ impl Scene {
         let tenues = self.tenues;
         let feu = lieu == 5;
         let battement = self.battement;
+        let ouvre = 0.06 + 1.2 * self.p[ECLOSION].powi(3);
         for l in &mut self.lueurs {
             let k = touches[l.touche as usize];
             if l.liee && !tenues[l.touche as usize] && k < 0.15 { l.liee = false; }
             let but = if l.liee { k.max(0.25) * (1.0 + 0.15 * battement) } else { 0.0 };
-            l.e += (but - l.e) * (1.0 - (-dt / if but > l.e { 0.06 } else if feu { 1.1 } else { 0.8 }).exp());
+            l.e += (but - l.e) * (1.0 - (-dt / if but > l.e { ouvre } else if feu { 1.1 } else { 0.8 }).exp());
             l.x += dt * (l.vx + 0.02 * (t * 1.1 + l.graine * 50.0).sin());
             l.y += dt * (l.vy + 0.014 * (t * 1.7 + l.graine * 90.0).cos());
         }
@@ -433,10 +449,12 @@ impl Scene {
         // l'appareil cherche sa lumière : ouverture très forte puis normale
         let f = self.flash * self.flash;
         let ouverture = d.ouverture * (0.80 + 0.20 * self.eveil) * (1.0 + 0.035 * self.battement + 0.05 * self.energie) * (f * 5.0).exp2();
+        let (eclot, derive) = (self.loin_du_depart(1), self.loin_du_depart(2));
+        let plus = self.au_dela(1);
         let u = &mut self.u;
         u[0] = [l as f32, h as f32, self.temps, asp];
         u[1] = [self.lieu.min(7) as f32, ouverture, self.eveil, finesse.max(0.0)];
-        u[2] = [p[LUMIERE], p[ECLOSION], p[DERIVE], p[DISTANCE]];
+        u[2] = [p[LUMIERE], eclot, derive, p[DISTANCE]];
         u[3] = [p[MEMOIRE], p[VENT], p[EAU], p[OISEAUX]];
         u[4] = [p[NUIT], self.rafale, self.graves, self.energie];
         u[5] = [self.camera[0], self.camera[1], self.vent, self.battement];
@@ -448,10 +466,10 @@ impl Scene {
         u[9] = d.brume;
         u[10] = d.courant;
         u[11] = [d.note[0], d.note[1], d.note[2], self.energie * if self.lieu == 1 { 2.4 } else { 0.7 }];
-        u[12] = d.lueur;
+        u[12] = [d.lueur[0] / (1.0 + 0.7 * plus), d.lueur[1] * (1.0 + 2.5 * plus), d.lueur[2], d.lueur[3]];
         u[13] = self.ombre;
         u[14] = d.teinte;
-        u[15] = [d.horizon, 0.0, 0.0, 0.0];
+        u[15] = [d.horizon, 0.0, (-0.4 - finesse).exp2().max(1.0), self.bas];
         u[16..24].copy_from_slice(&self.ronds);
         for k in 0..16 { self.u[24 + k] = self.lueurs.get(k).map_or([0.0; 4], |l| [l.x, l.y, l.prof, l.e]); }
         // les touches les plus fortes de la clairière montent en faisceaux
@@ -459,7 +477,7 @@ impl Scene {
         if self.lieu == 0 {
             let mut t: Vec<usize> = (0..128).filter(|&t| self.touches[t] > 0.01).collect();
             t.sort_by(|a, b| self.touches[*b].total_cmp(&self.touches[*a]));
-            for (k, &t) in t.iter().take(16).enumerate() { self.u[40 + k] = [x_touche(t as u8), self.touches[t] * 0.85, 0.0022 + 0.0022 * (1.0 - (t as f32 / 100.0).min(1.0)), if t % 12 % 5 == 2 { 0.75 } else { 0.0 }]; }
+            for (k, &t) in t.iter().take(16).enumerate() { self.u[40 + k] = [x_touche(t as u8), self.touches[t] * self.ouvre(t) * 0.85 / (1.0 + plus), (0.0022 + 0.0022 * (1.0 - (t as f32 / 100.0).min(1.0))) * (1.0 + 6.0 * plus), if t % 12 % 5 == 2 { 0.75 } else { 0.0 }]; }
         }
     }
 
@@ -490,14 +508,14 @@ impl Scene {
         } }
         if self.lieu == 6 { for n in 0..128 {
             // une boule de lumière au-dessus du lac, et son reflet
-            let f = self.touches[n];
+            let f = self.touches[n] * self.ouvre(n);
             if f < 0.01 { continue; }
             let e = DECORS[6].eau;
             let u = e[0] + (e[1] - e[0]) * x_touche(n as u8);
             let (x, y) = self.ecran(u, 0.512);
             let haut = 0.018 + 0.13 * ((n as f32 - 36.0) / 60.0).clamp(0.0, 1.0);
             let c = [[0.62, 0.86, 1.0], [1.0, 0.72, 0.92], [0.92, 0.92, 1.0]][n % 3].map(|v| v * f);
-            let r = h * 0.012 * (1.0 + 0.6 * f);
+            let r = h * 0.012 * (1.0 + 0.6 * f) * (1.0 + 1.3 * self.au_dela(1));
             o.push(Forme { r: [x * l, (y - haut) * h, r * 5.0, r * 5.0], a: [0.0, 0.0, 0.30, 0.0], b: [c[0] * 3.4, c[1] * 3.4, c[2] * 3.4, 0.0], c: [0.30, 5.0, 0.0, 0.0], d: [0.0; 4] });
             let bas = 0.40;
             o.push(Forme { r: [x * l, (y + bas * 0.5) * h, l * 0.030 / asp * 1.7, bas * 0.5 * h], a: [0.0, 5.0, 0.0, 0.0], b: [c[0] * 3.0, c[1] * 3.0, c[2] * 3.0, 0.0], c: [0.0, n as f32 * 0.37, 0.0, 0.0], d: [0.0; 4] });

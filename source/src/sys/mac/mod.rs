@@ -77,16 +77,18 @@ fn avec_fenetre(f: impl FnOnce(&Fenetre, MainThreadMarker) + Send + 'static) {
     DispatchQueue::main().exec_async(move || if let Some(m) = MainThreadMarker::new() { FENETRE.with_borrow(|x| if let Some(x) = x { f(x, m) }) });
 }
 
-/// La boîte « Ouvrir » du Mac.
-pub fn choisit_midi(_: bool) {
-    avec_fenetre(|f, m| {
+pub fn choisit_midi(_: bool) { choisit(false); }
+pub fn choisit_dossier(_: bool) { choisit(true); }
+/// La boîte « Ouvrir » du Mac : un fichier MIDI, ou un dossier.
+fn choisit(dossier: bool) {
+    avec_fenetre(move |f, m| {
         let Some(sur) = &f.fenetre else { return };
         let d = NSOpenPanel::openPanel(m);
         #[allow(deprecated)] // la nouvelle façon demande un paquet de plus, pour le même résultat
-        d.setAllowedFileTypes(Some(&NSArray::from_slice(&[ns_string!("mid"), ns_string!("midi")])));
+        if dossier { d.setCanChooseDirectories(true); d.setCanChooseFiles(false); d.setCanCreateDirectories(true); } else { d.setAllowedFileTypes(Some(&NSArray::from_slice(&[ns_string!("mid"), ns_string!("midi")]))); }
         let boite = d.clone();
         d.beginSheetModalForWindow_completionHandler(sur, &RcBlock::new(move |r: NSModalResponse| {
-            if r == NSModalResponseOK && let Some(p) = boite.URL().and_then(|u| u.path()) { let p = PathBuf::from(p.to_string()); avec_fenetre(move |f, _| f.dit(Entree::Fichier(p))); }
+            if r == NSModalResponseOK && let Some(p) = boite.URL().and_then(|u| u.path()) { let p = PathBuf::from(p.to_string()); avec_fenetre(move |f, _| f.dit(if dossier { Entree::Dossier(p) } else { Entree::Fichier(p) })); }
         }));
     });
 }
@@ -128,7 +130,7 @@ pub fn app(fichier: Option<PathBuf>) {
     menu(m, &a, langue());
     // le Mac ne doit pas endormir la musique ni un export quand la fenêtre est cachée
     let _eveil = NSProcessInfo::processInfo().beginActivityWithOptions_reason(NSActivityOptions::UserInitiatedAllowingIdleSystemSleep | NSActivityOptions::LatencyCritical, ns_string!("Music"));
-    let f = Fenetre::ouvre(None, 1600, 900, App::lance(), Box::new(|| {}), |b| if let Some(f) = fichier { b.entree(Entree::Fichier(f)); }, |b: Boucle<App>| b.hote.range());
+    let f = Fenetre::ouvre(None, 1600, 900, App::lance(), Box::new(|| {}), |b| if let Some(f) = fichier { b.entree(Entree::Fichier(f)); }, |mut b: Boucle<App>| b.hote.range());
     let Some(f) = f else { return };
     unsafe { let _: () = msg_send![&a, setDelegate: &*f.vue]; }
     FENETRE.set(Some(f));

@@ -8,7 +8,7 @@
 //! u[10] courant xy, vitesse, reflets                u[11] couleur des notes rgb, rayons des notes
 //! u[12] lueurs : étroitesse, rayon, halo, surface   u[13] ombre sous les textes : gauche, droite, bas, force
 //! u[14] etalonnage : rouge, vert, bleu, saturation
-//! u[15] horizon de l'eau
+//! u[15] horizon de l'eau, rien, agrandissement de la photo, bas du bloc de droite
 //! u[16..24] ronds dans l'eau : xy photo, âge, force
 //! u[24..40] lueurs : xy écran, profondeur, force
 //! u[40..56] faisceaux : x écran, énergie, largeur, teinte
@@ -230,14 +230,16 @@ vec4 peint(vec2 p, vec2 q, vec4 r, vec4 a, vec4 b, vec4 c0, vec4 d) {
 
     /* accentuation trop forte et couleurs qui bavent */
     vec3 c = tex0(g, 0.0).rgb;
-    vec3 f = (tex0(g + vec2(px.x, 0.0), 0.0).rgb + tex0(g - vec2(px.x, 0.0), 0.0).rgb + tex0(g + vec2(0.0, px.y), 0.0).rgb + tex0(g - vec2(0.0, px.y), 0.0).rgb) * 0.25;
+    /* en 4K la photo est agrandie : on accentue des details plus larges, et plus fort */
+    vec2 pr = px * u[15].z;
+    vec3 f = (tex0(g + vec2(pr.x, 0.0), 0.0).rgb + tex0(g - vec2(pr.x, 0.0), 0.0).rgb + tex0(g + vec2(0.0, pr.y), 0.0).rgb + tex0(g - vec2(0.0, pr.y), 0.0).rgb) * 0.25;
     /* contre un ciel tres clair, le bord d'une feuille fonce un peu, sans devenir noir */
-    c += max((c - f) * (0.25 + 1.1 * basse), c * (-0.18 - 0.50 * basse));
+    c += max((c - f) * (0.25 + 1.1 * basse + 0.9 * (u[15].z - 1.0)), c * (-0.18 - 0.50 * basse));
     vec3 flou = tex1(p, 0.0).rgb;
     c = mix(c, lum(c) * (f + v3(0.02)) / (lum(f) + 0.02), basse * 0.7);
 
     /* lumiere qui deborde, rayons, coulure */
-    c = mix(c, flou, 0.05 + 0.20 * u[2].y + 0.05 * mem);
+    c = mix(c, flou, 0.05 + 0.20 * u[2].y + 0.05 * mem) + flou * 0.10 * max(u[2].y - 1.0, 0.0);
     float ra = tex3(p, 0.0).r;
     c += u[8].rgb * ra * (0.25 + ra) * u[7].z * (0.22 + 0.9 * u[11].w) * (1.0 - 0.75 * u[4].x);
     c += tex4(vec2(p.x, 0.5), 0.0).rgb * vec3(1.0, 0.40, 0.92) * mem * 0.10;
@@ -277,7 +279,12 @@ vec4 peint(vec2 p, vec2 q, vec4 r, vec4 a, vec4 b, vec4 c0, vec4 d) {
     om = max(om, 0.8 * (1.0 - smoothstep(0.0, 1.0, (1.0 - p.y) / max(u[13].z, 0.001))));
     /* un peu plus sous les boutons du haut, meme quand le ciel est blanc */
     om = max(om, 0.92 * (1.0 - smoothstep(0.02, 0.24, p.y + (o.r - 0.5) * 0.05)) * smoothstep(0.52, 0.74, p.x + (o.g - 0.5) * 0.05));
-    c = mix(c, c * c * vec3(0.26, 0.30, 0.25) + c * vec3(0.105, 0.115, 0.10), om * u[13].w);
+    /* derriere les reglages de droite, l'ombre est pleine si le paysage est clair, puis elle fond doucement tout autour */
+    vec2 bd = max(vec2(1.0 - p.x - u[13].y, p.y - u[15].w), v2(0.0)) * vec2(asp, 1.0) * (2.5 + 1.8 * (o.g - 0.5));
+    float clair = lum(flou) * u[1].y * 0.7;
+    om = max(om * u[13].w, exp(-dot(bd, bd) * 3.3) * min(u[13].w * 1.2, 1.0) * mix(0.55, 1.0, smoothstep(0.05, 0.40, clair / (1.0 + clair))));
+    /* elle prend la couleur de l'air du lieu */
+    c = mix(c, (c * c * 0.215 + c * 0.108) * mix(v3(1.0), u[9].rgb / lum(u[9].rgb), 0.55), om);
 
     vec2 k = p - v2(0.5);
     c *= 1.0 - 0.55 * dot(k, k);
@@ -327,6 +334,8 @@ vec4 peint(vec2 p, vec2 q, vec4 r, vec4 a, vec4 b, vec4 c, vec4 d) {
         t *= 0.78 + 0.30 * cote * (cote > 0.0 ? 1.0 : 0.35) + 0.06 * sin(cote * 19.0);
         t *= 1.0 - 0.35 * exp(-cote * cote * 60.0) + 0.25 * exp(-(cote - 0.16) * (cote - 0.16) * 90.0) * plein;
         t = t * jour + am * vec3(0.16, 0.20, 0.08) * (1.0 - abs(cote)) + vec3(0.05, 0.08, 0.0) * c.w;
+        /* la nuit, la lune dessine le bord de chaque brin */
+        t += vec3(0.20, 0.29, 0.36) * u[4].x * smoothstep(0.10, 0.95, cote) * (0.45 + 0.55 * h);
         f *= smoothstep(0.0, 0.10, h) * b.a;
         return vec4(pow(t, v3(0.80)) * f, f);
     }
@@ -343,6 +352,7 @@ vec4 peint(vec2 p, vec2 q, vec4 r, vec4 a, vec4 b, vec4 c, vec4 d) {
         t += v3(0.25) * (1.0 - smoothstep(0.03, 0.07, length(y - vec2(-0.10, -0.62))));
         t += (ambiance(ctr) * 0.7 + v3(0.12)) * smoothstep(0.10, 0.0, abs(l - 0.82)) * smoothstep(0.25, 0.9, y.y);
         t += v3(0.10) * c.y;
+        t += vec3(0.42, 0.54, 0.66) * u[4].x * smoothstep(0.66, 0.97, l) * (0.55 + 0.45 * smoothstep(0.7, -0.7, y.x + y.y));
         float ha = c.y * 0.30 * exp(-max(l - 1.0, 0.0) * 5.0) * (1.0 - f) * step(l, 1.55) * (1.55 - l) * 1.8;
         return vec4(t * f, f) * b.a + vec4(0.75, 1.0, 0.55, 0.0) * ha * b.a;
     }
@@ -358,7 +368,7 @@ vec4 peint(vec2 p, vec2 q, vec4 r, vec4 a, vec4 b, vec4 c, vec4 d) {
         float tache = smoothstep(0.34, 0.66, o.r * 0.60 + o2.g * 0.40 + 0.08 * u[4].y);
         vec3 am = ambiance(vec2(p.x, 0.62));
         vec3 sol = mix(vec3(1.0, 0.97, 0.88), am / max(lum(am), 0.05), 0.35);
-        float jour = 0.34 + 0.66 * min(lum(am) * 1.8, 1.0);
+        float jour = 0.48 + 0.52 * min(lum(am) * 1.8, 1.0);
         vec3 t;
         if (noire) {
             float dos = smoothstep(0.90 + 0.05 * c.x, 0.86 + 0.05 * c.x, s.y);

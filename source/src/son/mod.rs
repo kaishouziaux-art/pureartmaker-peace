@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicU8, AtomicU32, Ordering::Relaxed};
 use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 use std::sync::{Arc, Mutex};
 use tables::Tables;
-use voix::{BLOC, Etape, Reglages, Voix};
+use voix::{BLOC, Etape, Reglages, Voix, coef, svf};
 
 /// Tout ce qu'un clavier MIDI peut dire.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -44,8 +44,8 @@ pub enum Quoi { Note(u8, f32), Fin(u8), Goutte(f32, f32), Oiseau(f32, f32), Entr
 #[derive(Clone, Copy, Debug)]
 pub struct Vu { pub quand: u64, pub quoi: Quoi }
 
-/// Morceau à jouer tout seul : le bouton Écouter ou un fichier MIDI.
-pub struct Morceau { pub notes: Vec<(f64, Ev)>, pub duree: f64, pub boucle: bool, /** Positions en secondes, sinon en temps. */ pub secondes: bool, /** Un enregistrement : passe par les accords et l'arpège comme la première fois. */ pub brut: bool }
+/// Morceau à jouer tout seul : le bouton Écouter, une prise ou un fichier MIDI. Tout y est compté en temps, pour suivre le tempo.
+pub struct Morceau { pub notes: Vec<(f64, Ev)>, pub duree: f64, pub boucle: bool, /** Ses notes passent par les accords, comme celles d'un clavier. */ pub brut: bool }
 
 /// Position dans le projet de l'hôte, en noires.
 #[derive(Clone, Copy)]
@@ -75,6 +75,8 @@ pub struct Commun {
     pub sr: AtomicU32,
     /// Le morceau en cours est fini (hors boucle).
     pub fini: AtomicU32,
+    /// Un bit par réglage repris à la main depuis que le morceau est ouvert : le morceau n'y touche plus.
+    pub mains: AtomicU32,
 }
 
 impl Commun {
@@ -82,10 +84,12 @@ impl Commun {
         let e = if let Ev::Bouton(cc, v) = e {
             let (b, p) = (&self.boutons[cc as usize & 127], self.apprend.swap(255, Relaxed));
             if p != 255 { for b in &self.boutons { let _ = b.compare_exchange(p, 255, Relaxed, Relaxed); } b.store(p, Relaxed); }
-            match b.load(Relaxed) { 255 => return, p => Ev::Reglage(p, v) }
+            match b.load(Relaxed) { 255 => return, p => { self.mains.fetch_or(1 << p, Relaxed); Ev::Reglage(p, v) } }
         } else { e };
         let _ = self.ev.try_send(e);
     }
+    /// Un réglage change : l'écran le voit tout de suite, le son au prochain bloc.
+    pub fn regle(&self, p: usize, v: f32) { self.p.ecrit(p, v); self.envoie(Ev::Reglage(p as u8, v)); }
     pub fn joue(&self, m: Option<Arc<Morceau>>) { *self.morceau.lock().unwrap() = m; self.fini.store(0, Relaxed); self.tour.fetch_add(1, Relaxed); }
     pub fn niveau(&self, i: usize) -> f32 { f32::from_bits(self.niveaux[i].load(Relaxed)) }
 }
@@ -120,7 +124,7 @@ pub fn morceau(lieu: usize, ton: u8, mineur: bool) -> Morceau {
         }
     }
     notes.sort_by(|a, b| a.0.total_cmp(&b.0));
-    Morceau { notes, duree: duree as f64, boucle: true, secondes: false, brut: false }
+    Morceau { notes, duree: duree as f64, boucle: true, brut: false }
 }
 
 const VOIX: usize = 32;
@@ -153,6 +157,8 @@ pub struct Moteur {
     tempo: f64,
     temps: f64,
     hote: bool,
+    /// Le tempo vient de l'hôte.
+    suit: bool,
     arpege: usize,
     pas: i64,
     rang: usize,
@@ -165,6 +171,7 @@ pub struct Moteur {
     // repos et mesures
     calme: f32,
     lp_loin: [f32; 2],
+    eclat: [[f32; 2]; 2],
     mesure: [f32; 3],
 }
 
@@ -204,13 +211,13 @@ impl Moteur {
         let (tv, vus) = sync_channel(4096);
         let commun = Arc::new(Commun {
             p: Valeurs::default(), touches: std::array::from_fn(|_| AtomicU8::new(0)), niveaux: Default::default(), temps: AtomicU32::new(0), tempo: AtomicU32::new(120f32.to_bits()),
-            hote_joue: AtomicU32::new(0), boutons: BOUTONS.map(AtomicU8::new), apprend: AtomicU8::new(255), ev, vus: Mutex::new(vus), morceau: Mutex::new(None), tour: AtomicU32::new(0), fini: AtomicU32::new(0), sr: AtomicU32::new(sr.to_bits()),
+            hote_joue: AtomicU32::new(0), boutons: BOUTONS.map(AtomicU8::new), apprend: AtomicU8::new(255), ev, vus: Mutex::new(vus), morceau: Mutex::new(None), tour: AtomicU32::new(0), fini: AtomicU32::new(0), mains: AtomicU32::new(0), sr: AtomicU32::new(sr.to_bits()),
         });
         let mut m = Moteur {
             sr, commun: commun.clone(), rx, vus: tv, tables: Tables::commune(), voix: std::array::from_fn(|_| Voix::default()), fx: Effets::nouveaux(sr), nature: Nature::nouvelle(sr),
             p: std::array::from_fn(|i| LISTE[i].defaut), e: [0.0; 10], tenues: Vec::with_capacity(128), pedale: false, inflexion: 0.0, molette: 0.0, pression: 0.0, expression: 1.0,
-            age: 1, horloge: 0, tempo: 120.0, temps: 0.0, hote: false, arpege: 0, pas: i64::MIN, rang: 0, en_arpege: None, lecture: None, tour: 0, pos: 0.0, suivante: 0,
-            calme: 1e9, lp_loin: [0.0; 2], mesure: [0.0; 3],
+            age: 1, horloge: 0, tempo: 120.0, temps: 0.0, hote: false, suit: false, arpege: 0, pas: i64::MIN, rang: 0, en_arpege: None, lecture: None, tour: 0, pos: 0.0, suivante: 0,
+            calme: 1e9, lp_loin: [0.0; 2], eclat: [[0.0; 2]; 2], mesure: [0.0; 3],
         };
         m.cale();
         (commun, m)
@@ -338,7 +345,7 @@ impl Moteur {
             Ev::Pression(v) => self.pression = v.clamp(0.0, 1.0),
             Ev::PressionTouche(t, x) => for v in &mut self.voix { if v.touche == t { v.pression = x.clamp(0.0, 1.0); } },
             Ev::Expression(v) => self.expression = v.clamp(0.0, 1.0),
-            Ev::Reglage(i, v) => { let i = (i as usize).min(N - 1); self.commun.p.ecrit(i, v); if LISTE[i].pas > 0 { self.p[i] = v; } }
+            Ev::Reglage(i, v) => { let i = (i as usize).min(N - 1); self.commun.p.ecrit(i, v); if LISTE[i].pas > 0 { self.p[i] = v; } if i == TEMPO && !self.suit { self.tempo = bpm(v) as f64; } }
             Ev::Bouton(..) => {}
             Ev::Silence => self.silence(),
             Ev::Arrete => { self.silence(); for v in &mut self.voix { v.coupe(); } self.fx.vide(); }
@@ -347,26 +354,32 @@ impl Moteur {
 
     // ------------------------------------------------------------ temps
 
+    /// Temps parcourus en un échantillon.
+    fn par_ech(&self) -> f64 { self.tempo / 60.0 / self.sr as f64 }
+
     /// Joue ce qui tombe maintenant (morceau, arpège) et raccourcit le bloc pour que la suite tombe juste.
     fn musique(&mut self, n: usize) -> usize {
         let mut n = n;
-        let par_ech = self.tempo / 60.0 / self.sr as f64;
         if let Some(m) = self.lecture.take() {
-            let v = if m.secondes { 1.0 / self.sr as f64 } else { par_ech };
             loop {
-                while self.suivante < m.notes.len() && m.notes[self.suivante].0 <= self.pos + v * 0.5 { let e = m.notes[self.suivante].1; self.suivante += 1; self.recoit(e, !m.brut); }
-                if self.pos + v * 0.5 < m.duree { break; }
+                while let Some(&(quand, e)) = m.notes.get(self.suivante) && quand <= self.pos + self.par_ech() * 0.5 {
+                    self.suivante += 1;
+                    if !matches!(e, Ev::Reglage(p, _) if self.commun.mains.load(Relaxed) >> p & 1 == 1) { self.recoit(e, !m.brut); }
+                }
+                if self.pos + self.par_ech() * 0.5 < m.duree { break; }
                 if !m.boucle { self.commun.fini.store(1, Relaxed); self.silence(); self.pos = f64::MIN; break; }
                 self.pos -= m.duree;
                 self.suivante = 0;
             }
             if self.pos != f64::MIN {
+                let v = self.par_ech();
                 let but = m.notes.get(self.suivante).map_or(m.duree, |x| x.0.min(m.duree));
                 n = n.min((((but - self.pos) / v).round() as usize).max(1));
                 self.pos += n as f64 * v;
                 self.lecture = Some(m);
             }
         }
+        let par_ech = self.par_ech();
         let c = cran(ARPEGE, self.p[ARPEGE]);
         if c != self.arpege {
             // on change de mode sans laisser de note coincée
@@ -457,6 +470,9 @@ impl Moteur {
         let dist = p[DISTANCE];
         let mut x: [[f32; 2]; BLOC] = std::array::from_fn(|i| [bus[0][i], bus[1][i]]);
         let x = &mut x[..n];
+        // au-dessus de la moitié, Light ajoute de l'éclat : dans plusieurs lieux, le filtre est déjà grand ouvert
+        let vif = ((p[LUMIERE] - 0.5) * 2.0).max(0.0) * 1.2;
+        if vif > 0.0 { let c = coef(2600.0, 0.6, self.sr); for y in x.iter_mut() { for k in 0..2 { y[k] += (y[k] - svf(&mut self.eclat[k], y[k], c).0) * vif; } } }
         self.fx.ensemble.traite(x, self.e[0]);
         let mut envoi = [[0.0f32; 2]; BLOC];
         let mut echo = [[0.0f32; 2]; BLOC];
@@ -511,8 +527,8 @@ impl Moteur {
         self.p[TEMPO] = self.commun.p.lit(TEMPO);
         for i in [LIEU, ACCORDS, ARPEGE, TONALITE] { self.p[i] = self.commun.p.lit(i); }
         match hote {
-            Some(h) if h.tempo > 1.0 => { self.tempo = h.tempo; self.hote = h.joue; if h.joue { self.temps = h.temps; } }
-            _ => { self.tempo = bpm(self.p[TEMPO]) as f64; self.hote = false; }
+            Some(h) if h.tempo > 1.0 => { (self.tempo, self.hote, self.suit) = (h.tempo, h.joue, true); if h.joue { self.temps = h.temps; } }
+            _ => (self.tempo, self.hote, self.suit) = (bpm(self.p[TEMPO]) as f64, false, false),
         }
         let tour = self.commun.tour.load(Relaxed);
         // shortcut: l'ancien morceau est libéré ici, à passer à l'écran s'il devient énorme
@@ -590,5 +606,21 @@ mod essais {
         tourne(&mut m, 0.2, &[(0, Ev::Silence)]);
         assert_eq!((tenues(&m), m.tenues.len()), (0, 0));
         assert!(c.touches.iter().all(|t| t.load(Relaxed) == 0));
+    }
+
+    /// Un morceau suit ses changements de tempo, sauf si la main a repris le curseur.
+    #[test]
+    fn tempo_du_morceau() {
+        for (mains, attendu) in [(0u32, [0, 48_000, 64_000]), (1 << TEMPO, [0, 24_000, 48_000])] {
+            let (c, mut m) = Moteur::nouveau(48_000.0);
+            c.mains.store(mains, Relaxed);
+            let regle = |b: f32| Ev::Reglage(TEMPO as u8, tempo(b));
+            c.p.ecrit(TEMPO, tempo(120.0));
+            c.joue(Some(Arc::new(Morceau { notes: vec![(0.0, regle(60.0)), (0.0, note(60)), (1.0, regle(180.0)), (1.0, note(64)), (2.0, note(67))], duree: 2.5, boucle: false, brut: true })));
+            tourne(&mut m, 2.0, &[]);
+            let l: Vec<u64> = c.vus.lock().unwrap().try_iter().filter_map(|v| matches!(v.quoi, Quoi::Note(..)).then_some(v.quand)).collect();
+            assert!(l.iter().zip(attendu).all(|(a, b)| a.abs_diff(b) < 3) && l.len() == 3, "{l:?}");
+            assert_eq!((bpm(c.p.lit(TEMPO)).round(), c.fini.load(Relaxed)), (if mains == 0 { 180.0 } else { 120.0 }, 1));
+        }
     }
 }

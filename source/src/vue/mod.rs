@@ -53,6 +53,14 @@ impl Vue {
         self.gpu.dessine(cible, self.interface, &[r.image, self.lettres.tex, r.bruit, r.flou, r.petit], &u, Some(formes), true);
     }
 
+    /// À faire avant la première image d'un film : le lieu est déjà là, la lumière réglée, l'air plein de poussières.
+    pub fn chauffe(&mut self, l: u32, h: u32, commun: &Commun) {
+        self.scene.avance(1.0 / 60.0, commun, &[], true);
+        self.scene.rend(&mut *self.gpu, l, h, 1.0 / 60.0);
+        self.scene.flash = 0.0;
+        for _ in 0..300 { self.scene.avance(1.0 / 60.0, commun, &[], true); }
+    }
+
     /// Une image de film, sans interface. Rend les pixels.
     pub fn image(&mut self, l: u32, h: u32, dt: f32, commun: &Commun, vus: &[Vu]) -> Vec<u8> {
         self.scene.avance(dt, commun, vus, true);

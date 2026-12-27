@@ -1,4 +1,5 @@
 //! Le MIDI : messages d'un clavier, fichiers .mid lus et écrits.
+use crate::params::{TEMPO, tempo};
 use crate::son::{Ev, Morceau};
 
 /// Un message court, tel qu'un clavier l'envoie.
@@ -33,16 +34,20 @@ impl<'a> Lecteur<'a> {
     fn variable(&mut self) -> Option<u32> { let mut x = 0u32; for _ in 0..4 { let o = self.octet()?; x = x << 7 | (o & 127) as u32; if o < 128 { return Some(x); } } None }
 }
 
-/// Lit un fichier MIDI. Rend le morceau, en secondes, et son premier tempo.
-pub fn lit(d: &[u8]) -> Option<(Morceau, f32)> {
+/// Pourquoi un fichier ne se joue pas.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Refus { PasMidi, Batterie }
+
+/// Ce qu'il y a dans un fichier, compté en tics : division, tempos (microsecondes par temps), notes et gestes, fin, et s'il y a de la batterie.
+struct Contenu { division: u32, tempos: Vec<(u64, f64)>, gestes: Vec<(u64, Ev)>, fin: u64, batterie: bool }
+
+fn contenu(d: &[u8]) -> Option<Contenu> {
     let mut f = Lecteur(d);
     if f.prend(4)? != b"MThd" { return None; }
     let n = f.nombre(4)? as usize;
     let mut e = Lecteur(f.prend(n)?);
     let (_, _, division) = (e.nombre(2)?, e.nombre(2)?, e.nombre(2)?);
-    let mut tempos: Vec<(u64, f64)> = Vec::new();
-    let mut notes: Vec<(u64, usize, Ev)> = Vec::new();
-    let mut fin = 0u64;
+    let (mut tempos, mut gestes, mut fin, mut batterie) = (Vec::new(), Vec::new(), 0u64, false);
     while let (Some(nom), Some(n)) = (f.prend(4), f.nombre(4)) {
         // un fichier coupé reste lisible jusqu'où il va
         let corps = f.prend((n as usize).min(f.0.len()))?;
@@ -65,7 +70,7 @@ pub fn lit(d: &[u8]) -> Option<(Morceau, f32)> {
                     0x80..=0xEF => {
                         let m = if matches!(statut & 0xF0, 0xC0 | 0xD0) { [statut, p.octet()?, 0] } else { [statut, p.octet()?, p.octet()?] };
                         // le canal 10 est celui de la batterie : ce n'est pas une mélodie
-                        if statut & 15 != 9 && let Some(e) = message(&m) { fin = fin.max(t); notes.push((t, notes.len(), e)); }
+                        if statut & 15 == 9 { batterie = true; } else if let Some(e) = message(&m) { gestes.push((t, e)); }
                     }
                     _ => return None,
                 }
@@ -73,39 +78,52 @@ pub fn lit(d: &[u8]) -> Option<(Morceau, f32)> {
         };
         piste();
     }
-    if !notes.iter().any(|n| matches!(n.2, Ev::Note { .. })) { return None; }
-    tempos.sort_by_key(|t| t.0);
-    let premier = tempos.first().map_or(120.0, |t| 60e6 / t.1.max(1.0)) as f32;
-    // une fin de note passe avant une nouvelle note au même moment
-    notes.sort_by_key(|(t, n, e)| (*t, !matches!(e, Ev::Fin { .. }), *n));
-    let smpte = division & 0x8000 != 0;
-    let par_seconde = if smpte { ((256 - (division >> 8 & 255)) * (division & 255)).max(1) as f64 } else { 0.0 };
-    let ppq = (division & 0x7FFF).max(1) as f64;
-    let (mut i, mut t0, mut s0, mut us) = (0, 0u64, 0.0f64, 500_000.0f64);
-    let mut secondes = |t: u64| {
-        if smpte { return t as f64 / par_seconde; }
-        while i < tempos.len() && tempos[i].0 <= t { s0 += (tempos[i].0 - t0) as f64 / ppq * us * 1e-6; t0 = tempos[i].0; us = tempos[i].1.max(1.0); i += 1; }
-        s0 + (t - t0) as f64 / ppq * us * 1e-6
-    };
-    let l: Vec<(f64, Ev)> = notes.iter().map(|&(t, _, e)| (secondes(t), e)).collect();
-    // le silence du début est coupé
-    let debut = l.iter().find(|n| matches!(n.1, Ev::Note { .. })).map_or(0.0, |n| (n.0 - 0.15).max(0.0));
-    let duree = secondes(fin).max(l.last().map_or(0.0, |n| n.0)) - debut + 0.05;
-    Some((Morceau { notes: l.into_iter().map(|(t, e)| ((t - debut).max(0.0), e)).collect(), duree, boucle: false, secondes: true, brut: false }, premier))
+    Some(Contenu { division, tempos, gestes, fin, batterie })
 }
 
-/// Écrit un fichier MIDI. `notes` : secondes, touche, force (0 : fin de note).
-pub fn ecrit(notes: &[(f64, u8, f32)], bpm: f32, nom: &str) -> Vec<u8> {
+/// Lit un fichier MIDI. Le morceau est en temps, avec ses changements de tempo.
+pub fn lit(d: &[u8]) -> Result<Morceau, Refus> {
+    let Contenu { division, mut tempos, gestes, fin, batterie } = contenu(d).ok_or(Refus::PasMidi)?;
+    // certains fichiers comptent en images de film : on les lit à 120 temps par minute
+    let ppq = if division & 0x8000 != 0 { tempos.clear(); ((256 - (division >> 8 & 255)) * (division & 255)).max(1) as f64 * 0.5 } else { (division & 0x7FFF).max(1) as f64 };
+    if !tempos.iter().any(|t| t.0 == 0) { tempos.insert(0, (0, 500_000.0)); }
+    // au-delà de ce que le curseur sait montrer, on compte en temps deux fois plus longs ou plus courts : la vitesse reste la même
+    let allure = |us: f64| { let (mut b, mut k) = (60e6 / us.max(1.0), 1.0); while b > 300.0 { b *= 0.5; k *= 0.5; } while b < 20.0 { b *= 2.0; k *= 2.0; } (Ev::Reglage(TEMPO as u8, tempo(b as f32)), k) };
+    // au même moment : le tempo, les fins de notes, puis le reste, dans l'ordre du fichier
+    let mut l: Vec<(u64, u8, Ev, f64)> = tempos.iter().map(|&(t, us)| { let (e, k) = allure(us); (t, 0, e, k) }).collect();
+    l.extend(gestes.iter().map(|&(t, e)| (t, if matches!(e, Ev::Fin { .. }) { 1 } else { 2 }, e, 0.0)));
+    l.sort_by_key(|e| (e.0, e.1));
+    let Some((note, ouverte)) = l.iter().rev().find_map(|e| match e.2 { Ev::Note { .. } => Some((e.0, true)), Ev::Fin { .. } => Some((e.0, false)), _ => None }).filter(|_| gestes.iter().any(|g| matches!(g.1, Ev::Note { .. }))) else { return Err(if batterie { Refus::Batterie } else { Refus::PasMidi }) };
+    // un marqueur de fin perdu très loin ne compte pas : le morceau s'arrête avec sa dernière note, ou la pédale qui la tient
+    let mesure = |n: f64| (ppq * n) as u64;
+    let fin = if ouverte { fin.clamp(note + mesure(1.0), note + mesure(4.0)) } else { gestes.iter().map(|g| g.0).max().unwrap_or(0).clamp(note, note + mesure(8.0)) };
+    let (mut t, mut avant, mut k, mut notes, mut debut, mut duree) = (0.0, 0, 1.0, Vec::with_capacity(l.len()), None, 0.0);
+    for (q, _, e, kk) in l.into_iter().take_while(|e| e.0 <= fin) {
+        t += (q - avant) as f64 / ppq * k;
+        avant = q;
+        if kk > 0.0 { k = kk; }
+        // le silence du début est coupé
+        if debut.is_none() && matches!(e, Ev::Note { .. }) { debut = Some((t - 0.3f64).max(0.0)); }
+        notes.push((t, e));
+        duree = t + (fin - q) as f64 / ppq * k;
+    }
+    let debut = debut.unwrap_or(0.0);
+    for n in &mut notes { n.0 = (n.0 - debut).max(0.0); }
+    Ok(Morceau { notes, duree: duree - debut + 0.1, boucle: false, brut: true })
+}
+
+/// Écrit un fichier MIDI. Tout est en temps. `notes` : quand, touche, force (0 : fin de note). `tempos` : quand, battements par minute.
+pub fn ecrit(notes: &[(f64, u8, f32)], tempos: &[(f64, f32)], nom: &str) -> Vec<u8> {
     fn variable(o: &mut Vec<u8>, x: u32) { for d in [21, 14, 7] { if x >> d > 0 { o.push((x >> d & 127) as u8 | 128); } } o.push(x as u8 & 127); }
+    let tic = |t: f64| (t.max(0.0) * 480.0).round() as u32;
     let mut p = vec![0, 0xFF, 0x03];
     variable(&mut p, nom.len() as u32);
     p.extend(nom.as_bytes());
-    p.extend([0, 0xFF, 0x51, 3]);
-    p.extend(&((60e6 / bpm as f64).round() as u32).to_be_bytes()[1..]);
-    let mut l: Vec<(u32, u8, u8)> = notes.iter().map(|&(s, t, v)| ((s.max(0.0) * bpm as f64 / 60.0 * 480.0).round() as u32, t & 127, if v > 0.0 { ((v * 127.0).round() as u8).clamp(1, 127) } else { 0 })).collect();
-    l.sort_by_key(|n| (n.0, n.2 > 0));
+    let mut l: Vec<(u32, u8, Vec<u8>)> = tempos.iter().map(|&(t, b)| (tic(t), 0, [&[0xFF, 0x51, 3], &((60e6 / b as f64).round() as u32).to_be_bytes()[1..]].concat())).collect();
+    l.extend(notes.iter().map(|&(t, touche, v)| (tic(t), if v > 0.0 { 2 } else { 1 }, vec![0x90, touche & 127, if v > 0.0 { ((v * 127.0).round() as u8).clamp(1, 127) } else { 0 }])));
+    l.sort_by_key(|n| (n.0, n.1));
     let mut avant = 0;
-    for (t, touche, v) in l { variable(&mut p, t - avant); avant = t; p.extend([0x90, touche, v]); }
+    for (t, _, o) in l { variable(&mut p, t - avant); avant = t; p.extend(o); }
     p.extend([0, 0xFF, 0x2F, 0]);
     let mut o = b"MThd\0\0\0\x06\0\0\0\x01\x01\xE0MTrk".to_vec();
     o.extend((p.len() as u32).to_be_bytes());
@@ -115,12 +133,16 @@ pub fn ecrit(notes: &[(f64, u8, f32)], bpm: f32, nom: &str) -> Vec<u8> {
 
 #[test]
 fn ecrit_puis_relit() {
-    let l = [(0.5, 60, 0.8), (0.5, 64, 0.5), (1.0, 60, 0.0), (1.0, 60, 0.9), (400.0, 64, 0.0), (400.5, 60, 0.0)];
-    let (m, bpm) = lit(&ecrit(&l, 125.0, "Été")).unwrap();
-    assert_eq!((bpm.round(), m.notes.len()), (125.0, 6));
-    assert!((m.notes[0].0 - 0.15).abs() < 0.002 && (m.duree - 400.2).abs() < 0.01, "{} {}", m.notes[0].0, m.duree);
-    assert!(matches!(m.notes[2].1, Ev::Fin { touche: 60, .. }) && matches!(m.notes[3].1, Ev::Note { touche: 60, .. }));
+    let l = [(1.0, 60, 0.8), (1.0, 64, 0.5), (2.0, 60, 0.0), (2.0, 60, 0.9), (800.0, 64, 0.0), (801.0, 60, 0.0)];
+    // le deuxième tempo est trop lent pour le curseur : 15 devient 30, en temps deux fois plus courts
+    let m = lit(&ecrit(&l, &[(0.0, 125.0), (800.0, 15.0)], "Été")).unwrap();
+    let regle = |b: f32| Ev::Reglage(TEMPO as u8, tempo(b));
+    assert!(m.notes.len() == 8 && m.notes[0].1 == regle(125.0) && matches!(m.notes[6].1, Ev::Reglage(..) | Ev::Fin { .. }), "{:?}", m.notes);
+    let Some(Ev::Reglage(_, v)) = m.notes.iter().map(|n| n.1).filter(|e| matches!(e, Ev::Reglage(..))).next_back() else { panic!() };
+    assert!((crate::params::bpm(v) - 30.0).abs() < 0.01);
+    assert!((m.notes[1].0 - 0.3).abs() < 0.002 && (m.duree - 801.4).abs() < 0.01, "{} {}", m.notes[1].0, m.duree);
+    assert!(matches!(m.notes[3].1, Ev::Fin { touche: 60, .. }) && matches!(m.notes[4].1, Ev::Note { touche: 60, .. }));
     // un fichier abîmé ne fait jamais planter
-    let bon = ecrit(&l, 90.0, "x");
-    for k in 0..bon.len() { lit(&bon[..k]); let mut b = bon.clone(); b[k] ^= 0xFF; lit(&b); }
+    let bon = ecrit(&l, &[(0.0, 90.0)], "x");
+    for k in 0..bon.len() { let _ = lit(&bon[..k]); let mut b = bon.clone(); b[k] ^= 0xFF; let _ = lit(&b); }
 }

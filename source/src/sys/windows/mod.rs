@@ -61,22 +61,24 @@ pub fn ouvre_fichier(p: &Path) {
     std::thread::spawn(move || unsafe { let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED); ShellExecuteW(None, w!("open"), &p, None, None, SW_SHOWNORMAL); });
 }
 
-pub fn choisit_midi(fr: bool) {
+pub fn choisit_midi(fr: bool) { choisit(fr, false); }
+pub fn choisit_dossier(fr: bool) { choisit(fr, true); }
+fn choisit(fr: bool, dossier: bool) {
     let f = FENETRE.load(Relaxed);
-    if f != 0 { unsafe { let _ = PostMessageW(Some(HWND(f as _)), fenetre::OUVRE, WPARAM(fr as usize), LPARAM(0)); } }
+    if f != 0 { unsafe { let _ = PostMessageW(Some(HWND(f as _)), fenetre::OUVRE, WPARAM(fr as usize), LPARAM(dossier as isize)); } }
 }
 
-/// La boîte « Ouvrir » de Windows, sur le fil de la fenêtre.
-fn boite(parent: HWND, fr: bool) -> Option<PathBuf> {
+/// La boîte « Ouvrir » de Windows, sur le fil de la fenêtre : un fichier MIDI, ou un dossier.
+fn boite(parent: HWND, fr: bool, dossier: bool) -> Option<Entree> {
     unsafe {
         let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_ALL).ok()?;
         let nom = if fr { w!("Fichiers MIDI") } else { w!("MIDI files") };
-        d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: nom, pszSpec: w!("*.mid;*.midi") }]).ok()?;
+        if dossier { d.SetOptions(d.GetOptions().ok()? | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM).ok()?; } else { d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: nom, pszSpec: w!("*.mid;*.midi") }]).ok()?; }
         d.Show(Some(parent)).ok()?;
         let p = d.GetResult().ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
         let s = p.to_string().ok();
         CoTaskMemFree(Some(p.0 as _));
-        s.map(PathBuf::from)
+        s.map(PathBuf::from).map(if dossier { Entree::Dossier } else { Entree::Fichier })
     }
 }
 
@@ -89,6 +91,6 @@ pub fn app(fichier: Option<PathBuf>) {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
     }
-    let f = fenetre::Fenetre::ouvre(None, 1600, 900, App::lance(), Box::new(|| {}), |b| if let Some(f) = fichier { b.entree(Entree::Fichier(f)); }, |b: Boucle<App>| b.hote.range());
+    let f = fenetre::Fenetre::ouvre(None, 1600, 900, App::lance(), Box::new(|| {}), |b| if let Some(f) = fichier { b.entree(Entree::Fichier(f)); }, |mut b: Boucle<App>| b.hote.range());
     if let Ok(f) = f { FENETRE.store(f.hwnd.0 as isize, Relaxed); f.attend(); FENETRE.store(0, Relaxed); }
 }

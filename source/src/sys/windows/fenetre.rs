@@ -25,7 +25,7 @@ pub const PARLE: u32 = WM_APP + 2;
 const PRETE: u32 = WM_APP + 3;
 
 pub struct Lien { tx: Sender<Entree>, main: Arc<AtomicBool>, app: bool, dedans: Cell<bool>, plein: Cell<Option<RECT>>, parle: Box<dyn Fn()>, ferme: Arc<AtomicBool> }
-impl Lien { fn dit(&self, e: Entree) { let _ = self.tx.send(e); } pub fn fichier(&self, p: std::path::PathBuf) { self.dit(Entree::Fichier(p)); } }
+impl Lien { fn dit(&self, e: Entree) { let _ = self.tx.send(e); } }
 
 pub struct Fenetre { pub hwnd: HWND, lien: *mut Lien, fin: Arc<AtomicBool>, fil: Option<std::thread::JoinHandle<()>> }
 
@@ -188,13 +188,13 @@ unsafe extern "system" fn ecoute(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> 
                 let mut t = vec![0u16; DragQueryFileW(h, 0, None) as usize + 1];
                 let n = DragQueryFileW(h, 0, Some(&mut t)) as usize;
                 DragFinish(h);
-                lien.fichier(String::from_utf16_lossy(&t[..n]).into());
+                lien.dit(Entree::Fichier(String::from_utf16_lossy(&t[..n]).into()));
                 return LRESULT(0);
             }
             WM_GETMINMAXINFO if lien.app => { let m = &mut *(l.0 as *mut MINMAXINFO); m.ptMinTrackSize = POINT { x: 900, y: 540 }; return LRESULT(0); }
             WM_DPICHANGED if lien.app => { let r = &*(l.0 as *const RECT); let _ = SetWindowPos(hwnd, None, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE); return LRESULT(0); }
             WM_CLOSE if lien.app => { lien.ferme.store(true, Relaxed); PostQuitMessage(0); return LRESULT(0); }
-            OUVRE => { if let Some(p) = super::boite(hwnd, w.0 == 1) { lien.fichier(p); } return LRESULT(0); }
+            OUVRE => { if let Some(e) = super::boite(hwnd, w.0 == 1, l.0 == 1) { lien.dit(e); } return LRESULT(0); }
             PARLE => { (lien.parle)(); return LRESULT(0); }
             PRETE => { if lien.app { let _ = ShowWindow(hwnd, SW_SHOWNORMAL); let _ = SetForegroundWindow(hwnd); } return LRESULT(0); }
             _ => {}

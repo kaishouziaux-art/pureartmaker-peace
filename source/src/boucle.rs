@@ -2,7 +2,7 @@
 use crate::son::{Commun, Ev, Vu};
 use crate::vue::Vue;
 use crate::vue::gpu::{Gpu, Tex};
-use crate::vue::ui::{Etat, Fait, Format, Panneau, Souris, Ui};
+use crate::vue::ui::{Etat, Fait, Format, Panneau, Souris};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
@@ -19,6 +19,8 @@ pub enum Entree {
     Raccourci(Raccourci),
     Taille(u32, u32),
     Fichier(PathBuf),
+    /// Où ranger les exports.
+    Dossier(PathBuf),
     /// La fenêtre n'a plus le clavier.
     Perdu,
 }
@@ -27,6 +29,7 @@ pub trait Hote {
     fn commun(&self) -> Arc<Commun>;
     fn fait(&mut self, f: Fait);
     fn fichier(&mut self, _: PathBuf) {}
+    fn dossier(&mut self, _: PathBuf) {}
     /// Des messages attendent, à passer depuis le fil de la fenêtre.
     fn a_dire(&self) -> bool { false }
     /// Appelé avant chaque image, avec ce que le son vient de jouer.
@@ -60,12 +63,13 @@ impl<H: Hote> Boucle<H> {
                 Raccourci::Enregistre => vec![Fait::Enregistre],
                 Raccourci::Ouvre => vec![Fait::Ouvre],
                 Raccourci::Exporte => { self.vue.ui.panneau = Panneau::Export; vec![] }
-                Raccourci::Echap => { self.vue.ui.panneau = Panneau::Aucun; vec![] }
+                Raccourci::Echap => { self.vue.ui.panneau = Panneau::Aucun; vec![Fait::Renonce] }
                 Raccourci::Octave(d) => { self.vue.ui.octave = (self.vue.ui.octave as i32 + 12 * d as i32).clamp(36, 84) as u8; vec![] }
-                Raccourci::Lieu(l) => Ui::va(l as usize % 8),
+                Raccourci::Lieu(l) => vec![Fait::Lieu(l as usize % 8, false)],
             },
             Entree::Taille(l, h) => { self.taille = (l, h); vec![] }
             Entree::Fichier(p) => { self.hote.fichier(p); vec![] }
+            Entree::Dossier(p) => { self.hote.dossier(p); vec![] }
             Entree::Perdu => self.piano.iter_mut().filter_map(|p| p.take()).map(Fait::Lache).collect(),
         };
         for f in faits { self.hote.fait(f); }
@@ -149,7 +153,7 @@ pub fn joue(commun: &Commun, f: Fait) {
     match f {
         Fait::Appuie(touche, vel) => commun.envoie(Ev::Note { touche, vel, canal: 0, id: -1 }),
         Fait::Lache(touche) => commun.envoie(Ev::Fin { touche, canal: 0, id: -1 }),
-        Fait::Valeur(p, v) => { commun.p.ecrit(p, v); commun.envoie(Ev::Reglage(p as u8, v)); }
+        Fait::Valeur(p, v) => { commun.mains.fetch_or(1 << p, Relaxed); commun.regle(p, v); }
         _ => {}
     }
 }

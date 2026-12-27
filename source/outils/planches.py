@@ -103,6 +103,15 @@ def guide(I, p, r, eps):
     b = lambda x: nd.uniform_filter(x, r); mI, mp = b(I), b(p); a = (b(I * p) - mI * mp) / (b(I * I) - mI * mI + eps); return b(a) * I + b(mp - a * mI)
 
 
+def calme(l, vert, d):
+    """Autour d'une branche nue ou d'un tronc devant le lointain, le vent retombe en douceur : sinon le bois se déchire."""
+    fond = nd.zoom(nd.percentile_filter(d[::3, ::3], 30, 13), 3, order=1)[:d.shape[0], :d.shape[1]]
+    bois = np.clip((d - fond) * 14 - .35, 0, 1) * np.clip((nd.gaussian_filter(l, 12) - l) * 7, 0, 1) * (1 - .8 * vert)
+    morceaux, _ = nd.label(bois > .22, np.ones((3, 3))); long = np.zeros(morceaux.max() + 1)
+    for i, (y, x) in enumerate(nd.find_objects(morceaux)): long[i + 1] = max(y.stop - y.start, x.stop - x.start) > 45  # une feuille est plus courte
+    return np.clip(nd.gaussian_filter(nd.maximum_filter(bois * long[morceaux], 9), 8) * 2.2, 0, 1)
+
+
 def ciel(v, d):
     """La proximité dit où chercher le ciel, la lumière dit où il est : presque aussi clair que le ciel d'à côté."""
     l = np.log2(np.maximum(v.mean(2).reshape(H // 2, 2, W // 2, 2).mean((1, 3)), 1e-5)); g = nd.gaussian_filter
@@ -126,7 +135,7 @@ if __name__ == '__main__':
         c = ciel(v, d) * (np.clip((.535 - np.arange(H // 2) / (H // 2)) * 14, 0, 1)[:, None] if nom == 'dawn' else 1)  # sous l'horizon de l'aube, la brume n'est pas le ciel
         Image.fromarray((c * 255 + .5).astype(np.uint8)).save(f'{sortie}/{nom}_c.jpg', quality=85, optimize=True)
         vert = np.clip((demi[..., 1] - np.maximum(demi[..., 2], demi[..., 0] * .82)) * 9, 0, 1); fin = np.sqrt(np.maximum(nd.uniform_filter((l - nd.gaussian_filter(l, 4)) ** 2, 13), 0)); flex = np.clip(vert * .75 + np.clip(fin * 9 - .25, 0, 1) * .55, 0, 1)
-        flex = nd.gaussian_filter(flex, 5) * np.clip(d * 6, 0, 1); m = Image.new('L', (W // 2, H // 2)); dr = ImageDraw.Draw(m)
+        flex = nd.gaussian_filter(flex, 5) * np.clip(d * 6, 0, 1) * (1 - calme(l, vert, d)); m = Image.new('L', (W // 2, H // 2)); dr = ImageDraw.Draw(m)
         for g, poly in eau: dr.polygon([(int(a * W / 2), int(b * H / 2)) for a, b in poly], fill=int(255 * g))
         m = np.asarray(m.filter(ImageFilter.GaussianBlur(3)), np.float32) / 255; flex *= 1 - np.clip(m * 2, 0, 1)
         Image.fromarray((np.stack([d, flex, m], 2) * 255 + .5).astype(np.uint8)).save(f'{sortie}/{nom}_m.jpg', quality=88, subsampling=0, optimize=True)

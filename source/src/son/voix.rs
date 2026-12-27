@@ -248,6 +248,8 @@ impl Voix {
         let court = (262.0 / f).sqrt().clamp(0.25, 2.2) * r.duree;
         for (l, &(ra, _, du)) in self.lames.iter_mut().zip(t.lames) {
             let w = inc * ra;
+            // Light éclaire les lames du haut
+            let fo = if ra > 1.5 { ((r.lumiere - 0.5) * 3.2).exp2() } else { 1.0 };
             if w > 0.46 || l[0].abs() + l[1].abs() < 1e-6 { continue; }
             let k = (-1.0 / (du * court * r.sr)).exp();
             let (s, c) = (w * std::f32::consts::TAU).sin_cos();
@@ -255,7 +257,7 @@ impl Voix {
             for v in &mut mono[..n] {
                 let [a, b] = *l;
                 *l = [a * c - b * s, a * s + b * c];
-                *v += l[1];
+                *v += l[1] * fo;
             }
         }
 

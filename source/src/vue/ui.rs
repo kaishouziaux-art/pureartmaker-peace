@@ -13,12 +13,16 @@ pub enum Format { Paysage, Portrait, Carre, Son, Notes }
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Fait {
     Debut(usize), Valeur(usize, f32), Fin(usize),
+    /// Aller dans un lieu. Vrai : tel qu'il était au premier jour.
+    Lieu(usize, bool),
     Appuie(u8, f32), Lache(u8),
     Ecoute, Enregistre, Ouvre, Oublie,
     Exporte(Format), Annule, Dossier, Licences,
+    /// Choisir où vont les exports.
+    Ailleurs,
     Sortie(usize), Langue(bool),
-    /// Lier ce réglage au prochain bouton tourné sur le clavier MIDI.
-    Apprend(usize),
+    /// Lier ce réglage au prochain bouton tourné sur le clavier MIDI, ou y renoncer.
+    Apprend(usize), Renonce,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -43,6 +47,10 @@ pub struct Etat {
     pub prise: Option<f32>,
     /// Nom du morceau à écouter ou à exporter, s'il ne vient pas du lieu.
     pub source: Option<String>,
+    /// Son tempo de départ, pour y revenir d'un double clic.
+    pub tempo: Option<f32>,
+    /// Où vont les exports, en court.
+    pub dossier: String,
     pub midi: Vec<String>,
     /// Celui qui vient de jouer.
     pub clavier: Option<String>,
@@ -65,7 +73,7 @@ const CLAIR: [f32; 4] = [0.985, 0.975, 0.90, 1.0];
 const VERT: [f32; 4] = [0.84, 1.0, 0.50, 1.0];
 fn voile(c: [f32; 4], a: f32) -> [f32; 4] { [c[0], c[1], c[2], c[3] * a] }
 
-fn aide(z: Zone, app: bool, joue: bool, fr: bool) -> Option<&'static str> {
+fn aide(z: Zone, lieu: usize, etat: &Etat) -> Option<&'static str> {
     let (en, f) = match z {
         Zone::Brin(0) => ("Opens the sound and raises the sun", "Ouvre le son et lève le soleil"),
         Zone::Brin(1) => ("Notes open slowly and last longer", "Les notes s'ouvrent lentement et durent"),
@@ -76,6 +84,7 @@ fn aide(z: Zone, app: bool, joue: bool, fr: bool) -> Option<&'static str> {
         Zone::Brin(6) => ("Real stream, rain or lake, with drops in your key", "Ruisseau, pluie ou lac, avec des gouttes dans ta tonalité"),
         Zone::Brin(7) => ("Real birds that sing in your key", "De vrais oiseaux qui chantent dans ta tonalité"),
         Zone::Brin(_) => ("The sun sets, the night animals wake up", "Le soleil se couche, les animaux de la nuit s'éveillent"),
+        Zone::Lieu(i) if i == lieu => ("Double-click to bring back its first settings", "Double-clic pour retrouver ses réglages du début"),
         Zone::Lieu(_) => ("Each place is an instrument", "Chaque lieu est un instrument"),
         Zone::Choix(ACCORDS, _) => ("One finger plays a full chord, always in key", "Un doigt joue tout un accord, toujours juste"),
         Zone::Choix(..) => ("Hold a chord, the notes follow each other in time", "Tiens un accord, les notes se suivent en rythme"),
@@ -85,12 +94,12 @@ fn aide(z: Zone, app: bool, joue: bool, fr: bool) -> Option<&'static str> {
         Zone::Fait(Fait::Ecoute) => ("A short piece made for this place", "Un petit morceau écrit pour ce lieu"),
         Zone::Fait(Fait::Enregistre) => ("Records everything you play", "Enregistre tout ce que tu joues"),
         Zone::Fait(Fait::Ouvre) => ("Play any MIDI file with this place", "Joue n'importe quel fichier MIDI avec ce lieu"),
-        Zone::Rien if joue => ("Slide the dew drops to shape the sound", "Fais glisser les gouttes de rosée pour changer le son"),
-        Zone::Rien if app => ("Play the keys, or press Listen", "Joue sur les touches, ou appuie sur Écouter"),
+        Zone::Rien if etat.joue => ("Slide the dew drops to shape the sound", "Fais glisser les gouttes de rosée pour changer le son"),
+        Zone::Rien if etat.app => ("Play the keys, or press Listen", "Joue sur les touches, ou appuie sur Écouter"),
         Zone::Rien => ("Play the keys or send MIDI from your track", "Joue sur les touches, ou envoie du MIDI depuis ta piste"),
         _ => return None,
     };
-    Some(if fr { f } else { en })
+    Some(if etat.fr { f } else { en })
 }
 
 enum Tient { Rien, Glisse { p: usize, axe: usize, de: f32, v: f32, long: f32 }, Touche(u8) }
@@ -118,6 +127,9 @@ pub struct Ui {
     neuve: bool,
     fr: bool,
     app: bool,
+    /// Lieu au moment du dernier clic simple, et tempo où revient le double clic.
+    avant: usize,
+    tempo: Option<f32>,
 }
 
 /// Écrit et dessine en points.
@@ -157,7 +169,7 @@ impl Ui {
     pub fn nouvelle() -> Ui {
         Ui {
             panneau: Panneau::Aucun, octave: 60, souris: [-1.0; 2], dessus: Zone::Rien, tient: Tient::Rien, fond: 0.0, dernier: Panneau::Export, vus: [0.0; N], tremble: [0.0; N], chauds: Vec::new(), lignes: [0.0; 8], choisi: [0.0; 8],
-            temps: 0.0, dit: String::new(), dit_vu: 0.0, e: 1.0, zones: Vec::new(), neuve: true, fr: false, app: false,
+            temps: 0.0, dit: String::new(), dit_vu: 0.0, e: 1.0, zones: Vec::new(), neuve: true, fr: false, app: false, avant: 8, tempo: None,
         }
     }
 
@@ -175,14 +187,6 @@ impl Ui {
 
     fn sous(&self, x: f32, y: f32) -> (Zone, [f32; 4]) { self.zones.iter().rev().find(|(_, r)| x >= r[0] && x < r[2] && y >= r[1] && y < r[3]).copied().unwrap_or((Zone::Rien, [0.0; 4])) }
 
-    /// Choisir un lieu prend son instrument, ses réglages et son tempo.
-    pub fn va(lieu: usize) -> Vec<Fait> {
-        let l = &LIEUX[lieu];
-        let mut o = vec![(LIEU, valeur(LIEU, lieu))];
-        o.extend(l.depart.iter().enumerate().map(|(k, v)| (LUMIERE + k, *v)));
-        o.extend([(ARPEGE, valeur(ARPEGE, l.arpege)), (TEMPO, tempo(l.bpm))]);
-        o.into_iter().flat_map(|(p, v)| [Fait::Debut(p), Fait::Valeur(p, v), Fait::Fin(p)]).collect()
-    }
 
     pub fn souris(&mut self, x: f32, y: f32, s: Souris, commun: &Commun) -> Vec<Fait> {
         let mut o = Vec::new();
@@ -196,13 +200,16 @@ impl Ui {
                 Tient::Glisse { p, axe, de, v, long } => {
                     let d = if axe == 0 { x - de } else { de - y };
                     let n = (v + d / long).clamp(0.0, 1.0);
+                    let n = if p == TEMPO { rond(n) } else { n };
                     if n != commun.p.lit(p) { o.push(Fait::Valeur(p, n)); }
                 }
                 Tient::Touche(t) => if let Zone::Touche(n) = z && n != t { o.extend([Fait::Lache(t), Fait::Appuie(n, force(r))]); self.tient = Tient::Touche(n); },
             },
             Souris::Appuie { double } => {
                 self.dessus = z;
-                let lieu = &LIEUX[commun.p.cran(LIEU)];
+                let ici = commun.p.cran(LIEU);
+                if !double { self.avant = ici; }
+                let lieu = &LIEUX[ici];
                 match z {
                     Zone::Brin(i) => {
                         let p = BRINS[i];
@@ -224,11 +231,12 @@ impl Ui {
                         self.tient = Tient::Glisse { p: VOLUME, axe: 0, de: x, v, long: (r[2] - r[0]) * 0.84 };
                     }
                     Zone::Tempo => {
-                        if double { regle(TEMPO, tempo(lieu.bpm), &mut o); return o; }
+                        if double { regle(TEMPO, self.tempo.unwrap_or(tempo(lieu.bpm)), &mut o); return o; }
                         o.push(Fait::Debut(TEMPO));
-                        self.tient = Tient::Glisse { p: TEMPO, axe: 1, de: y, v: commun.p.lit(TEMPO), long: 420.0 * self.e };
+                        self.tient = Tient::Glisse { p: TEMPO, axe: 1, de: y, v: commun.p.lit(TEMPO), long: 840.0 * self.e };
                     }
-                    Zone::Lieu(i) => o = Ui::va(i),
+                    // un double clic remet le lieu à neuf, mais seulement si on y était déjà
+                    Zone::Lieu(i) => o.push(Fait::Lieu(i, double && self.avant == i)),
                     Zone::Choix(p, c) => { regle(p, valeur(p, c), &mut o); if p == TONALITE { self.panneau = Panneau::Aucun; } }
                     Zone::Touche(t) => { o.push(Fait::Appuie(t, force(r))); self.tient = Tient::Touche(t); }
                     Zone::Panneau(p) => self.panneau = p,
@@ -243,8 +251,9 @@ impl Ui {
                 self.dessus = z;
             }
             Souris::Molette(d) => {
-                let (p, pas) = match z { Zone::Brin(i) => (BRINS[i], 0.03), Zone::Volume => (VOLUME, 0.03), Zone::Tempo => (TEMPO, 1.0 / 140.0), Zone::Panneau(Panneau::Tonalite) => (TONALITE, 1.0 / 23.0), _ => return o };
-                if !self.occupe() { regle(p, (commun.p.lit(p) + d * pas).clamp(0.0, 1.0), &mut o); }
+                let (p, pas) = match z { Zone::Brin(i) => (BRINS[i], 0.03), Zone::Volume => (VOLUME, 0.03), Zone::Tempo => (TEMPO, 1.0 / 280.0), Zone::Panneau(Panneau::Tonalite) => (TONALITE, 1.0 / 23.0), _ => return o };
+                let v = (commun.p.lit(p) + d * pas).clamp(0.0, 1.0);
+                if !self.occupe() { regle(p, if p == TEMPO { rond(v) } else { v }, &mut o); }
             }
             Souris::Sort => if !self.occupe() { self.dessus = Zone::Rien; self.souris = [-1.0; 2] },
         }
@@ -276,7 +285,7 @@ impl Ui {
         }
         vers(&mut self.fond, (self.panneau != Panneau::Aucun) as u8 as f32, 0.09);
         if self.panneau != Panneau::Aucun { self.dernier = self.panneau; }
-        let dit = etat.message.as_deref().or_else(|| aide(self.dessus, etat.app, etat.joue, etat.fr)).unwrap_or("");
+        let dit = etat.message.as_deref().or_else(|| aide(self.dessus, lieu, etat)).unwrap_or("");
         if dit != self.dit { self.dit_vu -= dt / 0.08; if self.dit_vu <= 0.0 { self.dit = dit.into(); } } else { vers(&mut self.dit_vu, 1.0, 0.10); }
         self.dit_vu = self.dit_vu.max(0.0);
         if std::mem::take(&mut self.neuve) { self.vus = std::array::from_fn(|i| commun.p.lit(i)); self.tremble = [0.0; N]; self.avance(5.0, commun, etat); }
@@ -288,18 +297,23 @@ impl Ui {
         self.avance(dt, commun, etat);
         let e = (l / 1600.0).min(h / 900.0).max(0.45);
         self.e = e;
-        (self.fr, self.app) = (etat.fr, etat.app);
+        (self.fr, self.app, self.tempo) = (etat.fr, etat.app, etat.tempo);
         self.zones.clear();
         let (vl, vh, fr) = (l / e, h / e, etat.fr);
         let dit = |en: &'static str, f: &'static str| if fr { f } else { en };
-        scene.ombre = [0.34, 0.44, 0.40, 0.86];
+        (scene.ombre, scene.bas) = ([0.34, 376.0 / vl, 0.40, 0.86], if etat.app { 424.0 } else { 328.0 } / vh);
         let mut p = Pinceau { gpu, lettres, f: Vec::with_capacity(1200), e };
         let fond = self.fond;
         let vif = 1.0 - fond * 0.85;
 
-        // le paysage, puis les gouttes tombées sur l'objectif
+        // le paysage, puis les gouttes tombées sur l'objectif, qui s'effacent devant les mots
         p.forme(10.0, [vl * 0.5, vh * 0.5, vl * 0.5, vh * 0.5], 0.0, [0.0; 4], [0.0; 4], [0.0; 4]);
-        p.f.extend(scene.sur_objectif(l, h));
+        p.f.extend(scene.sur_objectif(l, h).into_iter().map(|mut f| {
+            let (x, y) = (f.r[0] / e, f.r[1] / e);
+            let loin = (240.0f32 - x).min(560.0 - y).max((x - vl + 400.0).min(460.0 - y)).max((x - vl + 510.0).min(110.0 - y));
+            f.b[3] *= (1.0 - loin / 30.0).clamp(0.0, 1.0);
+            f
+        }));
 
         self.brins(&mut p, scene, vl, vh, vif);
         self.clavier(&mut p, scene, commun, etat, vl, vh);
@@ -309,7 +323,7 @@ impl Ui {
         for i in 0..8 {
             let (y, s, c) = (158.0 + self.lignes[i], self.choisi[i], self.chaud(Zone::Lieu(i)));
             let nom = texte(LIEU, valeur(LIEU, i), fr);
-            p.texte(Police::Titre, 28.0, MARGE + 7.0 * c, y, Cale::Gauche, voile(CLAIR, (0.70 + 0.30 * c) * (1.0 - s * 1.6).max(0.0) * vif), &nom);
+            p.texte(Police::Titre, 28.0, MARGE + 7.0 * c, y, Cale::Gauche, voile(CLAIR, (0.80 + 0.20 * c) * (1.0 - s * 1.6).max(0.0) * vif), &nom);
             let lg = p.texte(Police::Titre, 66.0, MARGE - 3.0 - 12.0 * (1.0 - s), y + 14.0, Cale::Gauche, voile(CLAIR, (s * 1.6 - 0.6).max(0.0) * vif), &nom);
             let son = LIEUX[i].son;
             p.texte(Police::Texte, 21.0, MARGE, y + 44.0, Cale::Gauche, voile(VERT, (s * 2.0 - 1.0).max(0.0) * vif), if fr { son.1 } else { son.0 });
@@ -343,6 +357,8 @@ impl Ui {
         let bouge = |k: f32| ((t * 1.25 + k * 1.9).sin() * 0.6 + (t * 2.3 + k * 3.1).sin() * 0.4) * (5.0 + 22.0 * vent) + 16.0 * vent;
         let gauche = vl * 0.5 - PAS * 4.0;
         p.halo(vl * 0.5, base - 20.0, PAS * 6.0, 210.0, 0.42);
+        // au pied de l'herbe il fait plus sombre : les noms se lisent
+        p.forme(1.0, [vl * 0.5, base + 38.0, PAS * 5.4, 62.0], 0.0, [0.0, 0.02, 0.0, 0.40 * vif], [30.0 * p.e, 0.0, 34.0 * p.e, 0.0], [0.0; 4]);
         // l'herbe folle autour, qui ne sert qu'à être belle
         for k in 0..84 {
             let f = k as f32;
@@ -364,7 +380,7 @@ impl Ui {
             let gy = base - q * hb;
             p.goutte(gx, gy, 17.5 + 2.5 * c, c, self.tremble[BRINS[i]], vif);
             let nom = if self.fr { LISTE[BRINS[i]].fr } else { LISTE[BRINS[i]].en };
-            p.texte(Police::Texte, 22.0, x, base + 28.0, Cale::Centre, voile(CLAIR, (0.86 + 0.14 * c) * vif), nom);
+            p.texte(Police::Texte, 22.0, x, base + 28.0, Cale::Centre, voile(CLAIR, (0.94 + 0.06 * c) * vif), nom);
             if c > 0.02 {
                 // à côté de la goutte : là où on regarde
                 p.halo(gx + 48.0, gy, 58.0, 30.0, 0.62 * c * vif);
@@ -380,17 +396,26 @@ impl Ui {
         // en haut : ce qu'on fait
         let mut x = vl - MARGE;
         let temps = etat.prise.map(|s| format!("{}:{:02}", s as u32 / 60, s as u32 % 60));
+        let fait = if let Travail::EnCours(v) = etat.travail { Some((v, format!("{} %", (v * 100.0) as u32))) } else { None };
         let mut boutons: Vec<(Zone, &str, u8)> = vec![(Zone::Panneau(Panneau::Reglages), dit("Settings", "Réglages"), 0)];
         if etat.app {
-            boutons.push((Zone::Panneau(Panneau::Export), dit("Export", "Exporter"), 0));
+            boutons.push((Zone::Panneau(Panneau::Export), dit("Export", "Exporter"), 3));
             boutons.push((Zone::Fait(Fait::Enregistre), temps.as_deref().unwrap_or(dit("Record", "Enregistrer")), 2));
         }
         boutons.push((Zone::Fait(Fait::Ecoute), if etat.joue { "Stop" } else { dit("Listen", "Écouter") }, 1));
         for (z, nom, signe) in boutons {
             let c = self.chaud(z);
-            let actif = (signe == 1 && etat.joue) || (signe == 2 && etat.prise.is_some());
             let droite = x;
-            let lg = p.texte(Police::Titre, 28.0, x, 70.0, Cale::Droite, voile(if actif { VERT } else { CLAIR }, if actif { 1.0 } else { 0.84 + 0.16 * c } * vif), nom);
+            let actif = (signe == 1 && etat.joue) || (signe == 2 && etat.prise.is_some());
+            let lg = if signe == 3 && let Some((v, s)) = &fait {
+                // un export se fait : il avance ici, à la place du mot, et rien d'autre ne bouge
+                let lg = largeur(Police::Titre, 28.0 * p.e, nom) / p.e;
+                p.texte(Police::Titre, 28.0, x - lg * 0.5, 70.0, Cale::Centre, voile(VERT, vif), s);
+                p.brin(x - lg, 86.0, lg, std::f32::consts::FRAC_PI_2, -4.0, 2.6, *v, 0.0, vif);
+                lg
+            } else {
+                p.texte(Police::Titre, 28.0, x, 70.0, Cale::Droite, voile(if actif { VERT } else { CLAIR }, if actif { 1.0 } else { 0.84 + 0.16 * c } * vif), nom)
+            };
             x -= lg;
             let (sx, sy, b) = (x - 16.0, 61.0, voile(if actif { VERT } else { CLAIR }, vif));
             match signe {
@@ -399,7 +424,7 @@ impl Ui {
                 2 => { let k = if actif { 0.65 + 0.35 * (self.temps * 5.0).sin() } else { 1.0 }; p.forme(1.0, [sx, sy, 8.0, 8.0], 0.0, [1.0, 0.36, 0.26, vif * k], [7.0 * p.e, 0.0, 0.0, 0.0], [0.0; 4]) }
                 _ => {}
             }
-            if signe > 0 { x -= 28.0; }
+            if matches!(signe, 1 | 2) { x -= 28.0; }
             self.zone(z, [x - 12.0, 36.0, droite + 12.0, 88.0]);
             x -= 40.0;
         }
@@ -407,7 +432,7 @@ impl Ui {
         if etat.app {
             let c = self.chaud(Zone::Fait(Fait::Ouvre));
             let nom = dit("Open a MIDI file", "Ouvrir un fichier MIDI");
-            let lg = p.texte(Police::Texte, 20.0, vl - MARGE, 108.0, Cale::Droite, voile(CLAIR, (0.66 + 0.34 * c) * vif), nom);
+            let lg = p.texte(Police::Texte, 20.0, vl - MARGE, 108.0, Cale::Droite, voile(CLAIR, (0.86 + 0.14 * c) * vif), nom);
             self.zone(Zone::Fait(Fait::Ouvre), [vl - MARGE - lg - 8.0, 90.0, vl - MARGE + 12.0, 116.0]);
             if let Some(s) = &etat.source {
                 let c = self.chaud(Zone::Fait(Fait::Oublie));
@@ -420,14 +445,14 @@ impl Ui {
         // comme un générique : les noms à gauche de l'axe, les choix à droite
         let axe = vl - MARGE - 232.0;
         let mut y = 172.0;
-        let nom = |p: &mut Pinceau, y: f32, s: &str| p.texte(Police::Texte, 20.0, axe - 20.0, y, Cale::Droite, voile(CLAIR, 0.72 * vif), s);
+        let nom = |p: &mut Pinceau, y: f32, s: &str| p.texte(Police::Texte, 20.0, axe - 20.0, y, Cale::Droite, voile(CLAIR, 0.88 * vif), s);
         for q in [ACCORDS, ARPEGE] {
             nom(p, y, if fr { LISTE[q].fr } else { LISTE[q].en });
             let mut x = axe;
             for k in 0..=LISTE[q].pas as usize {
                 let (z, s) = (Zone::Choix(q, k), texte(q, valeur(q, k), fr));
                 let (c, oui) = (self.chaud(z), commun.p.cran(q) == k);
-                let lg = p.texte(Police::Titre, 25.0, x, y, Cale::Gauche, voile(if oui { VERT } else { CLAIR }, if oui { 1.0 } else { 0.70 + 0.30 * c } * vif), &s);
+                let lg = p.texte(Police::Titre, 25.0, x, y, Cale::Gauche, voile(if oui { VERT } else { CLAIR }, if oui { 1.0 } else { 0.80 + 0.20 * c } * vif), &s);
                 if oui { p.brin(x - 3.0, y + 10.0, lg + 8.0, std::f32::consts::FRAC_PI_2, -3.0, 1.9, 1.0, 0.0, vif); }
                 self.zone(z, [x - 7.0, y - 24.0, x + lg + 7.0, y + 14.0]);
                 x += lg + if q == ACCORDS { 20.0 } else { 15.0 };
@@ -467,7 +492,7 @@ impl Ui {
             let s = match (&etat.clavier, etat.midi.len()) { (_, 0) => dit("Plug in a keyboard", "Branche un clavier").to_string(), (Some(s), _) => s.clone(), (_, 1) => etat.midi[0].clone(), (_, n) => format!("{n} {}", dit("inputs ready", "entrées prêtes")) };
             let mut s = s;
             while largeur(Police::Texte, 20.0, &s) > 226.0 { s.pop(); if !s.ends_with('…') { s.pop(); s.push('…'); } }
-            p.texte(Police::Texte, 20.0, axe, y, Cale::Gauche, voile(if etat.midi.is_empty() { CLAIR } else { VERT }, if etat.midi.is_empty() { 0.62 } else { 1.0 } * vif), &s);
+            p.texte(Police::Texte, 20.0, axe, y, Cale::Gauche, voile(if etat.midi.is_empty() { CLAIR } else { VERT }, if etat.midi.is_empty() { 0.86 } else { 1.0 } * vif), &s);
         }
     }
 
@@ -497,7 +522,7 @@ impl Ui {
                 if !(GRAVE..=AIGU).contains(&t) || *s == ' ' { continue; }
                 let s = s.to_string();
                 let en = scene.touches[t as usize].min(1.0);
-                let (x, y, c) = if noire(t) { (rang(t) * l, haut + 74.0, voile(CLAIR, 0.62)) } else { ((rang(t) + 0.5) * l, vh - 17.0, [0.10, 0.12, 0.08, 0.62 + 0.3 * en]) };
+                let (x, y, c) = if noire(t) { (rang(t) * l, haut + 74.0, voile(CLAIR, 0.85)) } else { ((rang(t) + 0.5) * l, vh - 17.0, [0.05, 0.07, 0.04, 0.92 + 0.08 * en]) };
                 p.lettres.ecrit(&mut *p.gpu, &mut p.f, Police::Texte, 18.0 * e, x * e, y * e, Cale::Centre, c, &s);
             }
         }
@@ -577,10 +602,20 @@ impl Ui {
                     if self.panneau == Panneau::Export { self.zone(z, [cx - 300.0, y - 40.0, cx + 400.0, y + 18.0]); }
                     y += 62.0;
                 }
+                let z = Zone::Fait(Fait::Ailleurs);
+                let c = self.chaud(z);
+                let mut s = etat.dossier.clone();
+                while largeur(Police::Texte, 22.0, &s) > 380.0 { s = s.chars().skip(2).collect(); s.insert(0, '…'); }
+                p.texte(Police::Titre, 28.0, cx - 30.0 - 6.0 * c, y, Cale::Droite, voile(CLAIR, a * (0.78 + 0.22 * c)), dit("Save to", "Ranger dans"));
+                p.texte(Police::Texte, 22.0, cx + 6.0, y - 1.0, Cale::Gauche, voile(CLAIR, a * (0.68 + 0.32 * c)), &s);
+                if self.panneau == Panneau::Export { self.zone(z, [cx - 300.0, y - 28.0, cx + 400.0, y + 14.0]); }
             }
         }
     }
 }
+
+/// Un tempo réglé à la main tombe sur un nombre entier.
+fn rond(v: f32) -> f32 { tempo(bpm(v).round()) }
 
 fn scene_bat(commun: &Commun) -> f32 {
     let t = f32::from_bits(commun.temps.load(std::sync::atomic::Ordering::Relaxed));

@@ -3,20 +3,53 @@ pub mod export;
 pub mod scenario;
 
 use crate::boucle::{Hote, joue};
-use crate::midi;
+use crate::midi::{self, Refus};
 use crate::params::*;
 use crate::son::{Commun, Ev, Morceau, Moteur, Quoi, Vu, morceau};
 use crate::sys;
-use crate::vue::ui::{Etat, Fait, Format, Travail, Ui};
-use export::{Commande, Suivi};
-use std::path::{Path, PathBuf};
+use crate::vue::texte::lisible;
+use crate::vue::ui::{Etat, Fait, Format, Travail};
+use export::{Commande, Echec, Suivi};
+use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::Ordering::Relaxed;
 
-/// Un enregistrement en train de se faire. Les moments sont ceux du son, à l'échantillon près.
-struct Prise { debut: Option<u64>, depart: Vec<Ev>, evs: Vec<(u64, Ev)>, duree: f32 }
+/// Un enregistrement en train de se faire. Les moments sont ceux du son, à l'échantillon près. `depart` : les réglages à la première note.
+struct Prise { debut: Option<u64>, depart: [f32; INFLEXION], evs: Vec<(u64, Ev)>, duree: f32 }
 
-struct Source { nom: String, morceau: Arc<Morceau> }
+impl Prise {
+    /// L'enregistrement devient un morceau, compté en temps. Seuls les réglages qui ont bougé en font partie : pour le reste, il suit la personne.
+    fn morceau(&self, sr: f64) -> Option<Morceau> {
+        let regle = |e: Ev| if let Ev::Reglage(i, _) = e { i as usize } else { N };
+        let bouge = |i: usize| i != VOLUME && self.evs.iter().any(|e| regle(e.1) == i);
+        let mut notes: Vec<(f64, Ev)> = (0..INFLEXION).filter(|i| bouge(*i)).map(|i| (0.0, Ev::Reglage(i as u8, self.depart[i]))).collect();
+        // temps par échantillon. Un souffle avant la première note, pour que les réglages soient en place
+        let mut v = bpm(self.depart[TEMPO]) as f64 / 60.0 / sr;
+        let (mut avant, mut t) = (self.debut?, 0.12 * sr * v);
+        for &(q, e) in &self.evs {
+            t += q.saturating_sub(avant) as f64 * v;
+            avant = q.max(avant);
+            if regle(e) == VOLUME { continue; }
+            if let Ev::Reglage(_, x) = e && regle(e) == TEMPO { v = bpm(x) as f64 / 60.0 / sr; }
+            notes.push((t, e));
+        }
+        let duree = t + 0.3 * sr * v;
+        notes.push((duree - 0.01, Ev::Silence));
+        Some(Morceau { notes, duree, boucle: false, brut: true })
+    }
+}
+
+/// Une prise ou un fichier MIDI, à la place du morceau du lieu.
+struct Source {
+    nom: String,
+    /// Début du nom des fichiers exportés.
+    fichier: String,
+    morceau: Arc<Morceau>,
+    /// Son tempo de départ.
+    tempo: f32,
+    /// Les accords choisis avant de l'ouvrir, à rendre quand on le ferme.
+    accords: f32,
+}
 
 pub struct App {
     commun: Arc<Commun>,
@@ -69,45 +102,59 @@ impl App {
     fn enregistre(&mut self) {
         let Some(p) = self.prise.take() else {
             self.arrete();
-            // l'enregistrement retient tous les réglages : il pourra rejouer à l'identique
-            let depart = (0..INFLEXION).map(|i| Ev::Reglage(i as u8, self.commun.p.lit(i))).collect();
-            self.prise = Some(Prise { debut: None, depart, evs: Vec::new(), duree: 0.0 });
+            self.prise = Some(Prise { debut: None, depart: std::array::from_fn(|i| self.commun.p.lit(i)), evs: Vec::new(), duree: 0.0 });
             self.annonce("Recording: play something", "Ça enregistre : joue quelque chose");
             return;
         };
         self.etat.prise = None;
-        let Some(debut) = p.debut else { self.annonce("Nothing was played", "Rien n'a été joué"); return; };
-        let sr = f32::from_bits(self.commun.sr.load(Relaxed)) as f64;
-        let mut notes: Vec<(f64, Ev)> = p.depart.into_iter().map(|e| (0.0, e)).collect();
-        notes.extend(p.evs.iter().map(|(q, e)| (q.saturating_sub(debut) as f64 / sr + 0.12, *e)));
-        let duree = notes.last().map_or(0.0, |n| n.0) + 0.3;
-        notes.push((duree - 0.01, Ev::Silence));
-        let s = duree as u32;
-        self.source = Some(Source { nom: self.dit(&format!("Your take {}:{:02}", s / 60, s % 60), &format!("Ta prise {}:{:02}", s / 60, s % 60)), morceau: Arc::new(Morceau { notes, duree, boucle: false, secondes: true, brut: true }) });
+        let Some(m) = p.morceau(f32::from_bits(self.commun.sr.load(Relaxed)) as f64) else { self.annonce("Nothing was played", "Rien n'a été joué"); return; };
+        let s = p.duree as u32;
+        self.prend(self.dit(&format!("Your take {}:{:02}", s / 60, s % 60), &format!("Ta prise {}:{:02}", s / 60, s % 60)), self.dit("Take", "Prise"), m, p.depart[TEMPO]);
         self.annonce("Got it. Press Listen to hear it, or Export", "C'est enregistré. Appuie sur Écouter, ou sur Exporter");
     }
 
     fn ouvre(&mut self, p: &Path) {
-        let nom = p.file_stem().map_or(String::new(), |n| n.to_string_lossy().into_owned());
         // un fichier MIDI pèse quelques kilo-octets : au-delà de 32 Mo, ce n'en est pas un
-        let lu = std::fs::metadata(p).ok().filter(|m| m.len() < 32 << 20).and_then(|_| std::fs::read(p).ok()).and_then(|d| midi::lit(&d));
-        let Some((m, bpm)) = lu else { self.annonce("This is not a MIDI file with notes", "Ce n'est pas un fichier MIDI avec des notes"); return; };
+        let lu = std::fs::metadata(p).ok().filter(|m| m.len() < 32 << 20).and_then(|_| std::fs::read(p).ok());
+        let m = match lu.map_or(Err(Refus::PasMidi), |d| midi::lit(&d)) {
+            Ok(m) => m,
+            Err(Refus::PasMidi) => return self.annonce("This is not a MIDI file with notes", "Ce n'est pas un fichier MIDI avec des notes"),
+            Err(Refus::Batterie) => return self.annonce("This file only has drums, and Peace Melody plays melodies", "Ce fichier n'a que de la batterie, et Peace Melody joue des mélodies"),
+        };
         self.arrete();
-        self.prise = None;
-        self.etat.prise = None;
-        joue(&self.commun, Fait::Valeur(TEMPO, tempo(bpm)));
-        self.source = Some(Source { nom: if nom.chars().count() > 28 { nom.chars().take(27).chain(['…']).collect() } else { nom }, morceau: Arc::new(m) });
+        (self.prise, self.etat.prise, self.message) = (None, None, None);
+        let fichier = p.file_stem().map_or(String::new(), |n| n.to_string_lossy().into_owned());
+        let nom = if !lisible(&fichier) { self.dit("MIDI file", "Fichier MIDI") } else if fichier.chars().count() > 28 { fichier.chars().take(27).chain(['…']).collect() } else { fichier.clone() };
+        let t = m.notes.iter().take_while(|n| n.0 <= 0.0).filter_map(|n| match n.1 { Ev::Reglage(_, v) => Some(v), _ => None }).last().unwrap_or(LISTE[TEMPO].defaut);
+        self.prend(nom, fichier, m, t);
+        // le fichier se joue d'abord tel qu'il est écrit : à la personne d'ajouter des accords ou un arpège
+        for (p, v) in [(ACCORDS, 0.0), (ARPEGE, 0.0), (TEMPO, t)] { self.commun.regle(p, v); }
         self.ecoute();
+    }
+
+    /// Une prise ou un fichier s'ouvre. Le lieu garde de côté son arpège et son tempo.
+    fn prend(&mut self, nom: String, fichier: String, m: Morceau, tempo: f32) {
+        let p = &self.commun.p;
+        let accords = match &self.source { Some(s) => s.accords, None => { p.va(p.cran(LIEU), false, true); p.lit(ACCORDS) } };
+        self.source = Some(Source { nom, fichier, morceau: Arc::new(m), tempo, accords });
+        self.commun.mains.store(0, Relaxed);
+    }
+    /// On ferme la prise ou le fichier : le lieu reprend son morceau, son arpège et son tempo.
+    fn oublie(&mut self) {
+        self.arrete();
+        let Some(s) = self.source.take() else { return };
+        for (p, v) in self.commun.p.va(self.commun.p.cran(LIEU), false, false) { if matches!(p, ARPEGE | TEMPO) { self.commun.regle(p, v); } }
+        self.commun.regle(ACCORDS, s.accords);
     }
 
     fn exporte(&mut self, format: Format) {
         if self.export.is_some() { return; }
         self.arrete();
-        let (m, du_lieu) = self.morceau();
-        let m = Morceau { notes: m.notes.clone(), duree: m.duree, boucle: false, secondes: m.secondes, brut: m.brut };
+        let (m, _) = self.morceau();
+        let morceau = Arc::new(Morceau { notes: m.notes.clone(), duree: m.duree, boucle: false, brut: m.brut });
         let lieu = texte(LIEU, self.commun.p.lit(LIEU), self.etat.fr);
-        let nom = match &self.source { Some(s) if !du_lieu && !m.brut => format!("{} - {lieu}", s.nom), _ => lieu };
-        self.export = Some(export::lance(Commande { morceau: m, reglages: self.commun.p.sauve(), format, dossier: self.dossier.clone(), nom }));
+        let nom = match &self.source { Some(s) => format!("{} - {lieu}", s.fichier), None => lieu };
+        self.export = Some(export::lance(Commande { morceau, mains: self.commun.mains.load(Relaxed), reglages: self.commun.p.sauve(), format, dossier: self.dossier.clone(), nom }));
         self.etat.travail = Travail::EnCours(0.0);
     }
     pub fn exporte_encore(&self) -> bool { self.export.is_some() }
@@ -116,9 +163,24 @@ impl App {
         let Some(r) = e.fini() else { self.etat.travail = Travail::EnCours(e.progres()); return };
         self.export = None;
         self.etat.travail = match r {
-            Ok(p) => { let s = p.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned()); self.fichier = Some(p); Travail::Fini(s) }
-            Err(m) if m.is_empty() => Travail::Aucun,
-            Err(m) => Travail::Rate(format!("{} ({m})", self.dit("The export did not work", "L'export n'a pas marché"))),
+            Ok(p) => {
+                let s = p.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned());
+                self.annonce(&format!("Saved: {s}"), &format!("Enregistré : {s}"));
+                self.fichier = Some(p);
+                Travail::Fini(s)
+            }
+            Err(Echec::Annule) => Travail::Aucun,
+            Err(e) => {
+                let (en, fr) = match e {
+                    Echec::Dossier => ("Can't write in this folder. Choose another one", "Impossible d'écrire dans ce dossier. Choisis-en un autre"),
+                    Echec::Plein => ("The disk is full. Make some room, then try again", "Le disque est plein. Fais de la place, puis réessaie"),
+                    Echec::Video if cfg!(windows) => ("This PC can't write videos. On Windows N, add the free Media Feature Pack", "Ce PC ne sait pas écrire de vidéos. Sur Windows N, ajoute le « Media Feature Pack », gratuit"),
+                    Echec::Video => ("This Mac could not write the video", "Ce Mac n'a pas réussi à écrire la vidéo"),
+                    _ => ("The export stopped. Try again", "L'export s'est arrêté. Réessaie"),
+                };
+                self.annonce(en, fr);
+                Travail::Rate(self.dit(en, fr))
+            }
         };
     }
 }
@@ -131,25 +193,38 @@ impl Hote for App {
             Fait::Ecoute => self.ecoute(),
             Fait::Enregistre => self.enregistre(),
             Fait::Ouvre => sys::choisit_midi(self.etat.fr),
-            Fait::Oublie => { self.arrete(); self.source = None; }
+            Fait::Oublie => self.oublie(),
+            Fait::Lieu(l, neuf) => {
+                // avec un fichier ou une prise, l'arpège et le tempo sont les siens, pas ceux du lieu
+                let libre = self.source.is_none();
+                for (p, v) in self.commun.p.va(l, neuf, libre) { if libre || !matches!(p, ARPEGE | TEMPO) { self.commun.regle(p, v); } }
+                self.commun.mains.fetch_or(1 << LIEU, Relaxed);
+            }
             Fait::Exporte(f) => self.exporte(f),
             Fait::Annule => if let Some(e) = &self.export { e.annule(); },
             Fait::Dossier => if let Some(p) = &self.fichier { sys::montre_fichier(p); },
+            Fait::Ailleurs => sys::choisit_dossier(self.etat.fr),
             Fait::Licences => licences(),
             Fait::Sortie(k) => { if let Some(s) = &self.son { s.choisit(k); } self.etat.sortie = k; }
             Fait::Langue(fr) => { self.etat.fr = fr; if let Some(s) = self.etat.sorties.first_mut() { *s = (if fr { "Celle de l'ordinateur" } else { "Computer default" }).into(); } }
             Fait::Apprend(p) => { self.commun.apprend.store(p as u8, Relaxed); self.apprend = Some(p); self.annonce("Now turn a knob on your MIDI keyboard", "Maintenant, tourne un bouton de ton clavier MIDI"); }
-            f => joue(&self.commun, f),
+            Fait::Renonce => if self.apprend.take().is_some() { self.commun.apprend.store(255, Relaxed); self.message = None; },
+            f => {
+                joue(&self.commun, f);
+                // le tempo remis exactement à celui du morceau : le morceau reprend la main
+                if let (Fait::Valeur(TEMPO, v), Some(s)) = (f, &self.source) && v == s.tempo { self.commun.mains.fetch_and(!(1 << TEMPO), Relaxed); }
+            }
         }
     }
 
     fn fichier(&mut self, p: PathBuf) { self.ouvre(&p); }
+    fn dossier(&mut self, p: PathBuf) { self.dossier = p; self.regarde = 0.0; }
 
     fn etat(&mut self, dt: f32, vus: &[Vu]) -> &Etat {
         if let Some(p) = &mut self.prise {
             for v in vus { if let Quoi::Entree(e) = v.quoi {
                 if p.debut.is_none() {
-                    if let Ev::Note { .. } = e { p.debut = Some(v.quand); } else if let Ev::Reglage(i, x) = e { p.depart[(i as usize).min(INFLEXION - 1)] = Ev::Reglage(i, x); continue; }
+                    if let Ev::Note { .. } = e { p.debut = Some(v.quand); } else if let Ev::Reglage(i, x) = e { if let Some(d) = p.depart.get_mut(i as usize) { *d = x; } continue; }
                 }
                 // shortcut: une heure de jeu au plus, à écrire sur le disque si quelqu'un en veut davantage
                 if p.debut.is_some() && p.evs.len() < 2_000_000 { p.evs.push((v.quand, e)); }
@@ -164,6 +239,7 @@ impl Hote for App {
         }
         self.regarde_export();
         self.etat.source = self.source.as_ref().map(|s| s.nom.clone());
+        self.etat.tempo = self.source.as_ref().map(|s| s.tempo);
 
         if let Some((_, t)) = &mut self.message { *t -= dt; if *t <= 0.0 { self.message = None; } }
         if let Some(p) = self.apprend {
@@ -174,6 +250,9 @@ impl Hote for App {
         self.regarde -= dt;
         if self.regarde <= 0.0 {
             self.regarde = 0.5;
+            // les deux derniers dossiers du chemin suffisent pour s'y retrouver
+            let mut l: Vec<_> = self.dossier.components().filter(|c| *c != Component::RootDir).map(|c| c.as_os_str().to_string_lossy()).collect();
+            self.etat.dossier = l.split_off(l.len().saturating_sub(2)).join(std::path::MAIN_SEPARATOR_STR);
             if let Some(m) = &self.midi { self.etat.midi = m.noms(); self.etat.clavier = m.clavier(); }
             if let Some(s) = &self.son { let l = s.sorties(); self.etat.sorties.truncate(1); self.etat.sorties.extend(l); self.etat.sortie = s.choix(); }
         }
@@ -182,7 +261,7 @@ impl Hote for App {
 }
 
 /// Le tout premier lancement : la clairière, avec ses réglages.
-pub fn premier(commun: &Commun) { for f in Ui::va(0) { if let Fait::Valeur(p, v) = f { commun.p.ecrit(p, v); } } }
+pub fn premier(commun: &Commun) { for (p, v) in commun.p.va(0, true, true) { commun.p.ecrit(p, v); } }
 
 /// La langue choisie, sinon celle de l'ordinateur.
 pub fn langue() -> bool { std::fs::read_to_string(memoire()).ok().and_then(|t| t.lines().find_map(|l| l.strip_prefix("langue=").map(|l| l == "fr"))).unwrap_or_else(sys::francais) }
@@ -207,29 +286,44 @@ impl App {
         let (commun, mut moteur) = Moteur::nouveau(48_000.0);
         let garde = std::fs::read_to_string(memoire()).unwrap_or_default();
         if garde.is_empty() { premier(&commun); }
-        let (fr, sortie) = App::retrouve(&commun, &garde);
+        let (fr, sortie, dossier) = App::retrouve(&commun, &garde);
         moteur.cale();
         let mut app = App::nouvelle(commun.clone(), fr.unwrap_or_else(sys::francais));
+        // un dossier qui n'existe plus (une clé USB enlevée) : on revient à celui du début
+        if let Some(d) = dossier.filter(|d| d.is_dir()) { app.dossier = d; }
         app.son = Some(sys::Son::demarre(moteur, sortie));
         app.midi = Some(sys::Midi::demarre(commun));
         app
     }
-    pub fn retrouve(commun: &Commun, texte: &str) -> (Option<bool>, String) {
+    pub fn retrouve(commun: &Commun, texte: &str) -> (Option<bool>, String, Option<PathBuf>) {
         commun.p.charge(texte);
         // on ne rouvre jamais une app muette
         if commun.p.lit(VOLUME) < 0.2 { commun.p.ecrit(VOLUME, LISTE[VOLUME].defaut); }
         let liens: Vec<(usize, u8)> = texte.lines().filter_map(|l| l.strip_prefix("bouton=")?.split_once(' ')).filter_map(|(a, b)| Some((a.parse().ok().filter(|a| *a < 128)?, b.trim().parse().ok().filter(|b| (*b as usize) < INFLEXION)?))).collect();
         if !liens.is_empty() { for b in &commun.boutons { b.store(255, Relaxed); } for (cc, p) in liens { commun.boutons[cc].store(p, Relaxed); } }
         let cherche = |c: &str| texte.lines().find_map(|l| l.strip_prefix(c)).map(|s| s.trim().to_string());
-        (cherche("langue=").map(|l| l == "fr"), cherche("sortie=").unwrap_or_default())
+        (cherche("langue=").map(|l| l == "fr"), cherche("sortie=").unwrap_or_default(), cherche("dossier=").map(PathBuf::from))
     }
     /// La fenêtre se ferme : on garde les réglages, et un export pas fini ne laisse rien derrière lui.
-    pub fn range(&self) {
+    pub fn range(&mut self) {
         if let Some(e) = &self.export { e.annule(); for _ in 0..200 { if e.fini().is_some() { break; } std::thread::sleep(std::time::Duration::from_millis(10)); } }
+        self.oublie();
         let f = memoire();
         if let Some(d) = f.parent() { let _ = std::fs::create_dir_all(d); }
         let sortie = self.son.as_ref().map(|s| s.identifiant()).unwrap_or_default();
         let liens: String = self.commun.boutons.iter().enumerate().filter_map(|(cc, p)| { let p = p.load(Relaxed); (p != 255).then(|| format!("bouton={cc} {p}\n")) }).collect();
-        let _ = std::fs::write(f, format!("{}langue={}\nsortie={sortie}\n{liens}", self.commun.p.sauve(), if self.etat.fr { "fr" } else { "en" }));
+        let _ = std::fs::write(f, format!("{}langue={}\nsortie={sortie}\ndossier={}\n{liens}", self.commun.p.sauve(), if self.etat.fr { "fr" } else { "en" }, self.dossier.display()));
     }
+}
+
+#[test]
+fn prise_en_temps() {
+    let depart = std::array::from_fn(|i| if i == TEMPO { tempo(60.0) } else { 0.5 });
+    let note = Ev::Note { touche: 60, vel: 0.8, canal: 0, id: -1 };
+    let evs = vec![(1000, note), (49_000, Ev::Reglage(LUMIERE as u8, 0.9)), (49_000, Ev::Reglage(VOLUME as u8, 0.1)), (49_000, Ev::Reglage(TEMPO as u8, tempo(180.0))), (97_000, note)];
+    let m = Prise { debut: Some(1000), depart, evs, duree: 2.0 }.morceau(48_000.0).unwrap();
+    // une seconde à 60, puis une seconde à 180 : quatre temps. Le volume n'y est pas, et le lieu, qui n'a pas bougé, non plus
+    assert_eq!(m.notes[..2].iter().map(|n| n.1).collect::<Vec<_>>(), [Ev::Reglage(LUMIERE as u8, 0.5), Ev::Reglage(TEMPO as u8, tempo(60.0))]);
+    let t: Vec<f64> = m.notes[2..].iter().map(|n| (n.0 * 100.0).round() / 100.0).collect();
+    assert_eq!(t, [0.12, 1.12, 1.12, 4.12, 5.01]);
 }

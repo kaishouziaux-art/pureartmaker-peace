@@ -64,6 +64,7 @@ impl Hote for Pont {
                 if let Fait::Valeur(p, v) = f { self.p.commun.p.ecrit(p, v); }
                 if let Ok(mut a) = self.p.a_dire.lock() { a.push_back(f); }
             }
+            Fait::Lieu(l, neuf) => for (p, v) in self.p.commun.p.va(l, neuf, true) { for f in [Fait::Debut(p), Fait::Valeur(p, v), Fait::Fin(p)] { self.fait(f); } },
             Fait::Ecoute => self.ecoute(!self.etat.joue),
             Fait::Langue(fr) => { self.etat.fr = fr; app::retient_langue(fr); }
             Fait::Licences => app::licences(),
