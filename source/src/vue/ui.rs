@@ -360,7 +360,7 @@ impl Ui {
                         self.tient = Tient::Noeud { j, de: [n[0] * self.e - x, n[1] * self.e - y] };
                     }
                     Zone::Vent => for (p, v) in self.branche.souffle(commun, self.temps) { regle(p, v, &mut o); },
-                    Zone::Revient => if let Some(a) = self.branche.revient(commun) { self.met(a.lieu, &a.nom, &a.v, commun, &mut o); },
+                    Zone::Revient => o = self.annule(commun),
                     Zone::Pas(d) => self.voisin(d, commun, &mut o),
                     Zone::Son(k) => self.prend(k, commun, &mut o),
                     Zone::Garde => self.garde(commun),

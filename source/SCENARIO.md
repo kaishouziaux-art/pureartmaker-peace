@@ -11,7 +11,8 @@ L'app joue toute seule les actions du fichier, sans fenêtre à l'écran, puis s
 - Le temps est simulé : `attends 5000` avance de 5 secondes, mais l'attente réelle est bien plus courte.
 - Au départ : 1600 x 900, en anglais, lieu Clearing.
 - Code de sortie 0 si tout va bien. Sinon 1, et l'erreur est dans `fichier.erreur.txt`, à côté du scénario.
-- Rien n'est lu ni gardé dans les vrais réglages. Aucun son ne sort des enceintes.
+- Rien n'est lu ni gardé dans les vrais réglages. Aucun son ne sort des enceintes. Les sons gardés avec Keep vont dans
+  `fichier.sons.txt`, à côté du scénario, et repartent de zéro à chaque fois.
 
 ## Les actions
 
@@ -30,7 +31,7 @@ L'app joue toute seule les actions du fichier, sans fenêtre à l'écran, puis s
 | `appuie 50 57 62 0.7` | enfonce des touches MIDI (60 = do du milieu) ; force à la fin, si on veut |
 | `lache 50 57 62` | relâche ces touches |
 | `pedale oui` ou `pedale non` | pédale de maintien |
-| `touche espace` | touche de l'ordinateur : `espace` (écouter), `r` (enregistrer), `ctrl+e` (exporter), `echap`, `1` à `8` (lieux), `gauche` et `droite` (une octave plus bas, plus haut), ou une lettre du piano |
+| `touche espace` | touche de l'ordinateur : `espace` (écouter), `r` (enregistrer), `ctrl+e` (exporter), `ctrl+z` (annuler), `echap`, `1` à `8` (lieux), `gauche` et `droite` (une octave plus bas, plus haut), ou une lettre du piano |
 | `ouvre C:\dossier\morceau.mid` | ouvre un fichier MIDI |
 | `dossier C:\sortie` | dossier où vont les exports |
 | `attends_export` | attend la fin de l'export en cours |
@@ -39,6 +40,7 @@ L'app joue toute seule les actions du fichier, sans fenêtre à l'écran, puis s
 | `filme C:\demo.mp4` puis `coupe` | filme la fenêtre entière, avec le son, à 60 images par seconde |
 | `boutons C:\liste.txt` | écrit le nom et la place de tous les boutons visibles |
 | `ferme_panneau` | revient à la forêt |
+| `attends_pose` | dans l'installeur : attend qu'il ait fini de poser ou de retirer |
 
 Exemples prêts à jouer : le dossier `essais`.
 
@@ -50,7 +52,9 @@ taille, demande la liste avec `boutons`.
 
 **Lieux** : Clearing 143,191. Dawn 135,264. Spring 135,301. Mist 135,338. Rain 135,375. Fireflies 135,412. Mirror 135,449. River 135,486.
 
-**En haut à droite** : Listen 1143,62. Record 1276,62. Export 1399,62. Settings 1513,62. Open a MIDI file 1495,103.
+**Le son** : le nom 127,221 ouvre la liste, son d'avant 51,221, son d'après 204,221 (juste après le nom).
+
+**En haut à droite** : Sounds 877,62. Sculpt 1013,62. Listen 1143,62. Record 1276,62. Export 1399,62. Settings 1513,62. Open a MIDI file 1495,103.
 
 **Réglages de droite** :
 
@@ -62,11 +66,34 @@ taille, demande la liste avec `boutons`.
 | Tempo | 1375,310 (glisse vers le haut ou le bas) |
 | Volume | 1430,355 (glisse de gauche à droite) |
 
+**Nature** : Mute nature 1338,703.
+
 **Brins d'herbe** : la goutte monte de y = 662 (0 %) à y = 440 (100 %).
 
 | Light | Bloom | Drift | Distance | Memory | Wind | Water | Birds | Night |
 |---|---|---|---|---|---|---|---|---|
 | x 392 | x 494 | x 596 | x 698 | x 800 | x 902 | x 1004 | x 1106 | x 1208 |
+
+**La branche** (Sculpt) : Back to the forest 1467,62. Listen 1296,62. Gust of wind 1149,62. Undo 1019,62 et Keep 926,62 quand ils
+servent. Le bois se plie : les nœuds bougent avec le son, demande leur place avec `boutons`. Dans Clearing, au départ :
+
+| Attack | Decay | Sustain | Release |
+|---|---|---|---|
+| 175,340 | 461,532 | 651,537 | 942,534 |
+
+| Body | Sub | Bell | Breath | Strike | Wave | Voices | Width |
+|---|---|---|---|---|---|---|---|
+| 112,262 | 329,351 | 493,475 | 682,483 | 867,473 | 1056,462 | 1240,469 | 1433,467 |
+
+| Resonance | Sweep | Sweep time | Vibrato | Glide | Warmth | Echo | Echo time |
+|---|---|---|---|---|---|---|---|
+| 213,406 | 401,592 | 599,607 | 776,592 | 960,590 | 1144,586 | 1335,607 | 1526,599 |
+
+Exemple : `glisse 493 475 493 385` fait pousser Bell.
+
+**La liste des sons** (Sounds) : cinq colonnes, x = 100, 405, 710, 1015, 1320. Clearing, Dawn, Spring et Mist en haut, à partir de
+y = 203, puis 32 pixels par son. Rain, Fireflies, Mirror et River en bas, à partir de y = 490. Tes sons sont dans la cinquième
+colonne ; leur × est à x = 1540. Back to the forest 1467,62. Listen 1296,62. Sculpt 1166,62.
 
 **Panneau Export** : Video 16:9 850,299. Video 9:16 850,361. Video 1:1 850,423. Sound 850,485. Notes 850,547. Save to 850,613. Show in folder (à la fin) 800,699. Back to the forest 800,840.
 

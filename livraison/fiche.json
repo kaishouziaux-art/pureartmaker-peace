@@ -10,9 +10,9 @@
     {
       "fichier": "PeaceMelody",
       "nom": "Peace Melody",
-      "version": "1.0.0",
-      "phrase_en": "A forest synth: 8 places, 8 sounds, birds that sing in key",
-      "phrase_fr": "Un synthé dans la forêt : 8 lieux, 8 sons, de vrais oiseaux",
+      "version": "1.1.0",
+      "phrase_en": "A forest synth: 56 sounds, and a branch you bend to sculpt",
+      "phrase_fr": "Un synthé dans la forêt : 56 sons, une branche à sculpter",
       "effets": [
         { "nom_en": "Clearing", "sert_a_en": "Digital sun keys for bright, nostalgic melodies" },
         { "nom_en": "Dawn", "sert_a_en": "Warm string swells for slow, golden chords" },
@@ -21,16 +21,18 @@
         { "nom_en": "Rain", "sert_a_en": "Wooden kalimba for gentle plucked patterns" },
         { "nom_en": "Fireflies", "sert_a_en": "Clay flute for lonely night melodies" },
         { "nom_en": "Mirror", "sert_a_en": "Dreaming trance pluck for floating riffs" },
-        { "nom_en": "River", "sert_a_en": "Soft keys that flow as fast arpeggios" }
+        { "nom_en": "River", "sert_a_en": "Soft keys that flow as fast arpeggios" },
+        { "nom_en": "Sculpt", "sert_a_en": "Bend a branch to shape your own sound" },
+        { "nom_en": "Sounds", "sert_a_en": "Pick one of 56 sounds, keep yours" }
       ],
       "etapes_en": [
-        "Pick a place in the forest",
+        "Pick a place in the forest, or one of 56 sounds",
         "Play your MIDI keyboard, or press Listen",
-        "Slide the dew drops to shape the sound"
+        "Pull the leaves and bend the branch to make it yours"
       ],
       "compatible": ["FL Studio", "Ableton Live", "REAPER", "Cubase", "Studio One", "Bitwig Studio"],
       "configuration": "Windows 10 or 11 (64-bit), or macOS 11 and later (Apple or Intel). Works with Intel, AMD, NVIDIA and Apple graphics. The plugin is a VST3 instrument.",
-      "credits": "Nature recordings: National Park Service (public domain), Wikimedia Commons (CC0 and public domain). Landscapes: Poly Haven (CC0). Lettering: Grenze and Grenze Gotisch, Omnibus-Type (SIL OFL 1.1, modified). Relief computed with Depth Anything V2 Small (Apache 2.0). Rust libraries under MIT and zlib licenses. VST is a registered trademark of Steinberg Media Technologies GmbH."
+      "credits": "Nature recordings: National Park Service (public domain), Wikimedia Commons (CC0 and public domain). Landscapes: Poly Haven (CC0). Bark and leaves: ambientCG (CC0). Lettering: Grenze and Grenze Gotisch, Omnibus-Type (SIL OFL 1.1, modified). Relief computed with Depth Anything V2 Small (Apache 2.0). Rust libraries under MIT and zlib licenses. VST is a registered trademark of Steinberg Media Technologies GmbH."
     }
   ]
 }

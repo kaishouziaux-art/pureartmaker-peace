@@ -148,6 +148,7 @@ fn touche(l: LPARAM, w: WPARAM, bas: bool) -> Option<Entree> {
         (VK_RIGHT | VK_UP, _) => Raccourci::Octave(1),
         (VK_R, _) => Raccourci::Enregistre,
         (VK_O, true) => Raccourci::Ouvre,
+        (VK_Z, true) => Raccourci::Annule,
         (VK_E | VK_S, true) => Raccourci::Exporte,
         (VIRTUAL_KEY(k @ (0x31..=0x38 | 0x70..=0x77)), _) => Raccourci::Lieu(((k - 1) & 15) as u8 & if k < 0x70 { 7 } else { 15 }),
         _ => return None,

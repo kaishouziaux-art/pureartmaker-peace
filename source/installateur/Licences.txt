@@ -36,6 +36,12 @@ Leur relief a été calculé avec Depth Anything V2 Small, licence Apache 2.0
 le logiciel : seules les images obtenues y sont.
 
 
+LA BRANCHE
+
+L'écorce (Bark016) et les feuilles (LeafSet014) viennent d'ambientCG, CC0
+(https://ambientcg.com). Recadrées et retouchées.
+
+
 LES LETTRES
 
 Grenze, Copyright 2019, The Grenze Project Authors

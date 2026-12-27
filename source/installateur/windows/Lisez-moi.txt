@@ -3,7 +3,8 @@ Pure Art Maker, version @VERSION@
 
 (English version at the bottom)
 
-Un synthé dans la forêt : 8 lieux, 8 sons, des oiseaux qui chantent juste.
+Un synthé dans la forêt : 8 lieux, 56 sons, une branche à sculpter,
+des oiseaux qui chantent juste.
 
 
 INSTALLER
@@ -51,10 +52,41 @@ Chaque lieu garde tes réglages. Double-clique sur son nom pour revenir à
 ses réglages du début.
 
 
+CHOISIR UN SON
+
+« Sons », en haut, ouvre la liste : 7 sons par lieu, 56 en tout. Les flèches
+à côté du nom passent au son d'avant ou d'après.
+
+
+SCULPTER TON SON
+
+« Sculpter » ouvre la branche. Tout se fait à la main :
+      Les feuilles  tire sur la goutte : la feuille pousse, et le son change.
+                    En haut, les matières : corps, sub, cloche, souffle,
+                    frappe, onde, nombre de voix, largeur. En bas, le
+                    mouvement : résonance, balayage, vibrato, glissé,
+                    chaleur, écho.
+      Le bois       tire-le n'importe où : la branche se plie, et la note
+                    change de forme (attaque, déclin, maintien, relâche).
+      Coup de vent  la forêt essaie un autre son.
+      Annuler       revient au son juste avant.
+      Garder        met ton son dans la liste « Sons », colonne « À toi ».
+Le clavier reste en bas : joue pendant que tu sculptes.
+
+
+LA NATURE
+
+Le vent, l'eau, les oiseaux et la nuit restent discrets, derrière ton son.
+« Couper la nature », à droite des brins d'herbe, les retire tous d'un coup.
+Un deuxième clic les remet.
+
+
 AVEC UN CLAVIER MIDI
 
 Force des touches, pédale, molettes, pression : tout marche tout de suite.
 Les boutons 21 à 29 du clavier (CC 21 à 29) règlent les neuf brins d'herbe.
+Les boutons classiques marchent aussi : 73 attaque, 75 déclin, 72 relâche,
+74 lumière, 71 résonance, 77 vibrato, 5 glissé.
 Pour un autre bouton, passe par ton logiciel. Dans FL Studio : bouge un brin
 d'herbe, puis Tools > Last tweaked > Link to controller, et tourne le bouton.
 
@@ -85,7 +117,8 @@ Windows 10 ou 11, 64 bits, avec une carte graphique récente. Rien d'autre
 PEACE MELODY, THE PLUGIN
 Pure Art Maker, version @VERSION@
 
-A synth in the forest: 8 places, 8 sounds, and birds that sing in tune.
+A synth in the forest: 8 places, 56 sounds, a branch to sculpt, and
+birds that sing in tune.
 
 
 INSTALL
@@ -131,10 +164,40 @@ Each place keeps your settings. Double-click its name to go back to its
 first settings.
 
 
+PICK A SOUND
+
+"Sounds", at the top, opens the list: 7 sounds per place, 56 in all. The
+arrows next to the name go to the sound before or after.
+
+
+SCULPT YOUR SOUND
+
+"Sculpt" opens the branch. You do everything by hand:
+      Leaves        pull the drop: the leaf grows, and the sound changes.
+                    On top, what it is made of: body, sub, bell, breath,
+                    strike, wave, number of voices, width. Below, how it
+                    moves: resonance, sweep, vibrato, glide, warmth, echo.
+      The wood      pull it anywhere: the branch bends, and the note changes
+                    shape (attack, decay, sustain, release).
+      Gust of wind  the forest tries another sound.
+      Undo          goes back to the sound just before.
+      Keep          puts your sound in the "Sounds" list, under "Yours".
+The keyboard stays below: play while you sculpt.
+
+
+NATURE
+
+Wind, water, birds and night stay soft, behind your sound. "Mute nature",
+to the right of the grass, removes them all at once. Click again to bring
+them back.
+
+
 WITH A MIDI KEYBOARD
 
 Velocity, pedal, wheels and pressure: everything works right away.
 Knobs 21 to 29 of the keyboard (CC 21 to 29) move the nine blades of grass.
+The classic knobs work too: 73 attack, 75 decay, 72 release, 74 light,
+71 resonance, 77 vibrato, 5 glide.
 For another knob, use your music software. In FL Studio: move a blade of
 grass, then Tools > Last tweaked > Link to controller, and turn the knob.
 

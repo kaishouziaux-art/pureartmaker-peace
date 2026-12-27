@@ -82,7 +82,7 @@ impl<H: Hote> Scene<H> {
             "touche" => {
                 let r = match reste.to_lowercase().as_str() {
                     "espace" => Raccourci::Espace, "echap" => Raccourci::Echap, "gauche" | "bas" => Raccourci::Octave(-1), "droite" | "haut" => Raccourci::Octave(1),
-                    "r" => Raccourci::Enregistre, "ctrl+e" => Raccourci::Exporte,
+                    "r" => Raccourci::Enregistre, "ctrl+e" => Raccourci::Exporte, "ctrl+z" => Raccourci::Annule,
                     s => {
                         if let Some(k) = s.parse::<u8>().ok().filter(|k| (1..=8).contains(k)) { self.b.entree(Entree::Raccourci(Raccourci::Lieu(k - 1))); return Ok(()); }
                         let k = self.b.hote.app().and_then(|a| a.etat.lettres.iter().position(|l| l.to_lowercase().to_string() == s)).ok_or_else(|| format!("touche inconnue : {ligne}"))? as u8;

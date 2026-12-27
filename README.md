@@ -9,9 +9,9 @@ tous droits réservés, sauf les éléments listés dans [Licences.txt](source/i
 
 | Logiciel | Ce qu'il fait | App Windows | App Mac | Plugin Windows | Plugin Mac |
 |---|---|---|---|---|---|
-| **Peace Melody** 1.0.0 | 8 lieux, 8 sons, des oiseaux qui chantent juste | [PeaceMelody.exe](livraison/PeaceMelody.exe) | [PeaceMelody_Mac.zip](livraison/PeaceMelody_Mac.zip) | [PeaceMelody_Plugin.zip](livraison/PeaceMelody_Plugin.zip) | [PeaceMelody_Plugin_Mac.zip](livraison/PeaceMelody_Plugin_Mac.zip) |
+| **Peace Melody** 1.1.0 | 8 lieux, 56 sons, une branche qu'on plie pour fabriquer le sien | [PeaceMelody.exe](livraison/PeaceMelody.exe) | [PeaceMelody_Mac.zip](livraison/PeaceMelody_Mac.zip) | [PeaceMelody_Plugin.zip](livraison/PeaceMelody_Plugin.zip) | [PeaceMelody_Plugin_Mac.zip](livraison/PeaceMelody_Plugin_Mac.zip) |
 
-- `livraison/images` : la fenêtre en 1920 x 1080, et une image par lieu.
+- `livraison/images` : la fenêtre en 1920 x 1080, et une image par lieu, une pour les sons, une pour la branche.
 - `livraison/fiche.json` : les textes pour le site.
 
 **App Windows** (10 ou 11) : un seul fichier, on double-clique. Au premier lancement, Windows peut afficher « Windows a protégé
@@ -21,7 +21,7 @@ votre ordinateur », parce que le logiciel n'a pas de signature payante : « Inf
 la première fois : « Terminé », puis Réglages Système > Confidentialité et sécurité > « Ouvrir quand même ».
 
 **Plugin** (VST3, pour FL Studio, Ableton Live et les autres) : on dézippe, on ferme ses logiciels de musique, puis on lance
-`Installer.cmd` (Windows) ou `Installer.command` (Mac). Pour le retirer : `Désinstaller`. Tout est expliqué dans `Lisez-moi.txt`.
+`Installer` : une fenêtre dans le style du plugin s'occupe de tout. Pour le retirer : `Désinstaller`. Tout est expliqué dans `Lisez-moi.txt`.
 
 ## Le code (dossier `source`)
 

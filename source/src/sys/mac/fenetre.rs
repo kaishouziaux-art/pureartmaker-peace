@@ -113,6 +113,7 @@ extern "C-unwind" fn oui_pour(_: &NSView, _: Sel, _: *mut AnyObject) -> Bool { B
 extern "C-unwind" fn prend_clavier(v: &NSView, _: Sel) -> Bool { Bool::new(lien(v).is_some_and(|l| l.app)) }
 extern "C-unwind" fn ouvre_midi(v: &NSView, _: Sel, _: *mut AnyObject) { if let Some(l) = lien(v) { l.dit(Entree::Raccourci(Raccourci::Ouvre)); } }
 extern "C-unwind" fn exporte(v: &NSView, _: Sel, _: *mut AnyObject) { if let Some(l) = lien(v) { l.dit(Entree::Raccourci(Raccourci::Exporte)); } }
+extern "C-unwind" fn annule(v: &NSView, _: Sel, _: *mut AnyObject) { if let Some(l) = lien(v) { l.dit(Entree::Raccourci(Raccourci::Annule)); } }
 
 extern "C-unwind" fn survole(_: &NSView, _: Sel, _: &AnyObject) -> NSDragOperation { NSDragOperation::Copy }
 extern "C-unwind" fn depose(v: &NSView, _: Sel, quoi: &AnyObject) -> Bool {
@@ -147,6 +148,7 @@ fn classe() -> &'static AnyClass {
         c.add_method(sel!(changeEtat:), change_etat as extern "C-unwind" fn(_, _, _));
         c.add_method(sel!(ouvreMidi:), ouvre_midi as extern "C-unwind" fn(_, _, _));
         c.add_method(sel!(exporte:), exporte as extern "C-unwind" fn(_, _, _));
+        c.add_method(sel!(annule:), annule as extern "C-unwind" fn(_, _, _));
         c.add_method(sel!(draggingEntered:), survole as extern "C-unwind" fn(_, _, _) -> _);
         c.add_method(sel!(performDragOperation:), depose as extern "C-unwind" fn(_, _, _) -> _);
         c.add_method(sel!(application:openFile:), ouvre_fichier as extern "C-unwind" fn(_, _, _, _) -> _);

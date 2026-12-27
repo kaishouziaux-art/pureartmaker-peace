@@ -12,7 +12,7 @@ use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Raccourci { Espace, Enregistre, Exporte, Ouvre, Echap, Octave(i8), Lieu(u8) }
+pub enum Raccourci { Espace, Enregistre, Exporte, Ouvre, Annule, Echap, Octave(i8), Lieu(u8) }
 
 pub enum Entree {
     Souris(f32, f32, Souris),
@@ -72,6 +72,7 @@ impl<H: Hote> Boucle<H> {
                 Raccourci::Espace => vec![Fait::Ecoute],
                 Raccourci::Enregistre => vec![Fait::Enregistre],
                 Raccourci::Ouvre => vec![Fait::Ouvre],
+                Raccourci::Annule => self.vue.ui.annule(&self.commun),
                 Raccourci::Exporte => { self.vue.ui.panneau = Panneau::Export; vec![] }
                 Raccourci::Echap => { self.vue.ui.panneau = Panneau::Aucun; vec![Fait::Renonce] }
                 Raccourci::Octave(d) => { self.vue.ui.octave = (self.vue.ui.octave as i32 + 12 * d as i32).clamp(36, 84) as u8; vec![] }

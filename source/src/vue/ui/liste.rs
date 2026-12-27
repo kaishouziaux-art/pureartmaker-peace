@@ -30,6 +30,13 @@ impl Ui {
         self.prend(k, commun, o);
     }
 
+    /// Le son d'avant le dernier geste, sauf au milieu d'un geste.
+    pub fn annule(&mut self, commun: &Commun) -> Vec<Fait> {
+        let mut o = Vec::new();
+        if !self.occupe() && let Some(a) = self.branche.revient(commun) { self.met(a.lieu, &a.nom, &a.v, commun, &mut o); }
+        o
+    }
+
     pub(super) fn garde(&mut self, commun: &Commun) {
         let lieu = commun.p.cran(LIEU);
         let de = self.son_ici(commun).0.unwrap_or(lieu * PAR_LIEU);

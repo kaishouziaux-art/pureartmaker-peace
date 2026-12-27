@@ -302,7 +302,9 @@ impl App {
         // on ne rouvre jamais une app muette
         if commun.p.lit(VOLUME) < 0.2 { commun.p.ecrit(VOLUME, LISTE[VOLUME].defaut); }
         let liens: Vec<(usize, u8)> = texte.lines().filter_map(|l| l.strip_prefix("bouton=")?.split_once(' ')).filter_map(|(a, b)| Some((a.parse().ok().filter(|a| *a < 128)?, b.trim().parse().ok().filter(|b| reglable(*b as usize))?))).collect();
-        if !liens.is_empty() { for b in &commun.boutons { b.store(255, Relaxed); } for (cc, p) in liens { commun.boutons[cc].store(p, Relaxed); } }
+        // la 1.0 ne connaissait que les boutons des brins d'herbe : ceux de la branche gardent leur place
+        let complet = texte.contains("\nattaque=");
+        if !liens.is_empty() { for (cc, b) in commun.boutons.iter().enumerate() { if complet || (21..30).contains(&cc) { b.store(255, Relaxed); } } for (cc, p) in liens { commun.boutons[cc].store(p, Relaxed); } }
         let cherche = |c: &str| texte.lines().find_map(|l| l.strip_prefix(c)).map(|s| s.trim().to_string());
         (cherche("langue=").map(|l| l == "fr"), cherche("sortie=").unwrap_or_default(), cherche("dossier=").map(PathBuf::from))
     }
@@ -316,6 +318,13 @@ impl App {
         let liens: String = self.commun.boutons.iter().enumerate().filter_map(|(cc, p)| { let p = p.load(Relaxed); (p != 255).then(|| format!("bouton={cc} {p}\n")) }).collect();
         let _ = std::fs::write(f, format!("{}langue={}\nsortie={sortie}\ndossier={}\n{liens}", self.commun.p.sauve(), if self.etat.fr { "fr" } else { "en" }, self.dossier.display()));
     }
+}
+
+#[test]
+fn boutons_de_la_1_0() {
+    let boutons = |t: &str| { let (c, ..) = Commun::nouveau(48_000.0); App::retrouve(&c, t); [21, 22, 73, 74].map(|cc: usize| c.boutons[cc].load(Relaxed) as usize) };
+    assert_eq!(boutons("PEACE MELODY 1\nbouton=21 7\nbouton=74 6\n"), [EAU, 255, ATTAQUE, VENT]);
+    assert_eq!(boutons("PEACE MELODY 1\nattaque=0.5\nbouton=21 7\n"), [EAU, 255, 255, 255]);
 }
 
 #[test]

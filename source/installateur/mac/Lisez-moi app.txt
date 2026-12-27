@@ -3,7 +3,8 @@ Pure Art Maker, version @VERSION@
 
 (English version at the bottom)
 
-Un synthé dans la forêt : 8 lieux, 8 sons, des oiseaux qui chantent juste.
+Un synthé dans la forêt : 8 lieux, 56 sons, une branche à sculpter,
+des oiseaux qui chantent juste.
 
 
 OUVRIR
@@ -34,6 +35,11 @@ Fais monter les gouttes de rosée sur les brins d'herbe pour changer le son
 et le paysage. Clic droit sur un brin d'herbe, puis tourne un bouton de ton
 clavier MIDI : ce bouton le règle.
 
+« Sons » ouvre une liste de 56 sons. « Sculpter » ouvre une branche : tire les
+feuilles et plie le bois pour fabriquer ton son, puis « Garder » le met dans
+ta liste. Cmd+Z annule.
+« Couper la nature » retire d'un coup le vent, l'eau, les oiseaux et la nuit.
+
 
 EXPORTER
 
@@ -57,7 +63,8 @@ macOS 11 ou plus récent, Mac Apple (M1 et suivants) ou Intel. Rien d'autre
 PEACE MELODY, THE APP FOR MAC
 Pure Art Maker, version @VERSION@
 
-A synth in the forest: 8 places, 8 sounds, and birds that sing in tune.
+A synth in the forest: 8 places, 56 sounds, a branch to sculpt, and
+birds that sing in tune.
 
 
 OPEN
@@ -87,6 +94,11 @@ Drop a MIDI file on the window to hear it in the forest.
 Slide the dew drops up the blades of grass to change the sound and the
 landscape. Right-click a blade of grass, then turn a knob of your MIDI
 keyboard: this knob now moves it.
+
+"Sounds" opens a list of 56 sounds. "Sculpt" opens a branch: pull the leaves
+and bend the wood to build your own sound, then "Keep" puts it in your list.
+Cmd+Z undoes.
+"Mute nature" removes the wind, water, birds and night all at once.
 
 
 EXPORT

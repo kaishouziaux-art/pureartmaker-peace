@@ -105,6 +105,8 @@ fn main() {
             let nom = LIEUX[l].nom.0.to_lowercase();
             lance(format!("lieu_{nom}"), Box::new(move |c| rend(c, l, &[], &[], true, 24.0)));
             lance(format!("sec_{nom}"), Box::new(move |c| rend(c, l, sec, &[], true, 16.0)));
+            // toute la nature à fond : elle ne doit ni saturer, ni écraser l'instrument
+            lance(format!("plein_{nom}"), Box::new(move |c| rend(c, l, &[(VENT, 1.0), (EAU, 1.0), (OISEAUX, 1.0), (NUIT, 1.0)], &[], true, 16.0)));
             let gamme: Vec<(f32, Ev)> = accords(&[(0.0, &[38], 1.4), (1.5, &[50], 1.4), (3.0, &[62], 1.4), (4.5, &[74], 1.4), (6.0, &[86], 1.4)], 60.0, 0.8);
             lance(format!("note_{nom}"), Box::new(move |c| rend(c, l, &[sec, &[(DISTANCE, 0.0), (MEMOIRE, 0.0), (ARPEGE, 0.0)]].concat(), &gamme, false, 9.0)));
         }

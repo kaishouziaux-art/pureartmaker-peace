@@ -32,11 +32,14 @@ Ne change jamais l'identifiant du plugin (`ID` dans `src/plugin.rs`) : les proje
 
 ```
 cargo test --lib                                   les tests du son, du MIDI et du plugin
-cargo run --release                                l'app
+cargo run --release --bin PeaceMelody              l'app
 PeaceMelody.exe --scenario essais\lieux.txt        l'app toute seule, voir SCENARIO.md
 ```
 
 Dans les fichiers de `essais`, remplace `@` par le dossier des résultats et `%` par le dossier `essais`.
+
+Essayer l'installeur sans rien installer : donne un dossier à la variable `PM_ESSAI`, il y pose tout au lieu du vrai
+emplacement. `Installer.exe --scenario essais\installe.txt` le joue tout seul, `essais\retire.txt` retire.
 
 Les images du site se refont avec `essais\images.txt` (`@` : le dossier `livraison\images`).
 
@@ -46,11 +49,13 @@ Les images du site se refont avec `essais\images.txt` (`@` : le dossier `livrais
 |---|---|
 | `src/son` | le synthé : voix, effets, les 8 lieux, la nature |
 | `src/vue` | l'image : paysages, interface, nuanceurs communs à Direct3D et Metal |
+| `src/sons.rs` | les 56 sons prêts à jouer, et ceux que la personne garde |
 | `src/app` | l'app : écouter, enregistrer, exporter, scénarios |
 | `src/plugin.rs` | le plugin VST3 |
+| `src/installeur.rs`, `src/pose.rs` | l'installeur : une seule fenêtre, le plugin est dedans |
 | `src/sys/windows`, `src/sys/mac` | fenêtre, son, MIDI et vidéo de chaque système |
 | `assets` | photos, sons de nature, polices, icône |
-| `installateur` | installateurs, notices et licences livrés avec le plugin |
+| `installateur` | notices et licences livrées avec le plugin |
 | `outils` | fabrication des versions, et scripts Python qui ont créé les fichiers de `assets` |
 
-Régler le son d'un lieu : `src/son/lieux.rs`. Régler son image : le tableau `DECORS` de `src/vue/scene.rs`.
+Ajouter ou régler un son : `src/sons.rs`. Régler le son d'un lieu : `src/son/lieux.rs`. Régler son image : le tableau `DECORS` de `src/vue/scene.rs`.
