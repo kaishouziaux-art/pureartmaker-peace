@@ -25,15 +25,26 @@ impl Prise {
         let mut notes: Vec<(f64, Ev)> = (0..N).filter(|i| bouge(*i)).map(|i| (0.0, Ev::Reglage(i as u8, self.depart[i]))).collect();
         // temps par échantillon. Un souffle avant la première note, pour que les réglages soient en place
         let mut v = bpm(self.depart[TEMPO]) as f64 / 60.0 / sr;
-        let (mut avant, mut t) = (self.debut?, 0.12 * sr * v);
+        let (mut avant, mut t, mut touches, mut pedale) = (self.debut?, 0.12 * sr * v, 0u128, false);
         for &(q, e) in &self.evs {
             t += q.saturating_sub(avant) as f64 * v;
             avant = q.max(avant);
+            match e {
+                Ev::Note { touche, .. } => touches |= 1 << (touche & 127),
+                Ev::Fin { touche, .. } => touches &= !(1 << (touche & 127)),
+                Ev::Leve => touches = 0,
+                Ev::Pedale(p) => pedale = p,
+                Ev::Repos => pedale = false,
+                Ev::Silence | Ev::Arrete => (touches, pedale) = (0, false),
+                _ => {}
+            }
             if regle(e) == VOLUME { continue; }
             if let Ev::Reglage(_, x) = e && regle(e) == TEMPO { v = bpm(x) as f64 / 60.0 / sr; }
             notes.push((t, e));
         }
-        Some(Morceau { notes, duree: t + 0.3 * sr * v, boucle: false, brut: true })
+        // une touche ou la pédale encore enfoncée à l'arrêt : la prise va jusque-là
+        let reste = if touches > 0 || pedale { self.duree as f64 * sr - (avant - self.debut?) as f64 } else { 0.0 };
+        Some(Morceau { notes, duree: t + reste.max(0.3 * sr) * v, boucle: false, brut: true })
     }
 }
 
@@ -198,8 +209,13 @@ impl Hote for App {
             Fait::Lieu(l, neuf) => {
                 // avec un fichier ou une prise, l'arpège et le tempo sont les siens, pas ceux du lieu
                 let libre = self.source.is_none();
-                for (p, v) in self.commun.p.va(l, neuf, libre) { if libre || !matches!(p, ARPEGE | TEMPO) { self.commun.regle(p, v); } }
-                self.commun.mains.fetch_or(1 << LIEU, Relaxed);
+                // une prise qui change de lieu apporte aussi les réglages de ses lieux : ils ne sont pas pour celui qu'on choisit
+                let voyage = self.source.as_ref().is_some_and(|s| s.morceau.notes.iter().any(|n| matches!(n.1, Ev::Reglage(p, _) if p as usize == LIEU)));
+                for (p, v) in self.commun.p.va(l, neuf, libre) {
+                    if !libre && matches!(p, ARPEGE | TEMPO) { continue; }
+                    if voyage || p == LIEU { self.commun.mains.fetch_or(1 << p, Relaxed); }
+                    self.commun.regle(p, v);
+                }
             }
             Fait::Exporte(f) => self.exporte(f),
             Fait::Annule => if let Some(e) = &self.export { e.annule(); },
@@ -341,11 +357,27 @@ fn prise_en_temps() {
     let depart = std::array::from_fn(|i| if i == TEMPO { tempo(60.0) } else { 0.5 });
     let note = Ev::Note { touche: 60, vel: 0.8, canal: 0, id: -1 };
     let evs = vec![(1000, note), (49_000, Ev::Reglage(LUMIERE as u8, 0.9)), (49_000, Ev::Reglage(VOLUME as u8, 0.1)), (49_000, Ev::Reglage(TEMPO as u8, tempo(180.0))), (97_000, note)];
-    let m = Prise { debut: Some(1000), depart, evs, duree: 2.0 }.morceau(48_000.0).unwrap();
+    let m = Prise { debut: Some(1000), depart, evs, duree: 5.0 }.morceau(48_000.0).unwrap();
     // une seconde à 60, puis une seconde à 180 : quatre temps. Le volume n'y est pas, et le lieu, qui n'a pas bougé, non plus
     assert_eq!(m.notes[..2].iter().map(|n| n.1).collect::<Vec<_>>(), [Ev::Reglage(LUMIERE as u8, 0.5), Ev::Reglage(TEMPO as u8, tempo(60.0))]);
     let t: Vec<f64> = m.notes[2..].iter().map(|n| (n.0 * 100.0).round() / 100.0).collect();
     assert_eq!(t, [0.12, 1.12, 1.12, 4.12]);
+    // la dernière note est encore tenue à l'arrêt, trois secondes plus tard : neuf temps de plus
+    assert_eq!((m.duree * 100.0).round(), 1312.0);
+}
+
+/// Une prise qui change de lieu ne touche plus à celui qu'on choisit ensuite. Une prise sans voyage y garde ses gestes.
+#[test]
+fn prise_et_lieu_choisi() {
+    for (voyage, attendu) in [(true, 1), (false, 0)] {
+        let mut a = App::nouvelle(Moteur::nouveau(48_000.0).0, false);
+        let mut notes = vec![(0.0, Ev::Reglage(ATTAQUE as u8, 0.9)), (0.0, Ev::Note { touche: 60, vel: 0.8, canal: 0, id: -1 })];
+        if voyage { notes.insert(0, (0.0, Ev::Reglage(LIEU as u8, valeur(LIEU, 5)))); }
+        a.prend("".into(), "".into(), Morceau { notes, duree: 1.0, boucle: false, brut: true }, 0.5);
+        a.fait(Fait::Lieu(3, false));
+        let mains = a.commun.mains.load(Relaxed);
+        assert_eq!((mains >> LIEU & 1, mains >> ATTAQUE & 1, a.commun.p.cran(LIEU)), (1, attendu, 3));
+    }
 }
 
 /// La pédale et la molette posées avant la première note font partie de la prise.

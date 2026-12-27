@@ -360,7 +360,8 @@ impl Moteur {
                 .min_by(|&a, &b| { let c = |k: usize| self.voix[k].env + if self.voix[k].tenue() { 10.0 + self.voix[k].age as f32 * 1e-6 } else { 0.0 }; c(a).total_cmp(&c(b)) });
             if let Some(k) = k { self.voix[k].coupe(); }
         }
-        let k = (0..VOIX).min_by(|&a, &b| { let c = |k: usize| if self.voix[k].libre() { -1.0 } else { self.voix[k].env }; c(a).total_cmp(&c(b)) }).unwrap();
+        // pas de libre ? une qui s'en va déjà : une note née au même instant n'a encore aucune force, et perdrait sa place
+        let k = (0..VOIX).min_by(|&a, &b| { let c = |k: usize| { let v = &self.voix[k]; if v.libre() { -3.0 } else if v.etape == Etape::Meurt { v.env - 2.0 } else { v.env } }; c(a).total_cmp(&c(b)) }).unwrap();
         let r = self.reglages(lieu);
         self.voix[k].attaque(&LIEUX[lieu].timbre, &r, lieu as u8, touche, vel, self.age);
     }
@@ -407,6 +408,8 @@ impl Moteur {
         for t in 0..128 { self.eteint(t); }
         self.en_arpege = None;
         self.pas = i64::MIN;
+        // il s'allume : il part de sa première note, sur ce geste. Une prise le rejoue donc à l'identique
+        if self.arpege == 0 { self.rang = 0; if !self.hote { self.temps = 0.0; } }
         self.arpege = c;
     }
 
@@ -428,8 +431,9 @@ impl Moteur {
     fn recoit(&mut self, e: Ev, morceau: Option<&Morceau>) {
         // seulement maintenant, pour ne pas faire revenir la fin d'un morceau qui s'éteint doucement
         if self.remet && !matches!(e, Ev::Fin { .. } | Ev::Reglage(..)) { self.remet = false; self.recoit(Ev::Repos, None); }
-        self.montre(Quoi::Entree(e));
         let du = morceau.is_some();
+        // un morceau ne vient pas des mains : seuls ses réglages se disent, pour le tempo des exports
+        if !du || matches!(e, Ev::Reglage(..)) { self.montre(Quoi::Entree(e)); }
         match e {
             Ev::Note { touche, canal, id, vel } if vel <= 0.0 => self.recoit(Ev::Fin { touche, canal, id }, morceau),
             Ev::Note { touche, vel, canal, id } => {
@@ -499,10 +503,8 @@ impl Moteur {
                 self.suivante = 0;
             }
             if self.pos != f64::MIN {
-                let v = self.par_ech();
                 let but = m.notes.get(self.suivante).map_or(m.duree, |x| x.0.min(m.duree));
-                n = n.min((((but - self.pos) / v).round() as usize).max(1));
-                self.pos += n as f64 * v;
+                n = n.min((((but - self.pos) / self.par_ech()).round() as usize).max(1));
                 self.lecture = Some(m);
             }
         }
@@ -530,6 +532,8 @@ impl Moteur {
             let reste = ((x.floor() + 1.0) * pas - self.temps) / par_ech;
             n = n.min((reste.ceil() as usize).max(1));
         }
+        // seulement ici : l'arpège vient peut-être de raccourcir le bloc
+        if self.lecture.is_some() { self.pos += n as f64 * par_ech; }
         self.temps += n as f64 * par_ech;
         n
     }
@@ -606,7 +610,8 @@ impl Moteur {
             self.voix[k].rend(&LIEUX[l].timbre, &r, self.tables, self.inflexion, self.molette, self.pression, &mut bus, n);
         }
         if self.commun.eveille.swap(false, Relaxed) || self.voix.iter().any(|v| v.tenue() && v.env > 0.02) { self.nature.tient(); }
-        if !actif && self.calme > 1.5 && self.nature.dort() {
+        // plus long que l'écho le plus lent, 2,5 s : entre deux échos, il ne s'endort pas
+        if !actif && self.calme > 2.6 && self.nature.dort() {
             g.fill(0.0);
             d.fill(0.0);
             for m in &mut self.mesure { *m *= 0.98; }
@@ -688,6 +693,8 @@ impl Moteur {
         if tour != self.tour && let Some(m) = self.commun.morceau.try_lock().ok().map(|m| m.clone()) {
             (self.tour, self.pos, self.suivante) = (tour, 0.0, 0);
             if let Some(a) = std::mem::replace(&mut self.lecture, m) { self.quitte(&a); }
+            // une prise ou un fichier part molettes droites, où que les mains les aient laissées
+            self.remet |= self.lecture.as_ref().is_some_and(|m| m.brut);
         }
         // après le morceau : ses réglages sont écrits juste avant lui
         for i in [LIEU, ACCORDS, ARPEGE, TONALITE, TEMPO] { self.p[i] = self.commun.p.lit(i); }
@@ -871,6 +878,46 @@ mod essais {
         c.joue(Some(Arc::new(Morceau { notes: vec![(0.0, note(60))], duree: 2.0, boucle: false, brut: true })));
         tourne(&mut m, 0.2, &[]);
         assert_eq!(m.voix.iter().filter(|v| v.tenue()).count(), 1);
+    }
+
+    /// Toutes les voix sonnent déjà : un nouvel accord garde quand même toutes ses notes.
+    #[test]
+    fn accord_quand_tout_sonne() {
+        let (_c, mut m) = Moteur::nouveau(48_000.0);
+        for k in 0..12 {
+            let accord = [0, 4, 7, 11, 14, 17, 21, 24, 28, 31].map(|i| 36 + k + i);
+            tourne(&mut m, 0.2, &accord.map(|t| (0, note(t))));
+            assert!(accord.iter().all(|t| m.voix.iter().any(|v| v.tenue() && v.touche == *t)), "accord {k}");
+            tourne(&mut m, 0.1, &accord.map(|t| (0, fin(t))));
+        }
+    }
+
+    /// Un morceau avec un arpège : molettes droites, rien ne passe pour un geste des mains, et il ne va pas plus vite que l'arpège.
+    #[test]
+    fn arpege_et_morceau() {
+        let (c, mut m) = Moteur::nouveau(48_000.0);
+        c.p.ecrit(TEMPO, tempo(132.0));
+        tourne(&mut m, 0.33, &[(0, Ev::Expression(0.0)), (0, Ev::Molette(1.0)), (0, note(60)), (0, note(64))]);
+        c.p.ecrit(ARPEGE, 1.0);
+        tourne(&mut m, 0.01, &[]);
+        assert!(m.temps < 0.03 && m.rang == 1, "l'arpège part du geste : {} {}", m.temps, m.rang);
+        tourne(&mut m, 0.1, &[(0, fin(60)), (0, fin(64))]);
+        let _ = c.vus.lock().unwrap().try_iter().count();
+        c.joue(Some(Arc::new(Morceau { notes: vec![(0.0, note(60))], duree: 100.0, boucle: false, brut: true })));
+        tourne(&mut m, 20.0, &[]);
+        assert_eq!((m.expression, m.molette), (1.0, 0.0));
+        assert!((m.pos - 44.0).abs() < 1e-3, "{}", m.pos);
+        assert!(c.vus.lock().unwrap().try_iter().all(|v| !matches!(v.quoi, Quoi::Entree(Ev::Note { .. }))));
+    }
+
+    /// Entre deux échos très espacés, le moteur ne s'endort pas.
+    #[test]
+    fn echo_lent() {
+        let (c, mut m) = Moteur::nouveau(48_000.0);
+        for (p, v) in [(NATURE, 0.0), (DISTANCE, 0.0), (ECHO, 1.0), (TEMPS_ECHO, 1.0), (TEMPO, tempo(48.0)), (DECLIN, 0.3), (MAINTIEN, 0.0), (RELACHE, 0.0)] { c.p.ecrit(p, v); }
+        m.cale();
+        tourne(&mut m, 17.0, &[(0, note(60)), (4000, fin(60))]);
+        assert!(tourne(&mut m, 12.0, &[]) > 1e-3);
     }
 
     fn tenues(m: &Moteur) -> usize { m.voix.iter().filter(|v| v.tenue()).count() }

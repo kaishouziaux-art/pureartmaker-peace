@@ -34,6 +34,8 @@ pub const SR: usize = 48_000;
 pub const PAR_IMAGE: usize = SR / 60;
 /// L'écho a le droit de finir : 9 secondes, en images.
 const QUEUE: usize = 9 * 60;
+/// Le fondu de la fin, en images. Il ne doit tomber que sur du silence.
+const FONDU: usize = 150;
 /// Une heure au plus : un fichier abîmé peut cacher une note dans trois jours.
 const MAX: usize = 3600 * 60;
 
@@ -102,7 +104,7 @@ fn mesure(c: &Commande, s: &Suivi, part: f32, mut f: impl FnMut(&Commun)) -> Res
     let (commun, mut m) = moteur(c);
     let total = (prevues(c, bpm(commun.p.lit(TEMPO))) + QUEUE as f32).min(MAX as f32);
     let (mut k, mut fin, mut crete, mut calme) = (0, MAX, 0.0f32, 0);
-    while k < fin && (fin == MAX || calme < 20) {
+    while k < fin && (fin == MAX || calme < FONDU) {
         s.note(part * k as f32 / total)?;
         let (g, d) = tranche(&mut m);
         let x = g.iter().chain(&d).fold(0.0f32, |a, v| a.max(v.abs()));
@@ -124,7 +126,7 @@ fn deroule(c: &Commande, s: &Suivi, part: f32, (n, crete): (usize, f32), mut f: 
         let (mut g, mut d) = tranche(&mut m);
         // la forêt ne se tait jamais vraiment : elle s'éteint en douceur sur les 2,5 dernières secondes
         for (i, (a, b)) in g.iter_mut().zip(&mut d).enumerate() {
-            let v = (((n - k) * PAR_IMAGE - i) as f32 / (150 * PAR_IMAGE) as f32).min(1.0);
+            let v = (((n - k) * PAR_IMAGE - i) as f32 / (FONDU * PAR_IMAGE) as f32).min(1.0);
             *a *= gain * v * v;
             *b *= gain * v * v;
         }
@@ -200,6 +202,19 @@ pub fn nv12(rgba: &[u8], l: usize, h: usize, o: &mut [u8]) {
             });
         }
     });
+}
+
+/// Sans la forêt, le fondu de la fin attend que la dernière note soit finie.
+#[test]
+fn fondu_apres_la_musique() {
+    let commun = Moteur::nouveau(SR as f32).0;
+    for p in [NATURE, ECHO, DISTANCE, MEMOIRE, RELACHE] { commun.p.ecrit(p, 0.0); }
+    let (note, fin) = (Ev::Note { touche: 60, vel: 0.8, canal: 0, id: -1 }, Ev::Fin { touche: 60, canal: 0, id: -1 });
+    let c = Commande { morceau: Arc::new(Morceau { notes: vec![(0.0, note), (1.0, fin)], duree: 1.0, boucle: false, brut: true }), mains: 0, reglages: commun.p.sauve(), format: Format::Son, dossier: PathBuf::new(), nom: String::new() };
+    let (s, mut derniere) = (Suivi::default(), 0);
+    let m = mesure(&c, &s, 0.5, |_| {}).unwrap();
+    deroule(&c, &s, 0.5, m, |k, _, g, d| { if g.iter().chain(d).any(|v| v.abs() > 0.01) { derniere = k; } Ok(()) }).unwrap();
+    assert!(derniere > 20 && derniere + FONDU < m.0 + 1, "{derniere} {}", m.0);
 }
 
 #[test]
