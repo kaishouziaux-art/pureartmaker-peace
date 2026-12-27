@@ -1,4 +1,4 @@
-﻿# Fabrique les versions Windows, prêtes à livrer : l'app et le plugin.
+﻿# Fabrique les versions Windows, prêtes à livrer : l'app seule, et l'installeur qui pose l'app et le plugin.
 # Avec Rust installé : powershell -ExecutionPolicy Bypass -File outils\windows.ps1 [dossier de sortie]
 param([string]$Sortie = "$PSScriptRoot\..\..\livraison")
 $ErrorActionPreference = 'Stop'
@@ -11,10 +11,21 @@ Push-Location $source
 try { cargo build --release --locked --lib --bins; if ($LASTEXITCODE) { throw 'La fabrication a échoué.' } } finally { Pop-Location }
 Copy-Item "$cible\release\PeaceMelody.exe" "$Sortie\PeaceMelody.exe" -Force
 
-# l'installeur porte le plugin en lui ; le même programme sans le plugin ne sait que retirer
-$plein = "$cible\release\Installer avec le plugin.exe"
-$p = Start-Process "$cible\release\Installer.exe" -ArgumentList '--emballe', "`"$cible\release\peace_melody.dll`"", "`"$plein`"" -Wait -PassThru
-if ($p.ExitCode) { throw "Le plugin n'est pas entré dans l'installeur." }
+# l'installeur porte dans ses ressources le plugin (1), l'app (2) et de quoi les retirer (3) : lui-même, sans rien dedans
+$plein = "$cible\release\Installer complet.exe"
+Copy-Item "$cible\release\Installer.exe" $plein -Force
+Add-Type -Namespace Peace -Name Colis -MemberDefinition @'
+[DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)] public static extern IntPtr BeginUpdateResourceW(string f, bool vide);
+[DllImport("kernel32", SetLastError = true)] public static extern bool UpdateResourceW(IntPtr h, IntPtr genre, IntPtr nom, ushort langue, byte[] d, int n);
+[DllImport("kernel32", SetLastError = true)] public static extern bool EndUpdateResourceW(IntPtr h, bool jette);
+'@
+$h = [Peace.Colis]::BeginUpdateResourceW($plein, $false)
+$k = 0
+foreach ($f in 'peace_melody.dll', 'PeaceMelody.exe', 'Installer.exe') {
+    $k++; $o = [IO.File]::ReadAllBytes("$cible\release\$f")
+    if (-not [Peace.Colis]::UpdateResourceW($h, [IntPtr]10, [IntPtr]$k, 1033, $o, $o.Length)) { throw "$f n'est pas entré dans l'installeur." }
+}
+if (-not [Peace.Colis]::EndUpdateResourceW($h, $false)) { throw "L'installeur n'est pas complet." }
 
 $version = [regex]::Match([IO.File]::ReadAllText("$source\Cargo.toml"), '(?m)^version = "(.*)"').Groups[1].Value
 $racine = 'Peace Melody plugin'

@@ -31,8 +31,8 @@ pub enum Fait {
     Sortie(usize), Langue(bool),
     /// Lier ce réglage au prochain bouton tourné sur le clavier MIDI, ou y renoncer.
     Apprend(usize), Renonce,
-    /// Dans l'installeur : y aller, passer à la page « Retirer » ou en revenir, choisir son logiciel, fermer.
-    Installe, Retire(bool), Logiciel(usize), Quitte,
+    /// Dans l'installeur : y aller, passer à la page « Retirer » ou en revenir, choisir son logiciel, ouvrir l'app, fermer.
+    Installe, Retire(bool), Logiciel(usize), Lance, Quitte,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]

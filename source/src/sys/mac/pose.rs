@@ -1,4 +1,4 @@
-//! Poser le plugin sur le Mac, et le retirer. L'installeur est une app qui porte le plugin dans ses ressources.
+//! Poser le plugin et l'app sur le Mac, et les retirer. L'installeur est une app qui les porte dans ses ressources.
 use crate::pose::Rate;
 use std::fs::{self, DirBuilder};
 use std::io::Read;
@@ -7,19 +7,21 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
-const NOM: &str = "Peace Melody.vst3";
+/// Le plugin et l'app : leur nom, leur dossier, et leur programme à l'intérieur.
+const POSES: [[&str; 3]; 2] = [["Peace Melody.vst3", "Library/Audio/Plug-Ins/VST3", "Peace Melody"], ["Peace Melody.app", "Applications", "PeaceMelody"]];
 
-/// Le plugin rangé dans cette app.
-fn colis() -> Option<PathBuf> { std::env::current_exe().ok()?.parent()?.parent().map(|p| p.join("Resources").join(NOM)).filter(|p| p.is_dir()) }
-fn place(essai: Option<&Path>) -> PathBuf { essai.unwrap_or(Path::new("/")).join("Library/Audio/Plug-Ins/VST3").join(NOM) }
-fn coeur(paquet: &Path) -> Option<Vec<u8>> { fs::read(paquet.join("Contents/MacOS/Peace Melody")).ok() }
+/// Un des deux, rangé dans cette app.
+fn colis(k: usize) -> Option<PathBuf> { std::env::current_exe().ok()?.parent()?.parent().map(|p| p.join("Resources").join(POSES[k][0])).filter(|p| p.is_dir()) }
+fn place(essai: Option<&Path>, k: usize) -> PathBuf { essai.unwrap_or(Path::new("/")).join(POSES[k][1]).join(POSES[k][0]) }
+fn coeur(paquet: &Path, k: usize) -> Option<Vec<u8>> { fs::read(paquet.join("Contents/MacOS").join(POSES[k][2])).ok() }
+pub fn app(essai: Option<&Path>) -> PathBuf { place(essai, 1) }
 
-pub fn plein() -> bool { colis().is_some() }
+pub fn plein() -> bool { colis(0).is_some() }
 
-/// Déjà posé : cette version-ci, une autre, ou rien. Sans le plugin avec soi, on ne regarde que s'il est là.
+/// Déjà posés : ces versions-ci, d'autres, ou rien. Sans fichiers avec soi, on ne regarde que s'il y a quelque chose.
 pub fn deja(essai: Option<&Path>) -> Option<bool> {
-    let la = coeur(&place(essai))?;
-    Some(colis().is_none_or(|c| coeur(&c).is_some_and(|c| c == la)))
+    let la = [0, 1].map(|k| coeur(&place(essai, k), k));
+    la.iter().any(Option::is_some).then(|| !plein() || [0, 1].iter().all(|&k| la[k].is_some() && la[k] == colis(k).and_then(|c| coeur(&c, k))))
 }
 
 /// Le logiciel de musique dont on montre d'abord les étapes.
@@ -32,21 +34,27 @@ pub fn logiciel() -> usize {
 fn prepare(retire: bool) -> Result<PathBuf, Rate> {
     let t = PathBuf::from(format!("/private/tmp/peace-{}-{}", std::process::id(), std::time::UNIX_EPOCH.elapsed().map_or(0, |d| d.as_nanos())));
     DirBuilder::new().mode(0o700).create(&t)?;
-    if !retire {
-        let o = Command::new("/usr/bin/ditto").arg(colis().ok_or(Rate::Abime)?).arg(t.join(NOM)).output()?;
-        if let Err(e) = verdict(o.status.success(), &o.stderr) { let _ = fs::remove_dir_all(&t); return Err(e); }
-    }
-    Ok(t)
+    let r = (0..if retire { 0 } else { 2 }).try_for_each(|k| {
+        let o = Command::new("/usr/bin/ditto").arg(colis(k).ok_or(Rate::Abime)?).arg(t.join(POSES[k][0])).output()?;
+        verdict(o.status.success(), &o.stderr)
+    });
+    if r.is_err() { let _ = fs::remove_dir_all(&t); }
+    r.map(|_| t)
 }
 
-/// Ce que le Mac fait avec l'autorisation. Le nouveau plugin est copié à côté, puis prend la place de l'ancien : rien n'est jamais à moitié posé.
+/// Ce que le Mac fait avec l'autorisation. Chaque nouveauté est copiée à côté, puis prend la place de l'ancienne : rien n'est jamais à moitié posé.
 fn travail(t: &Path, essai: Option<&Path>, retire: bool) -> String {
     let q = |p: &Path| format!("'{}'", p.display().to_string().replace('\'', r"'\''"));
-    let a = place(essai);
-    let (dossier, neuf) = (q(a.parent().unwrap_or(Path::new("/"))), q(&a.with_extension("new")));
-    let (a, marque, copie) = (q(&a), q(&t.join("accord")), q(&t.join(NOM)));
-    if retire { return format!("touch {marque}; rm -rf {a}"); }
-    format!("touch {marque}; mkdir -p {dossier} && rm -rf {neuf} && /usr/bin/ditto {copie} {neuf} && /usr/bin/xattr -cr {neuf} && chmod -R a+rX {neuf} && {{ [ \"$(id -u)\" != 0 ] || chown -R root:wheel {neuf}; }} && rm -rf {a} && mv {neuf} {a} || {{ rm -rf {neuf}; exit 1; }}")
+    let mut o = format!("touch {}", q(&t.join("accord")));
+    for k in 0..2 {
+        let a = place(essai, k);
+        let (dossier, neuf) = (q(a.parent().unwrap_or(Path::new("/"))), q(&a.with_extension("new")));
+        let (a, copie) = (q(&a), q(&t.join(POSES[k][0])));
+        o += &if retire { format!("; rm -rf {a} || exit 1") } else {
+            format!("; mkdir -p {dossier} && rm -rf {neuf} && /usr/bin/ditto {copie} {neuf} && /usr/bin/xattr -cr {neuf} && chmod -R a+rX {neuf} && {{ [ \"$(id -u)\" != 0 ] || chown -R root:wheel {neuf}; }} && rm -rf {a} && mv {neuf} {a} || {{ rm -rf {neuf}; exit 1; }}")
+        };
+    }
+    o
 }
 
 fn verdict(bien: bool, erreur: &[u8]) -> Result<(), Rate> {

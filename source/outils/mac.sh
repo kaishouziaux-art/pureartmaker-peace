@@ -1,5 +1,5 @@
 #!/bin/bash
-# Fabrique les versions Mac pour puces Apple et Intel : l'app et le plugin, prêts à livrer.
+# Fabrique les versions Mac pour puces Apple et Intel, prêtes à livrer : l'app seule, et l'installeur qui pose l'app et le plugin.
 # Sur un Mac avec Rust et les outils d'Apple (xcode-select --install) : bash outils/mac.sh [dossier de sortie]
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -44,11 +44,11 @@ D="$P/plugin/Peace Melody plugin"; B="$P/vst3/Peace Melody.vst3"; mkdir -p "$D"
 paquet "$B" "Peace Melody" plugin.plist libpeace_melody.dylib BNDL
 install_name_tool -id "@rpath/Peace Melody" "$B/Contents/MacOS/Peace Melody"
 signe "$B"
-# l'installeur porte le plugin en lui ; le même programme sans le plugin ne sait que retirer
+# l'installeur porte le plugin et l'app en lui ; le même programme sans eux ne sait que retirer
 for n in Installer Désinstaller; do
   I="$D/$n.app"; paquet "$I" Installer installeur.plist Installer APPL
   mkdir -p "$I/Contents/Resources"; cp assets/icone.icns "$I/Contents/Resources/"
-  if [ $n = Installer ]; then ditto "$B" "$I/Contents/Resources/Peace Melody.vst3"; id=installer; else id=uninstaller; fi
+  if [ $n = Installer ]; then ditto "$B" "$I/Contents/Resources/Peace Melody.vst3"; ditto "$A/Peace Melody.app" "$I/Contents/Resources/Peace Melody.app"; id=installer; else id=uninstaller; fi
   sed -i '' "s/@ID@/$id/" "$I/Contents/Info.plist"
   signe "$I"
 done

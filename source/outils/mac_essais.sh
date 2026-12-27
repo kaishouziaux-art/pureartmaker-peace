@@ -27,16 +27,19 @@ fichiers() {
   done
   [ "$(nm -gU -arch arm64 "$L" | grep -cE ' _(bundleEntry|bundleExit|GetPluginFactory)$')" = 3 ]
 }
+# pose_dans : le plugin et l'app y sont, entiers et signés
+D="Library/Audio/Plug-Ins/VST3/Peace Melody.vst3"; DA="Applications/Peace Melody.app"
+pose_dans() { diff -r "$PLUGIN" "$1/$D"; diff -r "$APP" "$1/$DA"; codesign --verify --strict "$1/$D"; codesign --verify --strict "$1/$DA"; }
 installe() {
-  local E="$T/essai" d="Library/Audio/Plug-Ins/VST3/Peace Melody.vst3" i="$POSE/Contents/MacOS/Installer" r="$ENLEVE/Contents/MacOS/Installer"; mkdir -p "$E"
-  X="$i" PM_ESSAI="$E" joue installe; diff -r "$PLUGIN" "$E/$d"; codesign --verify --strict "$E/$d"
-  X="$r" PM_ESSAI="$E" joue retire; [ ! -e "$E/$d" ]
+  local E="$T/essai" i="$POSE/Contents/MacOS/Installer" r="$ENLEVE/Contents/MacOS/Installer"; mkdir -p "$E"
+  X="$i" PM_ESSAI="$E" joue installe; pose_dans "$E"
+  X="$r" PM_ESSAI="$E" joue retire; [ ! -e "$E/$D" ]; [ ! -e "$E/$DA" ]
   # puis pour de vrai, sur le Mac jetable de GitHub seulement : ailleurs, on ne touche pas aux logiciels de la personne
   if [ -n "${GITHUB_ACTIONS:-}" ]; then
-    sudo "$i" --pose; diff -r "$PLUGIN" "/$d"; codesign --verify --strict "/$d"
-    [ "$(stat -f '%Su:%Sg' "/$d")" = root:wheel ]
+    sudo "$i" --pose; pose_dans ""
+    [ "$(stat -f '%Su:%Sg' "/$D")" = root:wheel ]; [ "$(stat -f '%Su:%Sg' "/$DA")" = root:wheel ]
     PM_LANGUE=fr "$i" & local p=$!; sleep 6; screencapture -x "$R/fenetre_installeur.png"; kill $p
-    sudo "$r" --retire; [ ! -e "/$d" ]
+    sudo "$r" --retire; [ ! -e "/$D" ]; [ ! -e "/$DA" ]
   fi
 }
 # joue : nom du scénario, puis de quoi lancer l'app

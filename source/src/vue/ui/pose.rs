@@ -1,4 +1,4 @@
-//! L'installeur, dans la forêt : une goutte grimpe sur son brin d'herbe, le soleil se lève, le plugin est là.
+//! L'installeur, dans la forêt : une goutte grimpe sur son brin d'herbe, le soleil se lève, le plugin et l'app sont là.
 use super::*;
 
 #[derive(Clone, Copy, PartialEq, Default, Debug)]
@@ -14,7 +14,7 @@ pub struct Pose {
     pub deja: Option<bool>,
     /// Une autre version vient d'être remplacée : un logiciel ouvert joue encore l'ancienne.
     pub maj: bool,
-    /// Ce fichier porte le plugin. Sinon il ne sait que retirer.
+    /// Ce fichier porte de quoi installer. Sinon il ne sait que retirer.
     pub plein: bool,
     /// Place de la goutte : 0, c'est la nuit et rien n'est fait ; 1, il fait jour et tout est posé.
     pub v: f32,
@@ -57,7 +57,7 @@ fn page(i: &Pose, fr: bool) -> Page {
     match (i.etape, i.retire) {
         (Etape::Attend, false) => {
             let (titre, lignes) = match i.deja {
-                None => (d("The forest is asleep. Wake it up.", "La forêt dort. Réveille-la."), vec![d("A synth that grows in the forest: 8 places, 56 sounds.", "Un synthé qui pousse dans la forêt : 8 lieux, 56 sons."), d("For FL Studio, Ableton Live, Cubase and the others.", "Pour FL Studio, Ableton Live, Cubase et les autres.")]),
+                None => (d("The forest is asleep. Wake it up.", "La forêt dort. Réveille-la."), vec![d("A synth that grows in the forest: 8 places, 56 sounds.", "Un synthé qui pousse dans la forêt : 8 lieux, 56 sons."), d("The plugin, for FL Studio, Ableton Live and the others,", "Le plugin, pour FL Studio, Ableton Live et les autres,"), d("and the app, to play without any of them.", "et l'app, pour jouer sans logiciel de musique.")]),
                 Some(false) => (d("A new version is here.", "Une nouvelle version est là."), vec![d("Your projects and your settings stay as they are.", "Tes projets et tes réglages ne changent pas.")]),
                 _ => (d("Peace Melody is already installed.", "Peace Melody est déjà installé."), etapes(i.logiciel, fr, i.maj)),
             };
@@ -67,7 +67,7 @@ fn page(i: &Pose, fr: bool) -> Page {
         (Etape::Demande, _) => Page { titre: if cfg!(windows) { d("Windows asks for your permission.", "Windows te demande ton accord.") } else { d("Your Mac asks for your permission.", "Ton Mac te demande ton accord.") }, lignes: vec![if cfg!(windows) { d("Answer Yes.", "Réponds Oui.") } else { d("Type your password, or use your fingerprint.", "Tape ton mot de passe, ou pose ton doigt.") }], ..vide },
         (Etape::Pousse, false) => Page { titre: d("The forest is waking up.", "La forêt se réveille."), ..vide },
         (Etape::Pousse, true) => Page { titre: d("The forest falls asleep.", "La forêt s'endort."), ..vide },
-        (Etape::Fini, false) => Page { titre: d("It's installed. What comes next:", "C'est installé. Et maintenant :"), lignes: etapes(i.logiciel, fr, i.maj), etapes: true, fin: true, ..vide },
+        (Etape::Fini, false) => Page { titre: d("It's installed. What comes next:", "C'est installé. Et maintenant :"), lignes: etapes(i.logiciel, fr, i.maj), etapes: true, lien: Some((Fait::Lance, d("Or open the app now, on its own", "Ou ouvre l'app maintenant, toute seule"))), fin: true, ..vide },
         (Etape::Fini, true) => Page { titre: d("Peace Melody is gone.", "Peace Melody est retiré."), lignes: vec![d("Your projects, your songs and your settings are still there.", "Tes projets, tes morceaux et tes réglages sont toujours là.")], fin: true, ..vide },
         (Etape::Absent, _) => Page { titre: d("Peace Melody is not installed.", "Peace Melody n'est pas installé."), lignes: vec![d("There is nothing to remove.", "Il n'y a rien à retirer.")], fin: true, ..vide },
         (Etape::Refus, _) => Page { titre: d("Nothing was changed.", "Rien n'a été changé."), lignes: vec![if cfg!(windows) { d("Windows needs your permission: try again and answer Yes.", "Windows a besoin de ton accord : réessaie et réponds Oui.") } else { d("Your Mac needs your permission: try again.", "Ton Mac a besoin de ton accord : réessaie.") }], bouton, fin: true, ..vide },
@@ -172,7 +172,7 @@ impl Ui {
             let x = match cale { Cale::Gauche => x, Cale::Centre => x - lg * 0.5, Cale::Droite => x - lg };
             if a > 0.5 { ui.zone(z, [x - 16.0, y - t - 6.0, x + lg + 16.0, y + 16.0]); }
         };
-        if let Some((f, s)) = page.lien { petit(self, f, g, vh - 96.0, Cale::Gauche, 28.0, arrive(3.0), s); }
+        if let Some((f, s)) = page.lien { petit(self, f, g, vh - 96.0, Cale::Gauche, if page.fin { 36.0 } else { 28.0 }, arrive(3.0), s); }
         if page.fin { petit(self, Fait::Quitte, vl - 60.0, vh - 58.0, Cale::Droite, 40.0, arrive(5.0), dit("Close", "Fermer")); }
         petit(self, Fait::Langue(!fr), vl - 60.0, 74.0, Cale::Droite, 26.0, 1.0, dit("Français", "English"));
         petit(self, Fait::Licences, vl - 200.0, 74.0, Cale::Droite, 26.0, 1.0, dit("Licenses", "Licences"));

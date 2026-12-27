@@ -1,4 +1,4 @@
-//! L'installeur : la même fenêtre et la même forêt que le plugin, et le plugin à l'intérieur.
+//! L'installeur : la même fenêtre et la même forêt que le plugin, avec le plugin et l'app à l'intérieur.
 use crate::app::{langue, licences, retient_langue};
 use crate::boucle::{Boucle, Hote};
 use crate::params::*;
@@ -121,6 +121,7 @@ impl Hote for Installeur {
             Fait::Installe | Fait::Ecoute => self.lance(),
             Fait::Retire(oui) if !bouge => (self.pose().retire, self.pose().etape) = (oui, Etape::Attend),
             Fait::Logiciel(k) => self.pose().logiciel = k,
+            Fait::Lance => sys::ouvre_fichier(&sys::pose::app(self.essai.as_deref())),
             Fait::Renonce if !bouge && self.pose().retire && self.pose().plein && self.pose().etape != Etape::Fini => self.fait(Fait::Retire(false)),
             Fait::Renonce | Fait::Quitte if !bouge => sys::quitte(),
             Fait::Langue(fr) => (self.etat.fr, self.langue_choisie) = (fr, true),
@@ -146,9 +147,6 @@ pub fn lance() {
     let a: Vec<_> = std::env::args_os().collect();
     let dit = |s: &str| a.iter().any(|x| x == s);
     if let Some(retire) = [("--pose", false), ("--retire", true)].into_iter().find(|x| dit(x.0)).map(|x| x.1) { std::process::exit(sys::pose::fait(None, retire).err().map_or(0, |e| 10 + e as i32)); }
-    // pour la fabrique : --emballe plugin.dll Installer.exe
-    #[cfg(windows)]
-    if dit("--emballe") { std::process::exit(sys::pose::emballe(a[2].as_ref(), a[3].as_ref()).is_err() as i32); }
     let essai = std::env::var_os("PM_ESSAI").map(PathBuf::from);
     let retire = dit("--enlever");
     if let Some(f) = a.iter().position(|x| x == "--scenario").and_then(|k| a.get(k + 1)) {

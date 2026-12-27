@@ -1,70 +1,61 @@
-//! Poser le plugin dans Windows, et le retirer. L'installeur porte le plugin collé à sa fin : un seul fichier, qui marche même ouvert depuis le zip.
+//! Poser le plugin et l'app dans Windows, et les retirer. L'installeur les porte dans ses ressources : un seul fichier, qui marche même ouvert depuis le zip.
 use super::{FENETRE, dossier};
 use crate::pose::Rate;
 use std::fs::{self, File};
-use std::io::{Read, Seek, SeekFrom, Write};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering::Relaxed;
 use windows::Win32::Foundation::{CloseHandle, ERROR_CANCELLED, HWND};
 use windows::Win32::Storage::FileSystem::{MOVEFILE_DELAY_UNTIL_REBOOT, MoveFileExW};
-use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx};
+use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoCreateInstance, CoInitializeEx, IPersistFile};
+use windows::Win32::System::LibraryLoader::{FindResourceW, LoadResource, LockResource, SizeofResource};
 use windows::Win32::System::Registry::*;
 use windows::Win32::System::Threading::{GetExitCodeProcess, INFINITE, WaitForSingleObject};
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::SW_HIDE;
-use windows::core::{HSTRING, PCWSTR, w};
+use windows::core::{GUID, HSTRING, Interface, PCWSTR, w};
 
-/// Derrière le programme : le plugin, sa longueur, sa somme, puis ce mot.
-/// shortcut: une signature payante se met après et cacherait ce mot, à chercher plus haut le jour où il y en a une
-const MOT: &[u8; 8] = b"PEACEPAR";
 const MENU: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\PeaceMelody");
 const MENU_ESSAI: PCWSTR = w!(r"Software\Peace Melody essai");
+/// Ce que l'installeur porte, dans l'ordre où outils\windows.ps1 l'y range.
+const PLUGIN: usize = 1;
+const APP: usize = 2;
+const RETIRE: usize = 3;
 
 fn moi() -> PathBuf { std::env::current_exe().unwrap_or_default() }
 
-/// Où commence le plugin dans ce fichier, sa longueur et sa somme.
-fn place(f: &mut File) -> Option<(u64, u64, u64)> {
-    let fin = f.seek(SeekFrom::End(-24)).ok()?;
-    let mut b = [0u8; 24];
-    f.read_exact(&mut b).ok()?;
-    let n = |k: usize| u64::from_le_bytes(b[k..k + 8].try_into().unwrap());
-    (b[16..] == MOT[..]).then_some((fin.checked_sub(n(0))?, n(0), n(8)))
+/// Un des fichiers rangés dans ce programme. Aucun : il ne sait que retirer.
+fn colis(k: usize) -> Option<&'static [u8]> {
+    unsafe {
+        // 10 : des octets bruts, RT_RCDATA
+        let r = FindResourceW(None, PCWSTR(k as _), PCWSTR(10 as _));
+        let (d, n) = (LockResource(LoadResource(None, r).ok()?), SizeofResource(None, r) as usize);
+        (!d.is_null()).then(|| std::slice::from_raw_parts(d as *const u8, n))
+    }
 }
-/// FNV-1a : assez pour voir un téléchargement abîmé.
-fn somme(d: &[u8]) -> u64 { d.iter().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ *b as u64).wrapping_mul(0x100_0000_01b3)) }
+pub fn plein() -> bool { colis(PLUGIN).is_some() }
 
-/// Pour la fabrique : ce programme, avec le plugin collé derrière.
-pub fn emballe(plugin: &Path, sortie: &Path) -> std::io::Result<()> {
-    let (mut o, d) = (fs::read(moi())?, fs::read(plugin)?);
-    let (long, somme) = (d.len() as u64, somme(&d));
-    o.extend(d);
-    o.extend(long.to_le_bytes());
-    o.extend(somme.to_le_bytes());
-    o.extend(MOT);
-    fs::write(sortie, o)
+/// Où tout va. Dans un dossier d'essai, c'est le même rangement, à part.
+struct Lieux { /** Dans le dossier VST3 que lisent tous les logiciels de musique. */ paquet: PathBuf, nous: PathBuf, menu: PathBuf }
+fn lieux(essai: Option<&Path>) -> Lieux {
+    let d = |nom: &str, id: &GUID| essai.map_or_else(|| dossier(id), |e| e.join(nom));
+    Lieux {
+        paquet: d("Common Files", &FOLDERID_ProgramFilesCommon).join("VST3").join("Peace Melody.vst3"),
+        nous: d("Program Files", &FOLDERID_ProgramFiles).join("Pure Art Maker").join("Peace Melody"),
+        menu: d("Programs", &FOLDERID_CommonPrograms).join("Peace Melody.lnk"),
+    }
 }
-
-pub fn plein() -> bool { File::open(moi()).ok().and_then(|mut f| place(&mut f)).is_some() }
-fn colis() -> Result<Vec<u8>, Rate> {
-    let mut f = File::open(moi())?;
-    let (debut, long, attendue) = place(&mut f).ok_or(Rate::Abime)?;
-    f.seek(SeekFrom::Start(debut))?;
-    let mut d = Vec::new();
-    f.take(long).read_to_end(&mut d)?;
-    if somme(&d) == attendue && d.starts_with(b"MZ") { Ok(d) } else { Err(Rate::Abime) }
+impl Lieux {
+    fn dll(&self) -> PathBuf { self.paquet.join("Contents").join("x86_64-win").join("Peace Melody.vst3") }
+    fn app(&self) -> PathBuf { self.nous.join("PeaceMelody.exe") }
 }
+pub fn app(essai: Option<&Path>) -> PathBuf { lieux(essai).app() }
 
-/// Les deux dossiers : celui des plugins VST3 de tous les logiciels, et le nôtre, pour « Applications installées ».
-fn lieux(essai: Option<&Path>) -> (PathBuf, PathBuf) {
-    let (commun, programmes) = match essai { Some(e) => (e.join("Common Files"), e.join("Program Files")), None => (dossier(&FOLDERID_ProgramFilesCommon), dossier(&FOLDERID_ProgramFiles)) };
-    (commun.join("VST3").join("Peace Melody.vst3"), programmes.join("Pure Art Maker").join("Peace Melody"))
-}
-fn dll(paquet: &Path) -> PathBuf { paquet.join("Contents").join("x86_64-win").join("Peace Melody.vst3") }
-
-/// Déjà posé : cette version-ci, une autre, ou rien. Sans le plugin avec soi, on ne regarde que s'il est là.
+/// Déjà posés : ces versions-ci, d'autres, ou rien. Sans fichiers avec soi, on ne regarde que s'il y a quelque chose.
 pub fn deja(essai: Option<&Path>) -> Option<bool> {
-    let d = fs::read(dll(&lieux(essai).0)).ok()?;
-    Some(if plein() { colis().is_ok_and(|c| c == d) } else { true })
+    let l = lieux(essai);
+    let la = [(PLUGIN, l.dll()), (APP, l.app())].map(|(k, f)| (k, fs::read(f).ok()));
+    la.iter().any(|x| x.1.is_some()).then(|| !plein() || la.iter().all(|(k, d)| d.as_deref() == colis(*k)))
 }
 
 /// Le logiciel de musique dont on montre d'abord les étapes.
@@ -74,8 +65,6 @@ pub fn logiciel() -> usize {
 
 /// Demande l'autorisation à Windows, dit quand elle est donnée, puis attend que le travail soit fait. Pour un essai, tout se passe ici, sans rien demander.
 pub fn demande(essai: Option<&Path>, retire: bool, _fr: bool, accord: &dyn Fn()) -> Result<(), Rate> {
-    // un fichier abîmé se dit avant de demander quoi que ce soit
-    if !retire { colis()?; }
     if essai.is_some() { accord(); return fait(essai, retire); }
     unsafe { let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE); }
     let (exe, args) = (HSTRING::from(moi().as_os_str()), if retire { w!("--retire") } else { w!("--pose") });
@@ -109,7 +98,7 @@ fn ecarte(p: &Path) -> std::io::Result<()> {
     Err(std::io::Error::other("tenu"))
 }
 
-/// Écrit à côté, relit, puis met à la place : une panne de courant ne laisse jamais un plugin à moitié écrit.
+/// Écrit à côté, relit, puis met à la place : une panne de courant ne laisse jamais un fichier à moitié écrit.
 fn ecrit(p: &Path, d: &[u8]) -> Result<(), Rate> {
     if let Some(d) = p.parent() { fs::create_dir_all(d)?; }
     let neuf = p.with_extension("new");
@@ -126,45 +115,56 @@ fn ecrit(p: &Path, d: &[u8]) -> Result<(), Rate> {
     Ok(r?)
 }
 
+/// L'app dans le menu Démarrer.
+fn raccourci(lien: &Path, app: &Path) -> windows::core::Result<()> {
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+        let l: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
+        l.SetPath(&HSTRING::from(app.as_os_str()))?;
+        if let Some(d) = lien.parent() { let _ = fs::create_dir_all(d); }
+        l.cast::<IPersistFile>()?.Save(&HSTRING::from(lien.as_os_str()), true)
+    }
+}
+
 /// Le travail lui-même, avec l'autorisation. `essai` : dans un dossier à part.
 pub fn fait(essai: Option<&Path>, retire: bool) -> Result<(), Rate> {
-    let (paquet, nous) = lieux(essai);
+    let l = lieux(essai);
     let (racine, menu) = if essai.is_some() { (HKEY_CURRENT_USER, MENU_ESSAI) } else { (HKEY_LOCAL_MACHINE, MENU) };
-    let sortie = nous.join("Uninstall.exe");
+    let sortie = l.nous.join("Uninstall.exe");
     if retire {
-        ecarte(&dll(&paquet))?;
-        if paquet.is_file() { ecarte(&paquet)?; }
+        ecarte(&l.dll())?;
+        ecarte(&l.app())?;
+        if l.paquet.is_file() { ecarte(&l.paquet)?; }
         // le reste du paquet est à nous : rien d'autre n'y vit
-        let _ = fs::remove_dir_all(&paquet);
+        let _ = fs::remove_dir_all(&l.paquet);
+        let _ = fs::remove_file(&l.menu);
         unsafe { let _ = RegDeleteTreeW(racine, menu); }
         let _ = ecarte(&sortie);
         // seulement s'ils sont vides : un autre outil de la marque peut y habiter
-        let _ = fs::remove_dir(&nous);
-        if let Some(p) = nous.parent() { let _ = fs::remove_dir(p); }
+        let _ = fs::remove_dir(&l.nous);
+        if let Some(p) = l.nous.parent() { let _ = fs::remove_dir(p); }
         return Ok(());
     }
-    let d = colis()?;
     // un fichier seul, posé là à la main, prendrait la place du dossier
-    if paquet.is_file() { ecarte(&paquet)?; }
-    ecrit(&dll(&paquet), &d)?;
-
-    // pour retirer : le même programme, sans le plugin
-    let mut f = File::open(moi())?;
-    let (debut, ..) = place(&mut f).ok_or(Rate::Abime)?;
-    let mut programme = Vec::new();
-    f.rewind()?;
-    f.take(debut).read_to_end(&mut programme)?;
-    ecrit(&sortie, &programme)?;
+    if l.paquet.is_file() { ecarte(&l.paquet)?; }
+    let mut poids = 0;
+    for (k, f) in [(PLUGIN, l.dll()), (APP, l.app()), (RETIRE, sortie.clone())] {
+        let d = colis(k).ok_or(Rate::Abime)?;
+        ecrit(&f, d)?;
+        poids += d.len();
+    }
+    // sans lui, l'app se trouve quand même : dans son dossier, et depuis la fin de l'installeur
+    let _ = raccourci(&l.menu, &l.app());
     let s = |p: &Path| p.display().to_string();
     let mots = [
-        ("DisplayName", "Peace Melody".into()), ("DisplayVersion", env!("CARGO_PKG_VERSION").into()), ("Publisher", "Pure Art Maker".into()), ("DisplayIcon", s(&sortie)),
-        ("UninstallString", format!("\"{}\" --enlever", s(&sortie))), ("InstallLocation", s(&nous)), ("URLInfoAbout", "https://pureartmaker.com".to_string()),
+        ("DisplayName", "Peace Melody".into()), ("DisplayVersion", env!("CARGO_PKG_VERSION").into()), ("Publisher", "Pure Art Maker".into()), ("DisplayIcon", s(&l.app())),
+        ("UninstallString", format!("\"{}\" --enlever", s(&sortie))), ("InstallLocation", s(&l.nous)), ("URLInfoAbout", "https://pureartmaker.com".to_string()),
     ];
     unsafe {
         let mut k = HKEY::default();
         if RegCreateKeyExW(racine, menu, None, None, REG_OPTION_NON_VOLATILE, KEY_WRITE, None, &mut k, None).is_ok() {
             for (n, v) in &mots { let v: Vec<u8> = v.encode_utf16().chain([0]).flat_map(u16::to_le_bytes).collect(); let _ = RegSetValueExW(k, &HSTRING::from(*n), None, REG_SZ, Some(&v)); }
-            for (n, v) in [("EstimatedSize", ((d.len() + programme.len()) / 1024) as u32), ("NoModify", 1), ("NoRepair", 1)] { let _ = RegSetValueExW(k, &HSTRING::from(n), None, REG_DWORD, Some(&v.to_le_bytes())); }
+            for (n, v) in [("EstimatedSize", (poids / 1024) as u32), ("NoModify", 1), ("NoRepair", 1)] { let _ = RegSetValueExW(k, &HSTRING::from(n), None, REG_DWORD, Some(&v.to_le_bytes())); }
             let _ = RegCloseKey(k);
         }
     }
@@ -186,6 +186,8 @@ fn pose_et_retire() {
     ecarte(&f).unwrap();
     ecarte(&f).unwrap();
     assert!(!f.exists());
+    let lien = d.join("menu").join("Été.lnk");
+    raccourci(&lien, &std::env::current_exe().unwrap()).unwrap();
+    assert!(lien.is_file());
     fs::remove_dir_all(&d).unwrap();
-    assert_eq!(somme(b"foobar"), 0x8594_4171_f739_67e8);
 }
