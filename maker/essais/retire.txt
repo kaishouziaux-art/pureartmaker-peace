@@ -1,0 +1,10 @@
+# Le retrait
+taille 1200 675
+langue fr
+attends 800
+capture @retire_1.png
+touche espace
+attends 1700
+attends_travail
+attends 6000
+capture @retire_2.png

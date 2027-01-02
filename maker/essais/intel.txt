@@ -1,0 +1,10 @@
+# La moitié Intel du programme marche aussi
+taille 1200 675
+langue en
+enregistre
+appuie 60
+attends 900
+capture @intel.png
+lache 60
+attends 300
+son @intel.wav

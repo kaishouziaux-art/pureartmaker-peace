@@ -4,11 +4,70 @@ version = "1.0.0"
 edition = "2024"
 publish = false
 
+# La bibliothèque sert deux fois : au plugin VST3 (cdylib) et à l'app (rlib).
 [lib]
-crate-type = ["rlib"]
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "PeaceMaker"
+path = "src/main.rs"
+
+[[bin]]
+name = "Installer"
+path = "src/installeur.rs"
+
+[dependencies]
+vst3 = "0.3.0"
+fontdue = "0.9.5"
+zune-jpeg = "0.5.19"
+
+# La même que celle de `windows` : sa macro `implement` la demande par son nom.
+[target.'cfg(windows)'.dependencies]
+windows-core = "0.62.2"
+
+[target.'cfg(windows)'.dependencies.windows]
+version = "0.62.2"
+features = [
+    "Win32_Foundation", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D_Fxc", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm",
+    "Win32_System_LibraryLoader", "Win32_System_Com", "Win32_System_Threading", "Win32_System_Variant", "Win32_System_Com_StructuredStorage", "Win32_UI_WindowsAndMessaging", "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_Globalization", "Win32_Media_Audio", "Win32_Media_Multimedia", "Win32_Devices_FunctionDiscovery",
+    "Win32_UI_Shell_PropertiesSystem", "Win32_Security", "Win32_System_Performance", "Win32_System_Registry", "Win32_Storage_FileSystem", "Win32_Devices_DeviceAndDriverInstallation",
+    "Devices_Enumeration", "Devices_Midi", "Storage_Streams",
+]
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6.5"
+block2 = "0.6.2"
+dispatch2 = "0.3.1"
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "objc2-core-foundation", "NSArray", "NSDictionary", "NSEnumerator", "NSError", "NSGeometry", "NSLocale", "NSNotification", "NSObjCRuntime", "NSObject", "NSProcessInfo", "NSRange", "NSString", "NSURL", "NSValue"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = [
+    "std", "block2", "objc2-core-foundation", "objc2-quartz-core", "NSAlert", "NSAppearance", "NSApplication", "NSColor", "NSControl", "NSCursor", "NSDragging", "NSEvent", "NSGraphics", "NSMenu", "NSMenuItem",
+    "NSOpenPanel", "NSPanel", "NSPasteboard", "NSPasteboardItem", "NSResponder", "NSRunningApplication", "NSSavePanel", "NSScreen", "NSTrackingArea", "NSView", "NSWindow", "NSWindowRestoration",
+] }
+objc2-quartz-core = { version = "0.3.2", default-features = false, features = ["std", "objc2-core-foundation", "objc2-core-graphics", "objc2-metal", "CALayer", "CAMetalLayer"] }
+objc2-metal = { version = "0.3.2", default-features = false, features = [
+    "std", "objc2-core-foundation", "MTLAllocation", "MTLBlitCommandEncoder", "MTLBuffer", "MTLCommandBuffer", "MTLCommandEncoder", "MTLCommandQueue", "MTLDevice", "MTLDrawable", "MTLLibrary", "MTLPixelFormat",
+    "MTLRenderCommandEncoder", "MTLRenderPass", "MTLRenderPipeline", "MTLResource", "MTLTexture", "MTLTypes",
+] }
+objc2-core-audio-types = { version = "0.3.2", default-features = false, features = ["std", "CoreAudioBaseTypes"] }
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFBase", "CFCGTypes", "CFData", "CFDate", "CFDictionary", "CFRunLoop", "CFString"] }
+objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["std", "CGColorSpace"] }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = true
+# Aucun chemin de l'ordinateur de fabrication dans les fichiers livrés.
+trim-paths = "all"
 
 [profile.dev]
 opt-level = 2
 
-[profile.release]
-opt-level = 3
+# Pour essayer vite pendant qu'on travaille.
+[profile.rapide]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true
+strip = false

@@ -81,6 +81,11 @@ impl Plume<'_> {
         l
     }
 }
+/// Les sons livrés ont un nom dans chaque langue. Ceux de la personne gardent le leur.
+fn nom(n: &str, fr: bool) -> &str {
+    if fr { return n; }
+    match n { "Harpe" => "Harp", "Verre" => "Glass", "Roseau" => "Reed", "Voix" => "Voice", "Vague" => "Wave", n => n }
+}
 /// Coupe un nom trop long.
 fn court(s: &str, t: f32, max: f32) -> String {
     if largeur(Police::Texte, t, s) <= max { return s.into(); }
@@ -253,8 +258,8 @@ impl Ui {
                 b.a[0] = an - std::f32::consts::FRAC_PI_2;
                 p.o.push(b);
             }
-            p.ecrit(Police::Texte, 19.0, q[0], q[1] + 6.0 * s, Cale::Centre, [0.0, 0.05, 0.02, 0.55 * self.parais[k]], &court(&f.son.nom, 19.0 * s, r * 0.95));
-            p.ecrit(Police::Texte, 19.0, q[0], q[1] + 5.0 * s, Cale::Centre, avec(CLAIR, self.parais[k]), &court(&f.son.nom, 19.0 * s, r * 0.95));
+            p.ecrit(Police::Texte, 19.0, q[0], q[1] + 6.0 * s, Cale::Centre, [0.0, 0.05, 0.02, 0.55 * self.parais[k]], &court(nom(&f.son.nom, fr), 19.0 * s, r * 0.95));
+            p.ecrit(Police::Texte, 19.0, q[0], q[1] + 5.0 * s, Cale::Centre, avec(CLAIR, self.parais[k]), &court(nom(&f.son.nom, fr), 19.0 * s, r * 0.95));
             p.zones.push(([q[0] - r * 0.95, q[1] - r * 0.95, q[0] + r * 0.95, q[1] + r * 0.95], Quoi::Feuille(k)));
         }
         // le chemin, en perles
@@ -319,7 +324,7 @@ impl Ui {
             p.o.push(rect(z, 16.0 * s, 0.0, [0.02, 0.06, 0.045, 0.86]));
             p.o.push(rect(z, 16.0 * s, 1.3 * s, avec(CLAIR, 0.25)));
             p.zones.push((z, Quoi::Carte));
-            p.ecrit(Police::Texte, 23.0, x + 18.0 * s, y + 32.0 * s, Cale::Gauche, CLAIR, &court(&f.son.nom, 23.0 * s, fl - 36.0 * s));
+            p.ecrit(Police::Texte, 23.0, x + 18.0 * s, y + 32.0 * s, Cale::Gauche, CLAIR, &court(nom(&f.son.nom, fr), 23.0 * s, fl - 36.0 * s));
             let genre = if f.son.souffle { t("Breath, no note", "Souffle, sans note").to_string() } else { format!("{} {}", t("Note", "Note"), nom_note(f.son.note, fr)) };
             p.ecrit(Police::Titre, 20.0, x + 18.0 * s, y + 72.0 * s, Cale::Gauche, avec(CLAIR, 0.85), &genre);
             let w = p.pastille(x + fl - 14.0 * s, y + 66.0 * s, "+", Quoi::Plus(1), false, true);
@@ -349,6 +354,8 @@ impl Ui {
         p.s = s;
         let t = |en: &'static str, f: &'static str| if fr { f } else { en };
         let (x, y) = (l * 0.5, h * 0.40);
+        // l'eau s'assombrit, pour que les mots se lisent partout
+        p.o.push(rect([0.0, 0.0, l, h], 0.0, 0.0, [0.01, 0.035, 0.03, 0.50]));
         // une feuille pour l'app, une pour le plugin : la goutte les rejoint
         for (k, mot) in [(0, t("The app", "L'app")), (1, t("The plugin", "Le plugin"))] {
             let d = (k as f32 * 2.0 - 1.0) * (170.0 - 92.0 * q.v) * s;

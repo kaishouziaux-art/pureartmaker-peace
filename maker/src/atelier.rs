@@ -37,6 +37,7 @@ impl Atelier {
         self.reste -= dt;
         if self.reste <= 0.0 { self.etat.message = None; }
     }
+    pub fn occupe(&self) -> bool { self.en_route > 0 }
     /// Vrai si c'était pour lui.
     pub fn fait(&mut self, f: &Fait) -> bool {
         match f {

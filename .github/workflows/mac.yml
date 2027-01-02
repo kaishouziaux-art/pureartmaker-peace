@@ -9,6 +9,11 @@ on:
       machines:
         description: Les Mac à utiliser
         default: '["macos-15-intel", "macos-26-intel", "macos-26", "macos-15", "xcode-27"]'
+      logiciel:
+        description: Le dossier du logiciel. « maker » range ses résultats dans des branches « maker-… ».
+        type: choice
+        options: [source, maker]
+        default: source
       essai:
         description: Compteur, à laisser à 1. S'arrête à 60.
         type: number
@@ -32,35 +37,35 @@ jobs:
         with:
           path: |
             ~/.cargo/registry
-            source/target
-          key: ${{ matrix.machine }}-${{ hashFiles('source/Cargo.lock') }}-${{ github.run_id }}
-          restore-keys: ${{ matrix.machine }}-${{ hashFiles('source/Cargo.lock') }}-
+            ${{ inputs.logiciel }}/target
+          key: ${{ inputs.logiciel }}-${{ matrix.machine }}-${{ hashFiles(format('{0}/Cargo.lock', inputs.logiciel)) }}-${{ github.run_id }}
+          restore-keys: ${{ inputs.logiciel }}-${{ matrix.machine }}-${{ hashFiles(format('{0}/Cargo.lock', inputs.logiciel)) }}-
       - name: Tests du code
         timeout-minutes: 40
         run: |
           mkdir -p "$RUNNER_TEMP/mac/essais"
-          { rustup update stable --no-self-update; sw_vers; rustc --version; system_profiler SPDisplaysDataType; cd source; cargo test --profile rapide --lib -- --nocapture; } 2>&1 | tee "$RUNNER_TEMP/mac/essais/tests.txt"
+          { rustup update stable --no-self-update; sw_vers; rustc --version; system_profiler SPDisplaysDataType; cd ${{ inputs.logiciel }}; cargo test --profile rapide --lib -- --nocapture; } 2>&1 | tee "$RUNNER_TEMP/mac/essais/tests.txt"
       # pas « always() » ici : au bout du temps permis, l'étape ne s'arrêterait pas, et les résultats ne partiraient jamais
       - name: Fabrication
         if: ${{ !cancelled() }}
-        run: bash source/outils/mac.sh "$RUNNER_TEMP/mac/livraison" 2>&1 | tee "$RUNNER_TEMP/mac/essais/fabrication.txt"
+        run: bash ${{ inputs.logiciel }}/outils/mac.sh "$RUNNER_TEMP/mac/livraison" 2>&1 | tee "$RUNNER_TEMP/mac/essais/fabrication.txt"
       # une première fois avant les essais : des Mac de GitHub se figent en route
       - &range
         name: Résultats dans la branche de ce Mac
         if: always()
         run: |
-          cd "$RUNNER_TEMP/mac"; git init -q -b ${{ matrix.machine }}; git add -A
+          cd "$RUNNER_TEMP/mac"; git init -q -b ${{ inputs.logiciel == 'maker' && 'maker-' || '' }}${{ matrix.machine }}; git add -A
           git -c user.name="Pure Art Maker" -c user.email=noreply@invalid commit -qm "Versions Mac (${{ job.status }})"
           # le service d'adresses de ces Mac tombe parfois en panne (« Could not resolve host ») : on le relance, puis on s'en passe
           for k in {1..20}; do
             if [ $((k % 2)) = 0 ]; then git config http.curloptResolve github.com:443:140.82.114.4; else git config --unset-all http.curloptResolve || true; fi
-            git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ${{ matrix.machine }} && exit 0
+            git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD && exit 0
             sudo killall mDNSResponder || true; sleep 20
           done; exit 1
       - name: Essais
         if: ${{ !cancelled() }}
         timeout-minutes: 45
-        run: bash source/outils/mac_essais.sh "$RUNNER_TEMP/mac/livraison" "$RUNNER_TEMP/mac/essais" 2>&1 | tee "$RUNNER_TEMP/mac/essais/essais.txt"
+        run: bash ${{ inputs.logiciel }}/outils/mac_essais.sh "$RUNNER_TEMP/mac/livraison" "$RUNNER_TEMP/mac/essais" 2>&1 | tee "$RUNNER_TEMP/mac/essais/essais.txt"
       - *range
   encore:
     needs: mac
@@ -78,4 +83,4 @@ jobs:
           depot="repos/$GITHUB_REPOSITORY/actions"
           absentes=$(gh api "$depot/runs/$GITHUB_RUN_ID/jobs" --jq '[.jobs[] | select((.name | startswith("mac (")) and (.steps | length) == 0) | .name[5:-1]] | tojson')
           echo "essai $ESSAI, absentes : $absentes"
-          if [ "$absentes" != "[]" ]; then gh api -X POST "$depot/workflows/mac.yml/dispatches" -f "ref=$GITHUB_REF_NAME" -f "inputs[machines]=$absentes" -f "inputs[essai]=$((ESSAI + 1))"; fi
+          if [ "$absentes" != "[]" ]; then gh api -X POST "$depot/workflows/mac.yml/dispatches" -f "ref=$GITHUB_REF_NAME" -f "inputs[machines]=$absentes" -f "inputs[logiciel]=${{ inputs.logiciel }}" -f "inputs[essai]=$((ESSAI + 1))"; fi

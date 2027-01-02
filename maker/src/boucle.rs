@@ -37,6 +37,8 @@ pub trait Hote {
     fn plein(&mut self) {}
     /// La personne veut choisir un fichier : la fenêtre ouvre sa boîte.
     fn cherche(&mut self) -> bool { false }
+    /// Un travail est en route : les scénarios l'attendent.
+    fn occupe(&self) -> bool { false }
     /// Des messages attendent, à passer depuis le fil de la fenêtre.
     fn a_dire(&self) -> bool { false }
     fn etat(&mut self, dt: f32) -> &Etat;

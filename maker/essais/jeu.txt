@@ -1,0 +1,61 @@
+# L'app de bout en bout : des sons, un mélange, un chemin, un son gardé, un WAV
+taille 1600 900
+langue en
+attends 800
+capture @accueil.png
+feuilles 5
+ouvre %corde.wav
+attends_travail
+ouvre %flute.aiff
+attends_travail
+feuilles 7
+attends 800
+capture @sept_sons.png
+# un faux fichier : on le dit, rien ne casse
+ouvre %faux.wav
+attends_travail
+feuilles 7
+attends 300
+capture @faux.png
+enregistre
+glisse 800 360 520 400 700
+appuie 60 64 67
+attends 900
+capture @joue.png
+lache 60 64 67
+attends 1500
+son @accord.wav
+touche garde
+attends_travail
+feuilles 8
+attends 800
+capture @garde.png
+touche annule
+feuilles 7
+touche refait
+feuilles 8
+touche garde
+attends 300
+capture @plein.png
+# un chemin
+clic 84 840
+glisse 300 420 1250 300 1500
+attends 200
+capture @chemin.png
+appuie 55
+attends 1500
+lache 55
+touche exporte
+attends_travail
+attends 300
+capture @exporte.png
+# écouter, en petit et en français
+langue fr
+touche espace
+taille 900 540
+attends 1200
+capture @petit.png
+touche espace
+taille 2560 1440
+attends 600
+capture @grand.png

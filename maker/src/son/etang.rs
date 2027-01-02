@@ -110,7 +110,7 @@ impl Etang {
         static E: OnceLock<Etang> = OnceLock::new();
         E.get_or_init(|| {
             let mut e = Etang::default();
-            for (k, (s, place)) in super::usine::sons().into_iter().zip([[0.24, 0.36], [0.72, 0.28], [0.80, 0.70], [0.30, 0.76], [0.50, 0.52]]).enumerate() { e.feuilles[k] = Some(Feuille { son: Arc::new(s), place }); }
+            for (k, (s, place)) in super::usine::sons().into_iter().zip([[0.24, 0.36], [0.72, 0.28], [0.80, 0.70], [0.30, 0.76], [0.55, 0.77]]).enumerate() { e.feuilles[k] = Some(Feuille { son: Arc::new(s), place }); }
             e
         }).clone()
     }

@@ -1,0 +1,48 @@
+PEACE MAKER, L'APP
+Pure Art Maker, version @VERSION@
+
+(English version at the bottom)
+
+Un étang vu du ciel. Chaque son est une feuille ; la goutte entre les feuilles
+les fond en un seul son, que tu joues juste sur ton clavier MIDI.
+
+OUVRIR
+
+Glisse PEACE Maker dans Applications, puis ouvre-le. Le Mac le bloque la
+première fois : Réglages Système > Confidentialité et sécurité > « Ouvrir quand
+même ».
+
+JOUER
+
+- Glisse la goutte entre les feuilles, et joue sur ton clavier MIDI. Dans
+  l'app, les lettres du clavier de l'ordinateur jouent aussi.
+- « Ajouter un son », ou glisse des fichiers WAV ou AIFF sur l'eau (8 au plus).
+- Clique sur une feuille pour changer sa note, l'écouter ou la retirer.
+- « Dessiner un chemin » : trace une ligne, la goutte la suit à chaque note.
+- « Garder ce son » fait du mélange une nouvelle feuille, à mélanger encore.
+- « Exporter en WAV » écrit dans ton dossier Musique, PEACE Maker.
+
+Tes sons sont rangés dans le projet : tu peux déplacer les fichiers d'origine.
+
+
+------------------------------------------------------------ ENGLISH
+
+A pond seen from above. Each sound is a lily pad; the drop between the pads
+melts them into one single sound, played in tune on your MIDI keyboard.
+
+OPEN
+
+Drag PEACE Maker to Applications, then open it. The Mac blocks it the first
+time: System Settings > Privacy & Security > "Open Anyway".
+
+PLAY
+
+- Drag the drop between the pads and play your MIDI keyboard. In the app, the
+  letter keys of your computer play too.
+- "Add a sound", or drop WAV or AIFF files on the water (8 at most).
+- Click a pad to change its note, play it or remove it.
+- "Draw a path": trace a line, the drop follows it on every note.
+- "Keep this sound" turns the blend into a new pad you can blend again.
+- "Export WAV" writes to your Music folder, PEACE Maker.
+
+Your sounds are kept inside the project: you can move the original files.

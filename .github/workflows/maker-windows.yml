@@ -1,0 +1,41 @@
+# Fabrique et essaie les versions Windows sur une machine de GitHub. Les fichiers et les journaux sont dans « Artifacts », en bas de la page du travail.
+name: PEACE Maker Windows
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/**']
+    paths: ['maker/**', '.github/workflows/maker-windows.yml']
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            maker/target
+          key: maker-windows-${{ hashFiles('maker/Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: maker-windows-
+      - name: Tests du code
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/w/essais"
+          { rustup update stable --no-self-update; cd maker; cargo test --profile rapide --lib -- --nocapture; } 2>&1 | tee "$RUNNER_TEMP/w/essais/tests.txt"
+      - name: Fabrication
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: powershell -ExecutionPolicy Bypass -File maker\outils\windows.ps1 "$env:RUNNER_TEMP\w\livraison"
+      - name: Essais
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: maker\outils\windows_essais.ps1 "$env:RUNNER_TEMP\w\livraison" "$env:RUNNER_TEMP\w\essais"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: maker-windows
+          path: ${{ runner.temp }}/w
+          retention-days: 14

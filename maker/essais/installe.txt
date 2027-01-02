@@ -1,0 +1,14 @@
+# L'installeur. PM_ESSAI : le dossier où il travaille
+taille 1200 675
+langue en
+attends 1500
+capture @installe_1.png
+touche espace
+attends 1700
+capture @installe_2.png
+attends_travail
+attends 6000
+capture @installe_3.png
+langue fr
+attends 500
+capture @installe_4.png

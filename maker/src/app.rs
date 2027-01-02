@@ -1,9 +1,9 @@
 //! L'app : la même chose que le plugin, avec sa fenêtre, sa carte son et les claviers MIDI.
-use crate::atelier::{Atelier, langue, memoire, retient, retient_langue, souvenir};
+use crate::atelier::{Atelier, memoire, retient, retient_langue, souvenir};
 use crate::boucle::{Hote, joue};
 use crate::son::echantillon::Echantillon;
 use crate::son::etang::Etang;
-use crate::son::{Commun, Ev, Moteur};
+use crate::son::{Commun, Moteur};
 use crate::sys;
 use crate::vue::ui::{Etat, Fait};
 use std::path::PathBuf;
@@ -36,10 +36,10 @@ impl App {
     pub fn lance() -> App {
         let (commun, moteur) = Moteur::nouveau(48_000.0);
         if let Some((e, _)) = std::fs::read(memoire(PROJET)).ok().and_then(|d| Etang::relit(&d, &commun.p)) { commun.change(|x| *x = e); }
-        let mut a = Atelier::nouveau(commun.clone());
-        a.etat.fr = langue();
-        App { a, ecoute: Ecoute::default(), son: Some(sys::Son::demarre(moteur, souvenir("sortie").unwrap_or_default())), midi: Some(sys::Midi::demarre(commun)), depuis: 9.0, sale: 0.0 }
+        App { son: Some(sys::Son::demarre(moteur, souvenir("sortie").unwrap_or_default())), midi: Some(sys::Midi::demarre(commun.clone())), ..App::nouvelle(commun) }
     }
+    /// Sans carte son ni clavier, pour les scénarios.
+    pub fn nouvelle(commun: Arc<Commun>) -> App { App { a: Atelier::nouveau(commun), ecoute: Ecoute::default(), son: None, midi: None, depuis: 9.0, sale: 0.0 } }
     /// L'étang s'enregistre tout seul : à côté, puis à la place, pour qu'une panne ne laisse jamais un fichier à moitié écrit.
     pub fn enregistre(&mut self) {
         self.sale = 0.0;
@@ -58,6 +58,7 @@ impl Hote for App {
     fn arrives(&mut self) -> Vec<Arc<Echantillon>> { self.a.arrives() }
     fn plein(&mut self) { self.a.plein(); }
     fn cherche(&mut self) -> bool { self.a.cherche() }
+    fn occupe(&self) -> bool { self.a.occupe() }
     fn fait(&mut self, f: Fait) {
         if matches!(f, Fait::Change | Fait::Fin(_)) { self.sale = self.sale.max(0.001); }
         if self.a.fait(&f) { return; }
@@ -78,12 +79,10 @@ impl Hote for App {
             let fr = self.a.etat.fr;
             if let Some(s) = &self.son { let l = s.sorties(); self.a.etat.sortie = (!l.is_empty()).then(|| match s.choix() { 0 => if fr { "Sortie : ordinateur" } else { "Output: computer" }.to_string(), k => l[k - 1].clone() }); }
             if let Some(m) = &self.midi {
-                let (noms, pris) = (m.noms(), m.pris());
+                let (noms, pris) = (m.oreille.noms(), m.oreille.pris());
                 self.a.etat.midi = Some(if let Some(p) = pris { if fr { format!("{p} est pris par un autre logiciel") } else { format!("{p} is used by another program") } } else if noms.is_empty() { if fr { "Branche un clavier MIDI, ou joue sur les lettres du clavier" } else { "Plug in a MIDI keyboard, or play on the letter keys" }.into() } else { noms.join(", ") });
             }
         }
         &self.a.etat
     }
 }
-/// Un clavier qui se débranche, une app qui se ferme : plus rien ne tient.
-impl Drop for App { fn drop(&mut self) { self.a.commun.envoie(Ev::Silence); } }
