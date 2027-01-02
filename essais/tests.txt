@@ -1,0 +1,123 @@
+info: syncing channel updates for stable-x86_64-apple-darwin
+info: latest update on 2026-12-24 for version 1.101.0 (4fe83d837 2026-12-22)
+info: removing previous version of component rustfmt
+info: removing previous version of component clippy
+info: removing previous version of component cargo
+info: removing previous version of component rust-std
+info: removing previous version of component rustc
+info: downloading 5 components
+
+  stable-x86_64-apple-darwin updated - rustc 1.101.0 (4fe83d837 2026-12-22) (from rustc 1.100.1 (20ddd0171 2026-11-25))
+
+info: self-update is disabled for this build of rustup
+info: any updates to rustup will need to be fetched with your system package manager
+ProductName:		macOS
+ProductVersion:		26.7.3
+BuildVersion:		25G342
+rustc 1.101.0 (4fe83d837 2026-12-22)
+2027-01-02 10:53:12.995 system_profiler[5695:22673] Device PreExisted [00000001000002ee] Apple Paravirtual device
+Graphics/Displays:
+
+    Apple Paravirtualized Graphics Device:
+
+      Chipset Model: Apple Paravirtualized Graphics Device
+      Type: GPU
+      VRAM (Total): 64 MB
+      Vendor: Apple (0x106b)
+      Device ID: 0xeeee
+      Revision ID: 0x0000
+      Metal Support: Metal 2
+      Displays:
+        Display:
+          Resolution: 1920 x 1080 (1080p FHD - Full High Definition)
+          UI Looks like: 1920 x 1080 @ 30.00Hz
+          Framebuffer Depth: 24-Bit Color (ARGB8888)
+          Main Display: Yes
+          Mirror: Off
+          Online: Yes
+          Connection Type: Internal
+
+    Updating crates.io index
+ Downloading crates ...
+  Downloaded core_maths v0.1.1
+  Downloaded dispatch2 v0.3.1
+  Downloaded equivalent v1.0.3
+  Downloaded objc2-core-audio-types v0.3.2
+  Downloaded objc2-io-surface v0.3.2
+  Downloaded bitflags v2.13.2
+  Downloaded block2 v0.6.2
+  Downloaded com-scrape-types v0.1.1
+  Downloaded libm v0.2.16
+  Downloaded objc2-encode v4.1.0
+  Downloaded foldhash v0.1.5
+  Downloaded objc2-core-audio v0.3.2
+  Downloaded objc2-quartz-core v0.3.2
+  Downloaded objc2-core-video v0.3.2
+  Downloaded vst3 v0.3.0
+  Downloaded zune-core v0.5.6
+  Downloaded allocator-api2 v0.2.22
+  Downloaded objc2-core-graphics v0.3.2
+  Downloaded hashbrown v0.15.5
+  Downloaded objc2-avf-audio v0.3.2
+  Downloaded objc2-core-media v0.3.2
+  Downloaded objc2-core-foundation v0.3.2
+  Downloaded fontdue v0.9.5
+  Downloaded objc2-metal v0.3.2
+  Downloaded ttf-parser v0.25.1
+  Downloaded zune-jpeg v0.5.19
+  Downloaded objc2 v0.6.5
+  Downloaded objc2-foundation v0.3.2
+  Downloaded objc2-av-foundation v0.3.2
+  Downloaded objc2-app-kit v0.3.2
+  Downloaded libc v0.2.192
+   Compiling objc2 v0.6.5
+   Compiling objc2-encode v4.1.0
+   Compiling bitflags v2.13.2
+   Compiling libm v0.2.16
+   Compiling libc v0.2.192
+   Compiling allocator-api2 v0.2.22
+   Compiling equivalent v1.0.3
+   Compiling foldhash v0.1.5
+   Compiling hashbrown v0.15.5
+   Compiling com-scrape-types v0.1.1
+   Compiling zune-core v0.5.6
+   Compiling peace_melody v1.2.1 (/Users/runner/work/pureartmaker-peace/pureartmaker-peace/source)
+   Compiling zune-jpeg v0.5.19
+   Compiling vst3 v0.3.0
+   Compiling objc2-core-foundation v0.3.2
+   Compiling block2 v0.6.2
+   Compiling objc2-core-audio-types v0.3.2
+   Compiling core_maths v0.1.1
+   Compiling ttf-parser v0.25.1
+   Compiling dispatch2 v0.3.1
+   Compiling objc2-foundation v0.3.2
+   Compiling objc2-core-graphics v0.3.2
+   Compiling objc2-core-media v0.3.2
+   Compiling objc2-core-video v0.3.2
+   Compiling fontdue v0.9.5
+   Compiling objc2-metal v0.3.2
+   Compiling objc2-avf-audio v0.3.2
+   Compiling objc2-av-foundation v0.3.2
+   Compiling objc2-quartz-core v0.3.2
+   Compiling objc2-app-kit v0.3.2
+    Finished `rapide` profile [optimized] target(s) in 2m 07s
+     Running unittests src/lib.rs (target/rapide/build/peace_melody/b46dda474d55f240/out/peace_melody-b46dda474d55f240)
+
+running 45 tests
+test app::accents_d_un_mac ... ok
+test app::boutons_de_la_1_0 ... ok
+test app::export::couleurs_du_film ... ok
+test app::prise_en_temps ... ok
+test midi::clavier_mpe ... ok
+test midi::ecrit_puis_relit ... ok
+test midi::entrees_a_ecouter ... ok
+test midi::fichier_a_deux_instruments ... ok
+test midi::notes_en_double ... ok
+test params::aller_retour ... ok
+test params::lieu_change_par_l_hote ... ok
+test params::projet_de_la_1_0 ... ok
+test plugin::essais::evenements_a_leur_place ... ok
+error: test failed, to rerun pass `--lib`
+
+Caused by:
+  process didn't exit successfully: `/Users/runner/work/pureartmaker-peace/pureartmaker-peace/source/target/rapide/build/peace_melody/b46dda474d55f240/out/peace_melody-b46dda474d55f240 --nocapture` (signal: 6, SIGABRT: process abort signal)
