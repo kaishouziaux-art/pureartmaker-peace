@@ -1,0 +1,645 @@
+info: syncing channel updates for stable-x86_64-apple-darwin
+info: latest update on 2026-12-24 for version 1.101.0 (4fe83d837 2026-12-22)
+info: removing previous version of component rustfmt
+info: removing previous version of component clippy
+info: removing previous version of component cargo
+info: removing previous version of component rust-std
+info: removing previous version of component rustc
+info: downloading 5 components
+
+  stable-x86_64-apple-darwin updated - rustc 1.101.0 (4fe83d837 2026-12-22) (from rustc 1.100.1 (20ddd0171 2026-11-25))
+
+info: self-update is disabled for this build of rustup
+info: any updates to rustup will need to be fetched with your system package manager
+ProductName:		macOS
+ProductVersion:		15.8.3
+BuildVersion:		24H241
+rustc 1.101.0 (4fe83d837 2026-12-22)
+2027-01-02 11:01:33.082 system_profiler[1378:7064] Device PreExisted [00000001000002e1] Apple Paravirtual device
+Graphics/Displays:
+
+    Apple Paravirtualized Graphics Device:
+
+      Chipset Model: Apple Paravirtualized Graphics Device
+      Type: GPU
+      VRAM (Total): 64 MB
+      Vendor: Apple (0x106b)
+      Device ID: 0xeeee
+      Revision ID: 0x0000
+      Metal Support: Metal 2
+      Displays:
+        Display:
+          Resolution: 1920 x 1080 (1080p FHD - Full High Definition)
+          UI Looks like: 1920 x 1080 @ 30.00Hz
+          Framebuffer Depth: 24-Bit Color (ARGB8888)
+          Main Display: Yes
+          Mirror: Off
+          Online: Yes
+          Connection Type: Internal
+
+    Updating crates.io index
+ Downloading crates ...
+  Downloaded allocator-api2 v0.2.22
+  Downloaded core_maths v0.1.1
+  Downloaded foldhash v0.1.5
+  Downloaded block2 v0.6.2
+  Downloaded equivalent v1.0.3
+  Downloaded objc2-core-video v0.3.2
+  Downloaded objc2-io-surface v0.3.2
+  Downloaded bitflags v2.13.2
+  Downloaded com-scrape-types v0.1.1
+  Downloaded objc2-encode v4.1.0
+  Downloaded objc2-quartz-core v0.3.2
+  Downloaded dispatch2 v0.3.1
+  Downloaded objc2-core-audio-types v0.3.2
+  Downloaded zune-core v0.5.6
+  Downloaded objc2-core-audio v0.3.2
+  Downloaded vst3 v0.3.0
+  Downloaded objc2-core-graphics v0.3.2
+  Downloaded objc2-core-media v0.3.2
+  Downloaded libm v0.2.16
+  Downloaded objc2-avf-audio v0.3.2
+  Downloaded fontdue v0.9.5
+  Downloaded objc2-metal v0.3.2
+  Downloaded hashbrown v0.15.5
+  Downloaded objc2-core-foundation v0.3.2
+  Downloaded zune-jpeg v0.5.19
+  Downloaded ttf-parser v0.25.1
+  Downloaded objc2 v0.6.5
+  Downloaded objc2-foundation v0.3.2
+  Downloaded objc2-av-foundation v0.3.2
+  Downloaded objc2-app-kit v0.3.2
+  Downloaded libc v0.2.192
+   Compiling objc2 v0.6.5
+   Compiling objc2-encode v4.1.0
+   Compiling bitflags v2.13.2
+   Compiling libm v0.2.16
+   Compiling libc v0.2.192
+   Compiling allocator-api2 v0.2.22
+   Compiling equivalent v1.0.3
+   Compiling foldhash v0.1.5
+   Compiling hashbrown v0.15.5
+   Compiling zune-core v0.5.6
+   Compiling peace_melody v1.2.1 (/Users/runner/work/pureartmaker-peace/pureartmaker-peace/source)
+   Compiling com-scrape-types v0.1.1
+   Compiling vst3 v0.3.0
+   Compiling objc2-core-foundation v0.3.2
+   Compiling block2 v0.6.2
+   Compiling objc2-core-audio-types v0.3.2
+   Compiling core_maths v0.1.1
+   Compiling ttf-parser v0.25.1
+   Compiling dispatch2 v0.3.1
+   Compiling zune-jpeg v0.5.19
+   Compiling objc2-foundation v0.3.2
+   Compiling objc2-core-graphics v0.3.2
+   Compiling objc2-core-media v0.3.2
+   Compiling objc2-core-video v0.3.2
+   Compiling fontdue v0.9.5
+   Compiling objc2-metal v0.3.2
+   Compiling objc2-avf-audio v0.3.2
+   Compiling objc2-av-foundation v0.3.2
+   Compiling objc2-quartz-core v0.3.2
+   Compiling objc2-app-kit v0.3.2
+    Finished `rapide` profile [optimized] target(s) in 1m 20s
+     Running unittests src/lib.rs (target/rapide/build/peace_melody/b46dda474d55f240/out/peace_melody-b46dda474d55f240)
+
+running 45 tests
+test app::accents_d_un_mac ... ok
+test app::boutons_de_la_1_0 ... ok
+test app::export::couleurs_du_film ... ok
+test app::prise_en_temps ... ok
+test midi::clavier_mpe ... ok
+test midi::ecrit_puis_relit ... ok
+test midi::entrees_a_ecouter ... ok
+test midi::fichier_a_deux_instruments ... ok
+test midi::notes_en_double ... ok
+test params::aller_retour ... ok
+test params::lieu_change_par_l_hote ... ok
+test params::projet_de_la_1_0 ... ok
+test plugin::essais::evenements_a_leur_place ... ok
+test app::prise_et_lieu_choisi ... ok
+test app::prise_avec_sa_pedale ... ok
+test son::essais::accord_puis_lieu_qui_glisse ... ok
+Clearing 0
+Dawn 0
+Clearing 1
+Clearing 2
+Dawn 1
+Spring 0
+Clearing 3
+Mist 0
+Dawn 2
+Spring 1
+Clearing 4
+Mist 1
+River 0
+Rain 0
+Mirror 0
+Fireflies 0
+Rain 1
+River 1
+Fireflies 1
+Mirror 1
+Rain 2
+Fireflies 2
+River 2
+Rain 3
+Fireflies 3
+Mirror 2
+Rain 4
+Fireflies 4
+River 3
+Mirror 3
+Rain 5
+Fireflies 5
+River 4
+Fireflies 6
+Rain 6
+Spring 2
+Dawn 3
+Mist 2
+River 5
+Spring 3
+Clearing 5
+Mist 3
+River 6
+Clearing 6
+Clearing 7
+Spring 4
+Clearing 8
+Mist 4
+test app::export::fondu_apres_la_musique ... ok
+Clearing 9
+Clearing 10
+Dawn 4
+Fireflies 7
+Rain 7
+Fireflies 8
+Rain 8
+Dawn 5
+Fireflies 9
+Mirror 4
+Fireflies 10
+Dawn 6
+Fireflies 11
+Rain 9
+Mirror 5
+Fireflies 12
+Rain 10
+Dawn 7
+Spring 5
+Spring 6
+Mist 5
+Spring 7
+Spring 8
+Mist 6
+Clearing 11
+Rain 11
+Mirror 6
+Clearing 12
+River 7
+test son::essais::courbe_plate_et_lieu ... ok
+Rain 12
+Clearing 13
+River 8
+Clearing 14
+River 9
+Mirror 7
+Mirror 8
+Fireflies 13
+Dawn 8
+Rain 13
+River 10
+Dawn 9
+Clearing 15
+Rain 14
+River 11
+Dawn 10
+Clearing 16
+Rain 15
+Fireflies 14
+Spring 9
+Fireflies 15
+Mist 7
+Spring 10
+Fireflies 16
+Mist 8
+Fireflies 17
+Spring 11
+Mist 9
+Mirror 9
+Mirror 10
+Mirror 11
+Dawn 11
+Clearing 17
+River 12
+Dawn 12
+Fireflies 18
+Spring 12
+Rain 16
+Mist 10
+Spring 13
+Rain 17
+Mist 11
+Fireflies 19
+Clearing 18
+Fireflies 20
+River 13
+Fireflies 21
+Clearing 19
+Fireflies 22
+River 14
+Dawn 13
+Mirror 12
+Spring 14
+Mist 12
+Dawn 14
+Spring 15
+Mirror 13
+Rain 18
+Fireflies 23
+Mirror 14
+Fireflies 24
+Rain 19
+Fireflies 25
+Clearing 20
+River 15
+Clearing 21
+River 16
+Mist 13
+Dawn 15
+Spring 16
+Spring 17
+Fireflies 26
+Rain 20
+Fireflies 27
+Fireflies 28
+Rain 21
+Fireflies 29
+Fireflies 30
+Fireflies 31
+Mirror 15
+Mist 14
+Dawn 16
+Clearing 22
+Clearing 23
+River 17
+Clearing 24
+Spring 18
+Fireflies 32
+Rain 22
+Fireflies 33
+Spring 19
+Fireflies 34
+Fireflies 35
+Rain 23
+Fireflies 36
+Mirror 16
+Dawn 17
+Mist 15
+Mirror 17
+test son::essais::accord_quand_tout_sonne ... ok
+River 18
+Clearing 25
+Clearing 26
+River 19
+Fireflies 37
+Spring 20
+Dawn 18
+Fireflies 38
+Rain 24
+Fireflies 39
+Fireflies 40
+Rain 25
+Fireflies 41
+Clearing 27
+Dawn 19
+Mist 16
+River 20
+Spring 21
+Mist 17
+River 21
+Mirror 18
+Clearing 28
+Clearing 29
+Mirror 19
+Rain 26
+Fireflies 42
+Fireflies 43
+Fireflies 44
+Rain 27
+Fireflies 45
+Rain 28
+Fireflies 46
+test son::essais::fin_d_un_son_deja_eteint ... ok
+test son::essais::fin_du_morceau ... ok
+test son::essais::frappe_tres_courte ... ok
+Spring 22
+River 22
+Clearing 30
+Clearing 31
+Mirror 20
+Dawn 20
+Fireflies 47
+Fireflies 48
+Rain 29
+Fireflies 49
+Rain 30
+Fireflies 50
+Mist 18
+Spring 23
+Dawn 21
+Spring 24
+Clearing 32
+Mirror 21
+Clearing 33
+River 23
+Clearing 34
+Fireflies 51
+Fireflies 52
+Rain 31
+Fireflies 53
+Fireflies 54
+Rain 32
+Fireflies 55
+Dawn 22
+Mist 19
+test son::essais::glisse_sans_frappe_perdue ... ok
+Spring 25
+test son::essais::meme_touche_deux_fois ... ok
+Dawn 23
+Spring 26
+River 24
+Mirror 22
+Clearing 35
+Clearing 36
+River 25
+Mirror 23
+Clearing 37
+Fireflies 56
+test son::essais::echo_lent ... ok
+Mist 20
+Rain 33
+Fireflies 57
+Fireflies 58
+Rain 34
+Fireflies 59
+Spring 27
+River 26
+Spring 28
+Clearing 38
+Rain 35
+Dawn 24
+Clearing 39
+Spring 29
+Clearing 40
+Dawn 25
+Mist 21
+Mirror 24
+Mirror 25
+Mist 22
+River 27
+River 28
+Rain 36
+Spring 30
+Rain 37
+Spring 31
+Rain 38
+Clearing 41
+River 29
+Mist 23
+Dawn 26
+test son::essais::pedale_arpege_et_accords ... ok
+test son::essais::premiere_note_du_fichier ... ok
+test son::essais::projet_qui_demarre ... ok
+Mirror 26
+Clearing 42
+Clearing 43
+Clearing 44
+Rain 39
+Rain 40
+Spring 32
+River 30
+River 31
+Mist 24
+Mirror 27
+Clearing 45
+Dawn 27
+Spring 33
+Rain 41
+Mist 25
+Clearing 46
+Clearing 47
+River 32
+Mirror 28
+Clearing 48
+Clearing 49
+Clearing 50
+Clearing 51
+Clearing 52
+Clearing 53
+Spring 34
+Spring 35
+Rain 42
+Dawn 28
+Rain 43
+River 33
+Mist 26
+River 34
+Mirror 29
+Clearing 54
+Clearing 55
+Clearing 56
+Clearing 57
+Mirror 30
+Clearing 58
+Spring 36
+Spring 37
+Dawn 29
+Rain 44
+Rain 45
+Rain 46
+Dawn 30
+Rain 47
+River 35
+River 36
+Clearing 59
+Mirror 31
+Mist 27
+Spring 38
+Rain 48
+Rain 49
+Rain 50
+Dawn 31
+Rain 51
+Rain 52
+River 37
+River 38
+Mirror 32
+Spring 39
+Mist 28
+Rain 53
+Rain 54
+River 39
+River 40
+Mist 29
+Dawn 32
+Mirror 33
+Spring 40
+Rain 55
+Rain 56
+Rain 57
+Rain 58
+Rain 59
+Mirror 34
+Spring 41
+Mist 30
+Dawn 33
+River 41
+River 42
+test son::essais::arpege_et_morceau ... ok
+Spring 42
+Mirror 35
+Spring 43
+Dawn 34
+Mist 31
+Mist 32
+River 43
+test son::essais::tempo_du_morceau ... ok
+River 44
+test sons::sons_prets_et_gardes ... ok
+Mirror 36
+Mirror 37
+Spring 44
+Dawn 35
+River 45
+Mist 33
+River 46
+Spring 45
+Spring 46
+Spring 47
+Dawn 36
+River 47
+River 48
+River 49
+River 50
+River 51
+Spring 48
+Spring 49
+Mirror 38
+Mist 34
+River 52
+River 53
+River 54
+River 55
+River 56
+Spring 50
+Mirror 39
+Dawn 37
+test son::essais::pedale_comme_le_doigt ... ok
+test sys::sortie::sortie_debranchee ... ok
+Spring 51
+Mist 35
+Spring 52
+Spring 53
+River 57
+River 58
+Dawn 38
+River 59
+Mirror 40
+Mist 36
+Spring 54
+Spring 55
+Mirror 41
+Spring 56
+Spring 57
+Spring 58
+Dawn 39
+Dawn 40
+Mirror 42
+Mist 37
+Spring 59
+Dawn 41
+Mirror 43
+Dawn 42
+Mist 38
+film 320 x 180 : 230855 octets en 3019 ms, 8 images en réserve
+Mirror 44
+Mirror 45
+Mirror 46
+Dawn 43
+Mirror 47
+Dawn 44
+Mirror 48
+Dawn 45
+Mist 39
+Mirror 49
+Mirror 50
+Mirror 51
+Dawn 46
+Mirror 52
+Dawn 47
+Dawn 48
+Mist 40
+Dawn 49
+Dawn 50
+Dawn 51
+Mirror 53
+Mirror 54
+Mirror 55
+Dawn 52
+Mist 41
+Dawn 53
+Dawn 54
+Mist 42
+Mirror 56
+Mirror 57
+Mirror 58
+Mirror 59
+Dawn 55
+Dawn 56
+Mist 43
+Mist 44
+Mist 45
+Mist 46
+Mist 47
+Dawn 57
+Dawn 58
+Dawn 59
+Mist 48
+Mist 49
+Mist 50
+Mist 51
+Mist 52
+Mist 53
+Mist 54
+Mist 55
+Mist 56
+Mist 57
+Mist 58
+test vue::carte_faible_ou_ecran_lent ... ok
+SCENE : 0 ms
+ECLATS : 0 ms
+REDUIT : 0 ms
+MONTE : 0 ms
+RAYONS : 0 ms
+COULURE : 0 ms
+FINAL : 0 ms
+Mist 59
+BRANCHE : 633 ms
+INTERFACE : 0 ms
+test vue::metal::essais::les_nuanceurs_passent ... ok
+test vue::ui::branche::feuille_attrapee ... ok
+test vue::ui::branche::plie_le_bois ... ok
+test vue::ui::gestes::annule_et_refait ... ok
+test vue::ui::liste::double_clic_revient_au_son_choisi ... ok
+test vue::ui::liste::un_nom_s_ecrit ... ok
+test vue::ui::liste::un_son_d_ailleurs_garde_le_tempo ... ok
+test vue::ui::pose::les_pages_tiennent ... ok
+test son::essais::branche_a_fond ... ok
+film 1920 x 1080 : 6576833 octets en 18480 ms, 8 images en réserve
+test sys::mac::film::deux_secondes ... ok
+test son::essais::sonne_puis_se_tait ... ok
+
+test result: ok. 45 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 35.93s
+

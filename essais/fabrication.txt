@@ -1,0 +1,35 @@
+info: component rust-std is up to date
+info: downloading component rust-std
+   Compiling objc2 v0.6.5
+   Compiling objc2-encode v4.1.0
+   Compiling libm v0.2.16
+   Compiling bitflags v2.13.2
+   Compiling libc v0.2.192
+   Compiling peace_melody v1.2.1 (/Users/runner/work/pureartmaker-peace/pureartmaker-peace/source)
+   Compiling objc2-core-foundation v0.3.2
+   Compiling block2 v0.6.2
+   Compiling core_maths v0.1.1
+   Compiling objc2-core-audio-types v0.3.2
+   Compiling equivalent v1.0.3
+   Compiling foldhash v0.1.5
+   Compiling allocator-api2 v0.2.22
+   Compiling objc2-foundation v0.3.2
+   Compiling objc2-core-graphics v0.3.2
+   Compiling hashbrown v0.15.5
+   Compiling objc2-core-media v0.3.2
+   Compiling objc2-core-video v0.3.2
+   Compiling ttf-parser v0.25.1
+   Compiling objc2-metal v0.3.2
+   Compiling objc2-avf-audio v0.3.2
+   Compiling com-scrape-types v0.1.1
+   Compiling zune-core v0.5.6
+   Compiling zune-jpeg v0.5.19
+   Compiling objc2-quartz-core v0.3.2
+   Compiling objc2-app-kit v0.3.2
+   Compiling vst3 v0.3.0
+   Compiling objc2-av-foundation v0.3.2
+   Compiling fontdue v0.9.5
+   Compiling dispatch2 v0.3.1
+    Finished `release` profile [optimized] target(s) in 3m 32s
+-rw-r--r--  1 runner  staff  26168548 Jan  2 11:07 /Users/runner/work/_temp/mac/livraison/PeaceMelody_Mac.zip
+-rw-r--r--  1 runner  staff  63545752 Jan  2 11:07 /Users/runner/work/_temp/mac/livraison/PeaceMelody_Plugin_Mac.zip
