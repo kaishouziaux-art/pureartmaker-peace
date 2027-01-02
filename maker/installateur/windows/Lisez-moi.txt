@@ -1,4 +1,4 @@
-PEACE MAKER, LE PLUGIN ET L'APP
+PEACE SAMPLE MAKER, LE PLUGIN ET L'APP
 Pure Art Maker, version @VERSION@
 
 (English version at the bottom)
@@ -10,9 +10,9 @@ INSTALLER
 
 1. Ouvre « Installer.exe », clique sur Installer, et réponds Oui à Windows.
 2. Dans ton logiciel de musique, relance la recherche de plugins, puis cherche
-   PEACE Maker. L'app, elle, est dans le menu Démarrer.
+   PEACE Sample Maker. L'app, elle, est dans le menu Démarrer.
 
-Windows peut afficher un avertissement, parce que PEACE Maker n'a pas de
+Windows peut afficher un avertissement, parce que PEACE Sample Maker n'a pas de
 signature payante : « Informations complémentaires », puis « Exécuter quand
 même ». Pour l'enlever : « Désinstaller.exe ».
 
@@ -24,7 +24,7 @@ JOUER
 - Clique sur une feuille pour changer sa note, l'écouter ou la retirer.
 - « Dessiner un chemin » : trace une ligne, la goutte la suit à chaque note.
 - « Garder ce son » fait du mélange une nouvelle feuille, à mélanger encore.
-- « Exporter en WAV » écrit dans ton dossier Musique, PEACE Maker.
+- « Exporter en WAV » écrit dans ton dossier Musique, PEACE Sample Maker.
 
 Tes sons sont rangés dans le projet : tu peux déplacer les fichiers d'origine.
 
@@ -37,10 +37,10 @@ melts them into one single sound, played in tune on your MIDI keyboard.
 INSTALL
 
 1. Open "Installer.exe", click Install, and answer Yes to Windows.
-2. In your music software, rescan the plugins, then look for PEACE Maker. The
+2. In your music software, rescan the plugins, then look for PEACE Sample Maker. The
    app is in the Start menu.
 
-Windows may show a warning, because PEACE Maker has no paid signature: "More
+Windows may show a warning, because PEACE Sample Maker has no paid signature: "More
 info", then "Run anyway". To remove it: "Désinstaller.exe".
 
 PLAY
@@ -51,6 +51,6 @@ PLAY
 - Click a pad to change its note, play it or remove it.
 - "Draw a path": trace a line, the drop follows it on every note.
 - "Keep this sound" turns the blend into a new pad you can blend again.
-- "Export WAV" writes to your Music folder, PEACE Maker.
+- "Export WAV" writes to your Music folder, PEACE Sample Maker.
 
 Your sounds are kept inside the project: you can move the original files.

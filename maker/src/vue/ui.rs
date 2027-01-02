@@ -280,7 +280,7 @@ impl Ui {
 
         // en haut
         p.o.push(forme(l * 0.5, h * 0.07, l * 0.5, h * 0.07, 7.0, [0.0, 0.0, 0.0, 0.55], [0.0; 4]));
-        let x = 30.0 * s + p.ecrit(Police::Marque, 42.0, 30.0 * s, 50.0 * s, Cale::Gauche, CLAIR, "PEACE Maker") + 20.0 * s;
+        let x = 30.0 * s + p.ecrit(Police::Marque, 42.0, 30.0 * s, 50.0 * s, Cale::Gauche, CLAIR, "PEACE Sample Maker") + 20.0 * s;
         if let Some(m) = &etat.midi { p.ecrit(Police::Texte, 18.0, x, 48.0 * s, Cale::Gauche, avec(CLAIR, 0.72), &court(m, 18.0 * s, l * 0.25)); }
         let mut x = l - 26.0 * s;
         x -= p.pastille(x, 40.0 * s, if fr { "English" } else { "Français" }, Quoi::Langue, false, true) + 10.0 * s;
@@ -369,17 +369,17 @@ impl Ui {
         }
         let r = (26.0 + 10.0 * q.v) * s;
         p.o.push(forme(x, y, r * 1.5, r * 1.5, 3.0, [1.0; 4], [0.0, q.v * 0.5, 0.0, 0.0]));
-        p.ecrit(Police::Marque, 52.0, x, h * 0.15, Cale::Centre, CLAIR, "PEACE Maker");
+        p.ecrit(Police::Marque, 52.0, x, h * 0.15, Cale::Centre, CLAIR, "PEACE Sample Maker");
         let b = h * 0.86;
         let (titre, sous, bouton) = match (q.etape, q.retire) {
             (Etape::Attend, false) => (match q.deja { None => t("Blend your sounds on a pond", "Mélange tes sons sur un étang"), Some(true) => t("This version is already installed", "Cette version est déjà installée"), _ => t("A new version is ready", "Une nouvelle version est prête") }, t("The app and the VST3 plugin, in one go", "L'app et le plugin VST3, en une fois"), Some((if q.deja.is_some() { t("Install again", "Réinstaller") } else { t("Install", "Installer") }, Quoi::Installe))),
-            (Etape::Attend, true) => (t("Remove PEACE Maker?", "Retirer PEACE Maker ?"), t("Your projects and your sounds stay where they are", "Tes projets et tes sons restent où ils sont"), Some((t("Remove", "Retirer"), Quoi::Installe))),
+            (Etape::Attend, true) => (t("Remove PEACE Sample Maker?", "Retirer PEACE Sample Maker ?"), t("Your projects and your sounds stay where they are", "Tes projets et tes sons restent où ils sont"), Some((t("Remove", "Retirer"), Quoi::Installe))),
             (Etape::Demande, _) => (t("Your computer asks for your permission", "Ton ordinateur demande ton accord"), "", None),
             (Etape::Travaille, r) => (if r { t("Removing…", "Je retire…") } else { t("Installing…", "J'installe…") }, "", None),
-            (Etape::Fini, false) => (t("It is ready", "C'est prêt"), t("In your music software, rescan the plugins, then look for PEACE Maker", "Dans ton logiciel de musique, relance la recherche de plugins, puis cherche PEACE Maker"), Some((t("Open the app", "Ouvrir l'app"), Quoi::Lance))),
-            (Etape::Fini, true) => (t("PEACE Maker is removed", "PEACE Maker est retiré"), "", Some((t("Close", "Fermer"), Quoi::Quitte))),
+            (Etape::Fini, false) => (t("It is ready", "C'est prêt"), t("In your music software, rescan the plugins, then look for PEACE Sample Maker", "Dans ton logiciel de musique, relance la recherche de plugins, puis cherche PEACE Sample Maker"), Some((t("Open the app", "Ouvrir l'app"), Quoi::Lance))),
+            (Etape::Fini, true) => (t("PEACE Sample Maker is removed", "PEACE Sample Maker est retiré"), "", Some((t("Close", "Fermer"), Quoi::Quitte))),
             (Etape::Rate, _) => (t("It did not work", "Ça n'a pas marché"), q.rate[fr as usize], Some((t("Try again", "Réessayer"), Quoi::Installe))),
-            (Etape::Absent, _) => (t("PEACE Maker is not installed", "PEACE Maker n'est pas installé"), "", Some((t("Close", "Fermer"), Quoi::Quitte))),
+            (Etape::Absent, _) => (t("PEACE Sample Maker is not installed", "PEACE Sample Maker n'est pas installé"), "", Some((t("Close", "Fermer"), Quoi::Quitte))),
         };
         p.ecrit(Police::Texte, 30.0, x, h * 0.69, Cale::Centre, CLAIR, titre);
         p.ecrit(Police::Texte, 19.0, x, h * 0.745, Cale::Centre, avec(CLAIR, 0.8), sous);

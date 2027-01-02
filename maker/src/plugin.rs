@@ -20,7 +20,7 @@ use vst3::Steinberg::Vst::*;
 use vst3::Steinberg::*;
 use vst3::{Class, ComPtr, ComRef, ComWrapper, uid};
 
-const NOM: &str = "PEACE Maker";
+const NOM: &str = "PEACE Sample Maker";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Ne doit jamais changer : les projets retrouvent le plugin grâce à lui.
 const ID: TUID = uid(0x5041_4D50, 0x4541_4345, 0x4D41_4B45, 0x5200_0001);

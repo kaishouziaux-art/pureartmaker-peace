@@ -27,10 +27,10 @@ la première fois : « Terminé », puis Réglages Système > Confidentialité e
 plugin met le plugin là où ces logiciels le cherchent, et l'app avec les autres programmes de l'ordinateur. Pour les retirer :
 `Désinstaller`. Tout est expliqué dans `Lisez-moi.txt`.
 
-## PEACE Maker (dossier `maker`)
+## PEACE Sample Maker (dossier `maker`)
 
 Un étang où les samples se fondent en un seul son, joué juste au clavier MIDI. App et plugin VST3, Windows et Mac. Dans `livraison` :
-`PeaceMaker.exe`, `PeaceMaker_Plugin.zip`, `PeaceMaker_Mac.zip` et `PeaceMaker_Plugin_Mac.zip`, qui s'installent comme ceux de Peace Melody.
+`PeaceSampleMaker.exe`, `PeaceSampleMaker_Plugin.zip`, `PeaceSampleMaker_Mac.zip` et `PeaceSampleMaker_Plugin_Mac.zip`, qui s'installent comme ceux de Peace Melody.
 Le code s'appuie sur celui de Peace Melody : garde les deux dossiers. Plus de détails dans [maker/README.md](maker/README.md).
 
 ## Le code de Peace Melody (dossier `source`)

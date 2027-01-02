@@ -9,7 +9,7 @@ $Sortie = (Resolve-Path $Sortie).Path
 
 Push-Location $source
 try { cargo build --release --locked --lib --bins; if ($LASTEXITCODE) { throw 'La fabrication a échoué.' } } finally { Pop-Location }
-Copy-Item "$cible\release\PeaceMaker.exe" "$Sortie\PeaceMaker.exe" -Force
+Copy-Item "$cible\release\PeaceSampleMaker.exe" "$Sortie\PeaceSampleMaker.exe" -Force
 
 # l'installeur porte dans ses ressources le plugin (1), l'app (2) et de quoi les retirer (3) : lui-même, sans rien dedans
 $plein = "$cible\release\Installer complet.exe"
@@ -21,14 +21,14 @@ Add-Type -Namespace Peace -Name Colis -MemberDefinition @'
 '@
 $h = [Peace.Colis]::BeginUpdateResourceW($plein, $false)
 $k = 0
-foreach ($f in 'peace_maker.dll', 'PeaceMaker.exe', 'Installer.exe') {
+foreach ($f in 'peace_maker.dll', 'PeaceSampleMaker.exe', 'Installer.exe') {
     $k++; $o = [IO.File]::ReadAllBytes("$cible\release\$f")
     if (-not [Peace.Colis]::UpdateResourceW($h, [IntPtr]10, [IntPtr]$k, 1033, $o, $o.Length)) { throw "$f n'est pas entré dans l'installeur." }
 }
 if (-not [Peace.Colis]::EndUpdateResourceW($h, $false)) { throw "L'installeur n'est pas complet." }
 
 $version = [regex]::Match([IO.File]::ReadAllText("$source\Cargo.toml"), '(?m)^version = "(.*)"').Groups[1].Value
-$racine = 'PEACE Maker plugin'
+$racine = 'PEACE Sample Maker plugin'
 $fichiers = [ordered]@{}
 foreach ($f in Get-ChildItem "$source\installateur\windows" -File) { $fichiers["$racine/$($f.Name)"] = $f.FullName }
 $fichiers["$racine/Licences.txt"] = "$source\installateur\Licences.txt"
@@ -36,7 +36,7 @@ $fichiers["$racine/Installer.exe"] = $plein
 $fichiers["$racine/Désinstaller.exe"] = "$cible\release\Installer.exe"
 
 Add-Type -AssemblyName System.IO.Compression
-$zip = "$Sortie\PeaceMaker_Plugin.zip"
+$zip = "$Sortie\PeaceSampleMaker_Plugin.zip"
 if (Test-Path $zip) { Remove-Item $zip }
 $flux = [IO.File]::Create($zip)
 $z = New-Object IO.Compression.ZipArchive($flux, [IO.Compression.ZipArchiveMode]::Create, $false, [Text.Encoding]::UTF8)
@@ -49,4 +49,4 @@ foreach ($n in $fichiers.Keys) {
     $s = $e.Open(); $s.Write($o, 0, $o.Length); $s.Close()
 }
 $z.Dispose(); $flux.Dispose()
-Get-Item "$Sortie\PeaceMaker.exe", $zip | ForEach-Object { '{0,12:N0}  {1}' -f $_.Length, $_.Name }
+Get-Item "$Sortie\PeaceSampleMaker.exe", $zip | ForEach-Object { '{0,12:N0}  {1}' -f $_.Length, $_.Name }

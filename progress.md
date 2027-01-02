@@ -7,14 +7,14 @@
 - Pas essayé sous Windows : les grands écrans et l'export vidéo de la 1.2.1. La machine de GitHub n'a pas de carte graphique et dépasse le temps. Ils réussissent sur Mac.
 - Sur `macos-26-intel`, les tests du code s'arrêtent net (SIGABRT). La cause n'est pas trouvée ; les fichiers y passent tous les essais.
 
-## PEACE Maker 1.0.0 : première version complète, livrée
+## PEACE Sample Maker 1.0.0 : première version complète, livrée
 - App, plugin VST3 et installeur, Windows et Mac, anglais et français. Dossier `maker`.
 - Essayé sur les deux : tests, installeur, pluginval niveau 10, scénario complet (`maker/essais/jeu.txt`), vraie fenêtre.
 - Au milieu de deux sons, on entend une seule note, mesuré par les tests. Personne ne l'a encore écouté à l'oreille.
 
 ## Pas vérifié
 - 60 images par seconde : les machines de GitHub n'ont pas de carte graphique (16 à 33 ms par image). À regarder sur un vrai PC.
-- Un vrai clavier MIDI branché, et PEACE Maker dans FL Studio ou Ableton.
+- Un vrai clavier MIDI branché, et PEACE Sample Maker dans FL Studio ou Ableton.
 - Les versions Mac (les deux logiciels) sur une puce Apple : aucune machine de GitHub n'était libre, deux demandes le 2 janvier. Seule la moitié Intel a tourné. Pour réessayer : Actions > Versions Mac, machines `["macos-15"]`.
 
 ## Idées pour la suite

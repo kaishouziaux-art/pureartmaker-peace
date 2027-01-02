@@ -5,8 +5,8 @@ $ErrorActionPreference = 'Stop'
 $script:rate = 0
 $essais = Resolve-Path "$PSScriptRoot\..\essais"
 $t = Join-Path ([IO.Path]::GetTempPath()) "peace-$PID"; $null = New-Item -ItemType Directory -Force $t, $Resultats
-Expand-Archive "$Fichiers\PeaceMaker_Plugin.zip" $t
-$dossier = "$t\PEACE Maker plugin"; $app = "$Fichiers\PeaceMaker.exe"
+Expand-Archive "$Fichiers\PeaceSampleMaker_Plugin.zip" $t
+$dossier = "$t\PEACE Sample Maker plugin"; $app = "$Fichiers\PeaceSampleMaker.exe"
 
 function Essai($nom, $quoi) {
     $d = Get-Date
@@ -31,17 +31,17 @@ Essai 'installeur' {
     $env:PM_ESSAI = $e
     try {
         Joue "$dossier\Installer.exe" installe
-        Vrai (Test-Path "$e\Common Files\VST3\PEACE Maker.vst3\Contents\x86_64-win\PEACE Maker.vst3") "le plugin n'est pas posé"
-        Vrai (Test-Path "$e\Program Files\Pure Art Maker\PEACE Maker\PeaceMaker.exe") "l'app n'est pas posée"
+        Vrai (Test-Path "$e\Common Files\VST3\PEACE Sample Maker.vst3\Contents\x86_64-win\PEACE Sample Maker.vst3") "le plugin n'est pas posé"
+        Vrai (Test-Path "$e\Program Files\Pure Art Maker\PEACE Sample Maker\PeaceSampleMaker.exe") "l'app n'est pas posée"
         Joue "$dossier\Désinstaller.exe" retire
-        Vrai (-not (Test-Path "$e\Common Files\VST3\PEACE Maker.vst3")) "le plugin n'est pas retiré"
+        Vrai (-not (Test-Path "$e\Common Files\VST3\PEACE Sample Maker.vst3")) "le plugin n'est pas retiré"
         Vrai (-not (Test-Path "$e\Program Files\Pure Art Maker")) "l'app n'est pas retirée"
     } finally { $env:PM_ESSAI = $null }
 }
-$paquet = "$env:CommonProgramFiles\VST3\PEACE Maker.vst3"
+$paquet = "$env:CommonProgramFiles\VST3\PEACE Sample Maker.vst3"
 Essai 'pose pour de vrai, deux fois' {
     1..2 | ForEach-Object { Lance "$dossier\Installer.exe" '--pose' 60 }
-    Vrai (Test-Path "$paquet\Contents\x86_64-win\PEACE Maker.vst3") "le plugin n'est pas posé"
+    Vrai (Test-Path "$paquet\Contents\x86_64-win\PEACE Sample Maker.vst3") "le plugin n'est pas posé"
 }
 Essai 'pluginval' {
     Invoke-WebRequest https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip -OutFile "$t\pv.zip" -MaximumRetryCount 5 -RetryIntervalSec 10
@@ -60,7 +60,7 @@ Essai 'vraie fenêtre' {
         $null = $p.CloseMainWindow()
         if (-not $p.WaitForExit(15000)) { $p.Kill(); throw "l'app ne se ferme pas" }
         Get-Content $env:PM_MESURE | Write-Host
-        Vrai (Test-Path "$t\fenetre\Pure Art Maker\PEACE Maker.etang") "l'étang n'est pas enregistré"
+        Vrai (Test-Path "$t\fenetre\Pure Art Maker\PEACE Sample Maker.etang") "l'étang n'est pas enregistré"
     } finally { $env:PM_MESURE = $null; $env:PM_ESSAI = $null }
 }
 # des images légères

@@ -32,7 +32,7 @@ fn version(description: &str, fichier: &str, dll: bool) -> Vec<u8> {
     let n: Vec<u32> = v.split('.').map(|x| x.parse().unwrap()).collect();
     let (h, b) = (n[0] << 16 | n[1], n[2] << 16);
     let fixe: Vec<u8> = [0xFEEF04BDu32, 0x10000, h, b, h, b, 0x3F, 0, 0x40004, if dll { 2 } else { 1 }, 0, 0, 0].iter().flat_map(|x| x.to_le_bytes()).collect();
-    let chaines: Vec<Vec<u8>> = [("CompanyName", "Pure Art Maker"), ("FileDescription", description), ("FileVersion", v), ("InternalName", fichier), ("LegalCopyright", "Pure Art Maker"), ("OriginalFilename", fichier), ("ProductName", "PEACE Maker"), ("ProductVersion", v)]
+    let chaines: Vec<Vec<u8>> = [("CompanyName", "Pure Art Maker"), ("FileDescription", description), ("FileVersion", v), ("InternalName", fichier), ("LegalCopyright", "Pure Art Maker"), ("OriginalFilename", fichier), ("ProductName", "PEACE Sample Maker"), ("ProductVersion", v)]
         .iter().map(|(k, v)| bloc(k, &mot(v).iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<_>>(), true, &[])).collect();
     bloc("VS_VERSION_INFO", &fixe, false, &[
         bloc("StringFileInfo", &[], true, &[bloc("040904B0", &[], true, &chaines)]),
@@ -52,7 +52,7 @@ fn main() {
     println!("cargo:rerun-if-changed=assets/icone.ico");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") { return; }
     let dossier = std::env::var("OUT_DIR").unwrap();
-    for (nom, description, fichier, dll) in [("PeaceMaker", "PEACE Maker", "PeaceMaker.exe", false), ("Installer", "PEACE Maker Installer", "Installer.exe", false), ("plugin", "PEACE Maker VST3", "PEACE Maker.vst3", true)] {
+    for (nom, description, fichier, dll) in [("PeaceSampleMaker", "PEACE Sample Maker", "PeaceSampleMaker.exe", false), ("Installer", "PEACE Sample Maker Installer", "Installer.exe", false), ("plugin", "PEACE Sample Maker VST3", "PEACE Sample Maker.vst3", true)] {
         let mut o = Vec::new();
         ajoute(&mut o, 0, 0, &[]);
         // la première ressource, vide, annonce un fichier 32 bits

@@ -93,10 +93,10 @@ fn menu(m: MainThreadMarker, a: &NSApplication, fr: bool, midi: bool) {
     let mut fichier = vec![ligne("Close", "Fermer", sel!(performClose:), "w")];
     if midi { fichier.splice(..0, [ligne("Add Sounds…", "Ajouter des sons…", sel!(ouvreSon:), "o"), ligne("Export WAV…", "Exporter en WAV…", sel!(exporte:), "e"), NSMenuItem::separatorItem(m)]); }
     for (titre, lignes) in [
-        ("PEACE Maker", vec![
-            ligne("About PEACE Maker", "À propos de PEACE Maker", sel!(orderFrontStandardAboutPanel:), ""), NSMenuItem::separatorItem(m),
-            ligne("Hide PEACE Maker", "Masquer PEACE Maker", sel!(hide:), "h"), NSMenuItem::separatorItem(m),
-            ligne("Quit PEACE Maker", "Quitter PEACE Maker", sel!(terminate:), "q"),
+        ("PEACE Sample Maker", vec![
+            ligne("About PEACE Sample Maker", "À propos de PEACE Sample Maker", sel!(orderFrontStandardAboutPanel:), ""), NSMenuItem::separatorItem(m),
+            ligne("Hide PEACE Sample Maker", "Masquer PEACE Sample Maker", sel!(hide:), "h"), NSMenuItem::separatorItem(m),
+            ligne("Quit PEACE Sample Maker", "Quitter PEACE Sample Maker", sel!(terminate:), "q"),
         ]),
         (if fr { "Fichier" } else { "File" }, fichier),
         (if fr { "Édition" } else { "Edit" }, if midi { vec![ligne("Undo", "Annuler", sel!(annule:), "z"), ligne("Redo", "Rétablir", sel!(refait:), "Z")] } else { vec![] }),
@@ -141,7 +141,7 @@ fn sans_carte() {
     // sans tenir la fenêtre : quitter la range, et elle doit être libre
     DispatchQueue::main().exec_async(|| if let Some(m) = MainThreadMarker::new() && FENETRE.with_borrow(Option::is_some) {
         let b = NSAlert::new(m);
-        b.setMessageText(ns_string!("PEACE Maker could not start the graphics card."));
+        b.setMessageText(ns_string!("PEACE Sample Maker could not start the graphics card."));
         b.runModal();
         NSApplication::sharedApplication(m).terminate(None);
     });

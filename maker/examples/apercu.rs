@@ -50,7 +50,7 @@ fn main() {
         "jeu" => { let (x, y) = pt(0.42, 0.40); v.ui.souris(x, y, Souris::Bouge, &c); c.envoie(Ev::Note { touche: 60, vel: 0.9, canal: 0, id: -1 }); joue(&mut v, &e, 20); }
         "feuille" => { let p = c.etang().feuilles.iter().flatten().next().unwrap().place; let (x, y) = pt(p[0], p[1] * 0.8 - 0.03); for s in [Souris::Bouge, Souris::Appuie { double: false }, Souris::Lache] { v.ui.souris(x, y, s, &c); } joue(&mut v, &e, 30); }
         "chemin" => { c.change(|e| e.trace(&(0..60).map(|k| { let t = k as f32 / 59.0 * 5.0; [0.2 + 0.12 * t, 0.5 + 0.25 * (t * 1.7).sin()] }).collect::<Vec<_>>())); c.regle(CHEMIN, 1.0); c.envoie(Ev::Note { touche: 60, vel: 0.9, canal: 0, id: -1 }); joue(&mut v, &e, 40); }
-        "message" => { (e.message, e.montre) = (Some("PEACE Maker C 1.wav is ready".into()), true); joue(&mut v, &e, 30); }
+        "message" => { (e.message, e.montre) = (Some("PEACE Sample Maker C 1.wav is ready".into()), true); joue(&mut v, &e, 30); }
         "vide" => { c.change(|e| e.feuilles = Default::default()); joue(&mut v, &e, 60); }
         x if x.starts_with("pose") => { let etape = match &x[4..] { "1" => Etape::Travaille, "2" => Etape::Fini, _ => Etape::Attend }; e.pose = Some(Pose { etape, v: match etape { Etape::Attend => 0.0, Etape::Fini => 1.0, _ => 0.6 }, ..Default::default() }); joue(&mut v, &e, 60); }
         _ => joue(&mut v, &e, 30),

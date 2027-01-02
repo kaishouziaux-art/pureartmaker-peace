@@ -1,4 +1,4 @@
-PEACE MAKER, L'APP
+PEACE SAMPLE MAKER, L'APP
 Pure Art Maker, version @VERSION@
 
 (English version at the bottom)
@@ -8,7 +8,7 @@ les fond en un seul son, que tu joues juste sur ton clavier MIDI.
 
 OUVRIR
 
-Glisse PEACE Maker dans Applications, puis ouvre-le. Le Mac le bloque la
+Glisse PEACE Sample Maker dans Applications, puis ouvre-le. Le Mac le bloque la
 première fois : Réglages Système > Confidentialité et sécurité > « Ouvrir quand
 même ».
 
@@ -20,7 +20,7 @@ JOUER
 - Clique sur une feuille pour changer sa note, l'écouter ou la retirer.
 - « Dessiner un chemin » : trace une ligne, la goutte la suit à chaque note.
 - « Garder ce son » fait du mélange une nouvelle feuille, à mélanger encore.
-- « Exporter en WAV » écrit dans ton dossier Musique, PEACE Maker.
+- « Exporter en WAV » écrit dans ton dossier Musique, PEACE Sample Maker.
 
 Tes sons sont rangés dans le projet : tu peux déplacer les fichiers d'origine.
 
@@ -32,7 +32,7 @@ melts them into one single sound, played in tune on your MIDI keyboard.
 
 OPEN
 
-Drag PEACE Maker to Applications, then open it. The Mac blocks it the first
+Drag PEACE Sample Maker to Applications, then open it. The Mac blocks it the first
 time: System Settings > Privacy & Security > "Open Anyway".
 
 PLAY
@@ -43,6 +43,6 @@ PLAY
 - Click a pad to change its note, play it or remove it.
 - "Draw a path": trace a line, the drop follows it on every note.
 - "Keep this sound" turns the blend into a new pad you can blend again.
-- "Export WAV" writes to your Music folder, PEACE Maker.
+- "Export WAV" writes to your Music folder, PEACE Sample Maker.
 
 Your sounds are kept inside the project: you can move the original files.

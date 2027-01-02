@@ -10,25 +10,25 @@ essai() {
   if wait $!; then echo "OK   $n ($((SECONDS - t0)) s)"; else echo "RATE $n ($((SECONDS - t0)) s)"; tail -40 "$R/$n.txt"; RATE=1; fi
 }
 
-ditto -x -k "$Z/PeaceMaker_Mac.zip" "$T"; ditto -x -k "$Z/PeaceMaker_Plugin_Mac.zip" "$T"
-APP="$T/PEACE Maker/PEACE Maker.app"; X="$APP/Contents/MacOS/PeaceMaker"
-POSE="$T/PEACE Maker plugin/Installer.app"; ENLEVE="$T/PEACE Maker plugin/Désinstaller.app"
-PLUGIN="$POSE/Contents/Resources/PEACE Maker.vst3"; L="$PLUGIN/Contents/MacOS/PEACE Maker"
+ditto -x -k "$Z/PeaceSampleMaker_Mac.zip" "$T"; ditto -x -k "$Z/PeaceSampleMaker_Plugin_Mac.zip" "$T"
+APP="$T/PEACE Sample Maker/PEACE Sample Maker.app"; X="$APP/Contents/MacOS/PeaceSampleMaker"
+POSE="$T/PEACE Sample Maker plugin/Installer.app"; ENLEVE="$T/PEACE Sample Maker plugin/Désinstaller.app"
+PLUGIN="$POSE/Contents/Resources/PEACE Sample Maker.vst3"; L="$PLUGIN/Contents/MacOS/PEACE Sample Maker"
 
 fichiers() {
-  ls -lR "$T/PEACE Maker" "$T/PEACE Maker plugin"
+  ls -lR "$T/PEACE Sample Maker" "$T/PEACE Sample Maker plugin"
   local f
   for f in "$APP" "$PLUGIN" "$POSE" "$ENLEVE"; do codesign --verify --strict --verbose=2 "$f"; done
   for f in "$X" "$L" "$POSE/Contents/MacOS/Installer"; do
     lipo "$f" -verify_arch arm64 x86_64
     # macOS 11 partout, et rien d'autre que ce qui vient avec le Mac
     vtool -show-build "$f" | grep minos; [ -z "$(vtool -show-build "$f" | grep minos | grep -v 'minos 11.0')" ]
-    otool -L "$f"; [ -z "$(otool -L "$f" | grep '^[[:space:]]' | grep -vE '/System/Library/|/usr/lib/|@rpath/PEACE Maker')" ]
+    otool -L "$f"; [ -z "$(otool -L "$f" | grep '^[[:space:]]' | grep -vE '/System/Library/|/usr/lib/|@rpath/PEACE Sample Maker')" ]
   done
   [ "$(nm -gU -arch arm64 "$L" | grep -cE ' _(bundleEntry|bundleExit|GetPluginFactory)$')" = 3 ]
 }
 # pose_dans : le plugin et l'app y sont, entiers et signés
-D="Library/Audio/Plug-Ins/VST3/PEACE Maker.vst3"; DA="Applications/PEACE Maker.app"
+D="Library/Audio/Plug-Ins/VST3/PEACE Sample Maker.vst3"; DA="Applications/PEACE Sample Maker.app"
 pose_dans() { diff -r "$PLUGIN" "$1/$D"; diff -r "$APP" "$1/$DA"; codesign --verify --strict "$1/$D"; codesign --verify --strict "$1/$DA"; }
 installe() {
   local E="$T/essai" i="$POSE/Contents/MacOS/Installer" r="$ENLEVE/Contents/MacOS/Installer"; mkdir -p "$E"
@@ -60,7 +60,7 @@ fenetre() {
   ps -o rss=,%cpu=,time= -p $p
   tape 'keystroke "q" using command down' || true; sleep 3
   # si ce Mac refuse les fausses touches, on demande à l'app de quitter
-  if kill -0 $p 2>/dev/null; then echo "Commande+Q n'est pas passé"; osascript -e 'tell application id "com.pureartmaker.peacemaker" to quit' || true; sleep 3; fi
+  if kill -0 $p 2>/dev/null; then echo "Commande+Q n'est pas passé"; osascript -e 'tell application id "com.pureartmaker.peacesamplemaker" to quit' || true; sleep 3; fi
   if kill -0 $p 2>/dev/null; then echo "l'app ne se ferme pas"; kill $p; return 1; fi
   cat "$R/mesure.txt"
   ls -l "$HOME/Library/Application Support/Pure Art Maker/"
@@ -83,7 +83,7 @@ essai fenetre fenetre
 essai ouvre_son ouvre_son
 essai pluginval hote
 # un programme a planté ? son rapport dit où
-cp "$HOME"/Library/Logs/DiagnosticReports/{PeaceMaker,Installer,pluginval}*.ips "$R/" 2>/dev/null || true
+cp "$HOME"/Library/Logs/DiagnosticReports/{PeaceSampleMaker,Installer,pluginval}*.ips "$R/" 2>/dev/null || true
 # des images légères à télécharger
 for f in "$R"/*.png; do sips -s format jpeg -s formatOptions 88 "$f" --out "${f%.png}.jpg" > /dev/null && rm "$f"; done
 exit $RATE

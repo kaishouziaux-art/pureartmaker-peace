@@ -10,7 +10,7 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 
 /// Le plugin et l'app : leur nom, leur dossier, et leur programme à l'intérieur.
-const POSES: [[&str; 3]; 2] = [["PEACE Maker.vst3", "Library/Audio/Plug-Ins/VST3", "PEACE Maker"], ["PEACE Maker.app", "Applications", "PeaceMaker"]];
+const POSES: [[&str; 3]; 2] = [["PEACE Sample Maker.vst3", "Library/Audio/Plug-Ins/VST3", "PEACE Sample Maker"], ["PEACE Sample Maker.app", "Applications", "PeaceSampleMaker"]];
 
 /// Un des deux, rangé dans cette app.
 fn colis(k: usize) -> Option<PathBuf> { std::env::current_exe().ok()?.parent()?.parent().map(|p| p.join("Resources").join(POSES[k][0])).filter(|p| p.is_dir()) }
@@ -18,7 +18,7 @@ fn place(essai: Option<&Path>, k: usize) -> PathBuf { essai.unwrap_or(Path::new(
 fn coeur(paquet: &Path, k: usize) -> Option<Vec<u8>> { fs::read(paquet.join("Contents/MacOS").join(POSES[k][2])).ok() }
 
 /// Remplacée pendant qu'elle est ouverte, l'app jouerait encore l'ancienne version, et garderait le clavier MIDI pour elle.
-pub fn ouverte() -> bool { NSRunningApplication::runningApplicationsWithBundleIdentifier(ns_string!("com.pureartmaker.peacemaker")).count() > 0 }
+pub fn ouverte() -> bool { NSRunningApplication::runningApplicationsWithBundleIdentifier(ns_string!("com.pureartmaker.peacesamplemaker")).count() > 0 }
 /// Ouvre l'app posée.
 pub fn ouvre(essai: Option<&Path>) { super::ouvre_fichier(&place(essai, 1)); }
 /// Quelque chose de nous est encore là, même abîmé : on doit pouvoir le retirer.
@@ -77,8 +77,8 @@ pub fn demande(essai: Option<&Path>, retire: bool, fr: bool, accord: &dyn Fn()) 
     if essai.is_some() { accord(); return fait(essai, retire); }
     let t = prepare(retire)?;
     let mots = match (fr, retire) {
-        (true, false) => "PEACE Maker a besoin de ton accord pour s’installer.", (true, true) => "PEACE Maker a besoin de ton accord pour être retiré.",
-        (false, false) => "PEACE Maker needs your permission to install.", (false, true) => "PEACE Maker needs your permission to be removed.",
+        (true, false) => "PEACE Sample Maker a besoin de ton accord pour s’installer.", (true, true) => "PEACE Sample Maker a besoin de ton accord pour être retiré.",
+        (false, false) => "PEACE Sample Maker needs your permission to install.", (false, true) => "PEACE Sample Maker needs your permission to be removed.",
     };
     let r = (|| {
         let mut o = Command::new("/usr/bin/osascript").args(["-e", "on run a", "-e", "do shell script (item 1 of a) with prompt (item 2 of a) with administrator privileges without altering line endings", "-e", "end run"])

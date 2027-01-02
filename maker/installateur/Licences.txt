@@ -1,14 +1,14 @@
-PEACE MAKER : LES LICENCES
+PEACE SAMPLE MAKER : LES LICENCES
 Pure Art Maker
 
-Tout ce qui est dans PEACE Maker peut être utilisé dans un produit vendu.
+Tout ce qui est dans PEACE Sample Maker peut être utilisé dans un produit vendu.
 Ta musique est à toi : rien à payer, rien à citer.
 Les sons que tu ajoutes gardent leurs propres droits : vérifie-les.
 
 
 LES SONS
 
-Harpe, Verre, Roseau, Voix et Vague sont calculés par PEACE Maker. Ils ne
+Harpe, Verre, Roseau, Voix et Vague sont calculés par PEACE Sample Maker. Ils ne
 contiennent aucun enregistrement ni aucun son d'un autre instrument.
 
 
@@ -31,7 +31,7 @@ ajoutés. Licence SIL Open Font License 1.1, en entier plus bas.
 
 LE CODE
 
-PEACE Maker est écrit en Rust, avec ces bibliothèques, licence MIT :
+PEACE Sample Maker est écrit en Rust, avec ces bibliothèques, licence MIT :
 
 vst3, com-scrape-types         Copyright (c) Micah Johnston
 fontdue                        Copyright (c) 2019 Joe C (mooman219)

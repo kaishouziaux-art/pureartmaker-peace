@@ -49,7 +49,7 @@ impl Midi {
         let (oreille, arret) = (Arc::new(Oreille::nouvelle(commun)), Arc::new(AtomicBool::new(false)));
         let (o, a) = (oreille.clone(), arret.clone());
         let fil = std::thread::Builder::new().name("midi".into()).spawn(move || unsafe {
-            let titre = CFString::from_static_str("PEACE Maker");
+            let titre = CFString::from_static_str("PEACE Sample Maker");
             let (mut client, mut port) = (0, 0);
             if MIDIClientCreate(&*titre, std::ptr::null(), null_mut(), &mut client) != 0 { return; }
             MIDIInputPortCreate(client, &*titre, recu, Arc::as_ptr(&o) as _, &mut port);

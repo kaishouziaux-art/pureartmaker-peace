@@ -1,4 +1,4 @@
-//! PEACE Maker, l'app.
+//! PEACE Sample Maker, l'app.
 #![windows_subsystem = "windows"]
 
 #[cfg(any(windows, target_os = "macos"))]

@@ -57,9 +57,9 @@ impl Atelier {
             Fait::Exporte => {
                 let (c, fr) = (self.commun.clone(), self.etat.fr);
                 self.a_part(move || {
-                    let d = std::env::var_os("PM_ESSAI").map_or_else(sys::dossier_musique, PathBuf::from).join("PEACE Maker");
+                    let d = std::env::var_os("PM_ESSAI").map_or_else(sys::dossier_musique, PathBuf::from).join("PEACE Sample Maker");
                     let s = en_wav(48_000, &rendu(&c, TOUCHE, 48_000.0, false));
-                    let p = (1..10_000).map(|k| d.join(format!("PEACE Maker {} {k}.wav", if fr { "Do" } else { "C" }))).find(|p| !p.exists()).unwrap_or_else(|| d.join("PEACE Maker.wav"));
+                    let p = (1..10_000).map(|k| d.join(format!("PEACE Sample Maker {} {k}.wav", if fr { "Do" } else { "C" }))).find(|p| !p.exists()).unwrap_or_else(|| d.join("PEACE Sample Maker.wav"));
                     match std::fs::create_dir_all(&d).and_then(|_| std::fs::write(&p, s)) { Ok(_) => Suite::Ecrit(p), Err(e) => Suite::Rate([format!("Could not write the file: {e}"), format!("Impossible d'écrire le fichier : {e}")]) }
                 });
             }
@@ -73,7 +73,7 @@ impl Atelier {
 
 /// Réglages gardés d'une fois sur l'autre. PM_ESSAI=dossier : un essai a les siens, jamais ceux de la personne.
 pub fn memoire(nom: &str) -> PathBuf { std::env::var_os("PM_ESSAI").map_or_else(sys::dossier_reglages, PathBuf::from).join("Pure Art Maker").join(nom) }
-const REGLAGES: &str = "PEACE Maker.txt";
+const REGLAGES: &str = "PEACE Sample Maker.txt";
 pub fn souvenir(cle: &str) -> Option<String> { std::fs::read_to_string(memoire(REGLAGES)).ok()?.lines().find_map(|l| l.split_once('=').filter(|x| x.0 == cle).map(|x| x.1.to_string())) }
 pub fn retient(cle: &str, v: &str) {
     let f = memoire(REGLAGES);
@@ -85,7 +85,7 @@ pub fn retient(cle: &str, v: &str) {
 pub fn langue() -> bool { std::env::var("PM_LANGUE").ok().or_else(|| souvenir("langue")).map_or_else(sys::francais, |l| l == "fr") }
 pub fn retient_langue(fr: bool) { retient("langue", if fr { "fr" } else { "en" }); }
 pub fn licences() {
-    let f = memoire("PEACE Maker - Licences.txt");
+    let f = memoire("PEACE Sample Maker - Licences.txt");
     if let Some(d) = f.parent() { let _ = std::fs::create_dir_all(d); }
     if std::fs::write(&f, include_str!("../installateur/Licences.txt")).is_ok() { sys::ouvre_fichier(&f); }
 }

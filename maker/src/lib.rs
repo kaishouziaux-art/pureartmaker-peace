@@ -1,4 +1,4 @@
-//! PEACE Maker : un étang, des sons posés dessus, et une goutte qui les mélange en un seul.
+//! PEACE Sample Maker : un étang, des sons posés dessus, et une goutte qui les mélange en un seul.
 #[cfg(any(windows, target_os = "macos"))]
 pub mod app;
 #[cfg(any(windows, target_os = "macos"))]

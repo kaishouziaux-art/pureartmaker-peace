@@ -1,4 +1,4 @@
-# PEACE Maker
+# PEACE Sample Maker
 
 Un étang vu du ciel : chaque son est une feuille, la goutte entre elles les fond en un seul son, joué juste au clavier MIDI.
 App et plugin VST3, Windows et Mac, en Rust. Ce qui ne change pas vient de `../source` (Peace Melody), sans copie : garde les deux dossiers.
@@ -7,5 +7,5 @@ App et plugin VST3, Windows et Mac, en Rust. Ce qui ne change pas vient de `../s
 - `src/vue` : l'image. Voir l'interface sans Windows ni Mac : `bash outils/apercu.sh base image.png 1600 900 fr`.
 - `src/params.rs` : les réglages. Leurs numéros ne changent jamais, les projets des clients s'en servent.
 - Fabriquer : `outils\windows.ps1` et `outils/mac.sh`. Essayer : `outils\windows_essais.ps1` et `outils/mac_essais.sh`.
-- Sur GitHub, onglet Actions : « PEACE Maker Windows », et « Versions Mac » avec « maker ».
-- `PeaceMaker.exe --scenario fichier.txt` joue des gestes tout seul (`essais/jeu.txt` ; la liste des commandes est dans `src/scenario.rs`).
+- Sur GitHub, onglet Actions : « PEACE Sample Maker Windows », et « Versions Mac » avec « maker ».
+- `PeaceSampleMaker.exe --scenario fichier.txt` joue des gestes tout seul (`essais/jeu.txt` ; la liste des commandes est dans `src/scenario.rs`).

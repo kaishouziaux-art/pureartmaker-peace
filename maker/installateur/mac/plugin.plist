@@ -5,13 +5,13 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>English</string>
 	<key>CFBundleExecutable</key>
-	<string>PEACE Maker</string>
+	<string>PEACE Sample Maker</string>
 	<key>CFBundleIdentifier</key>
-	<string>com.pureartmaker.peacemaker.vst3</string>
+	<string>com.pureartmaker.peacesamplemaker.vst3</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>PEACE Maker</string>
+	<string>PEACE Sample Maker</string>
 	<key>CFBundlePackageType</key>
 	<string>BNDL</string>
 	<key>CFBundleShortVersionString</key>

@@ -37,7 +37,7 @@ pub fn module() -> HINSTANCE {
 }
 
 /// Le nom de la classe dépend de l'endroit où la DLL est chargée : deux versions du plugin ne se mélangent pas.
-fn classe() -> HSTRING { HSTRING::from(format!("PeaceMaker{:x}", module().0 as usize)) }
+fn classe() -> HSTRING { HSTRING::from(format!("PeaceSampleMaker{:x}", module().0 as usize)) }
 /// La DLL s'en va : Windows ne doit plus appeler ce code.
 pub fn oublie_classe() { unsafe { let _ = UnregisterClassW(&classe(), Some(module())); } }
 
@@ -78,7 +78,7 @@ impl Fenetre {
                 (x, y) = (m.rcWork.left + (el - l) / 2, m.rcWork.top + (eh - h) / 2);
                 r = RECT { left: 0, top: 0, right: l, bottom: h };
             }
-            let hwnd = CreateWindowExW(WINDOW_EX_STYLE(0), &classe, w!("PEACE Maker"), style, x, y, r.right - r.left, r.bottom - r.top, parent, None, Some(module()), Some(lien as _));
+            let hwnd = CreateWindowExW(WINDOW_EX_STYLE(0), &classe, w!("PEACE Sample Maker"), style, x, y, r.right - r.left, r.bottom - r.top, parent, None, Some(module()), Some(lien as _));
             let hwnd = match hwnd { Ok(h) => h, Err(e) => { drop(Box::from_raw(lien)); return Err(e); } };
             DragAcceptFiles(hwnd, true);
             if parent.is_none() {
@@ -91,7 +91,7 @@ impl Fenetre {
             let fil = std::thread::Builder::new().name("image".into()).spawn(move || {
                 let toile = toile;
                 let Some(gpu) = toile.carte() else {
-                    MessageBoxW(None, w!("PEACE Maker could not start the graphics card.\nUpdate your graphics driver, then try again."), w!("PEACE Maker"), MB_ICONERROR);
+                    MessageBoxW(None, w!("PEACE Sample Maker could not start the graphics card.\nUpdate your graphics driver, then try again."), w!("PEACE Sample Maker"), MB_ICONERROR);
                     toile.poste(WM_CLOSE, 0);
                     return;
                 };

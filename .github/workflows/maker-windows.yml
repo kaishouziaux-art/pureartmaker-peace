@@ -1,5 +1,5 @@
 # Fabrique et essaie les versions Windows sur une machine de GitHub. Les fichiers et les journaux sont dans « Artifacts », en bas de la page du travail.
-name: PEACE Maker Windows
+name: PEACE Sample Maker Windows
 on:
   workflow_dispatch:
   push:

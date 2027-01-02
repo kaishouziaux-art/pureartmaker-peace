@@ -1,4 +1,4 @@
-PEACE MAKER, LE PLUGIN ET L'APP
+PEACE SAMPLE MAKER, LE PLUGIN ET L'APP
 Pure Art Maker, version @VERSION@
 
 (English version at the bottom)
@@ -9,11 +9,11 @@ les fond en un seul son, que tu joues juste sur ton clavier MIDI.
 INSTALLER
 
 1. Ouvre « Installer ». Le Mac le bloque la première fois, parce que PEACE
-   Maker n'a pas de signature payante : va dans Réglages Système >
+   Sample Maker n'a pas de signature payante : va dans Réglages Système >
    Confidentialité et sécurité, et clique sur « Ouvrir quand même ».
 2. Clique sur Installer, et donne l'autorisation au Mac.
 3. Dans ton logiciel de musique, relance la recherche de plugins, puis cherche
-   PEACE Maker. L'app, elle, est dans Applications.
+   PEACE Sample Maker. L'app, elle, est dans Applications.
 
 Pour l'enlever : « Désinstaller ».
 
@@ -25,7 +25,7 @@ JOUER
 - Clique sur une feuille pour changer sa note, l'écouter ou la retirer.
 - « Dessiner un chemin » : trace une ligne, la goutte la suit à chaque note.
 - « Garder ce son » fait du mélange une nouvelle feuille, à mélanger encore.
-- « Exporter en WAV » écrit dans ton dossier Musique, PEACE Maker.
+- « Exporter en WAV » écrit dans ton dossier Musique, PEACE Sample Maker.
 
 Tes sons sont rangés dans le projet : tu peux déplacer les fichiers d'origine.
 
@@ -37,11 +37,11 @@ melts them into one single sound, played in tune on your MIDI keyboard.
 
 INSTALL
 
-1. Open "Installer". The Mac blocks it the first time, because PEACE Maker has
+1. Open "Installer". The Mac blocks it the first time, because PEACE Sample Maker has
    no paid signature: go to System Settings > Privacy & Security, and click
    "Open Anyway".
 2. Click Install, and give the Mac your permission.
-3. In your music software, rescan the plugins, then look for PEACE Maker. The
+3. In your music software, rescan the plugins, then look for PEACE Sample Maker. The
    app is in Applications.
 
 To remove it: "Désinstaller".
@@ -54,6 +54,6 @@ PLAY
 - Click a pad to change its note, play it or remove it.
 - "Draw a path": trace a line, the drop follows it on every note.
 - "Keep this sound" turns the blend into a new pad you can blend again.
-- "Export WAV" writes to your Music folder, PEACE Maker.
+- "Export WAV" writes to your Music folder, PEACE Sample Maker.
 
 Your sounds are kept inside the project: you can move the original files.

@@ -9,7 +9,7 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [[bin]]
-name = "PeaceMaker"
+name = "PeaceSampleMaker"
 path = "src/main.rs"
 
 [[bin]]

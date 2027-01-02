@@ -150,7 +150,7 @@ fn classe() -> &'static AnyClass {
     static C: OnceLock<&'static AnyClass> = OnceLock::new();
     C.get_or_init(|| unsafe {
         // le nom dépend de l'endroit où le plugin est chargé : deux versions ne se mélangent pas
-        let nom = CString::new(format!("PeaceMaker{:x}", classe as fn() -> &'static AnyClass as usize)).unwrap();
+        let nom = CString::new(format!("PeaceSampleMaker{:x}", classe as fn() -> &'static AnyClass as usize)).unwrap();
         let mut c = ClassBuilder::new(&nom, NSView::class()).expect("classe");
         c.add_ivar::<*mut c_void>(LIEN);
         for s in [
@@ -184,7 +184,7 @@ fn vraie_fenetre(m: MainThreadMarker, l: f64, h: f64, part: (f32, f32)) -> Retai
     let r = NSRect::new(NSPoint::ZERO, NSSize::new((l * k).round(), (h * k).round()));
     let f = unsafe { NSWindow::initWithContentRect_styleMask_backing_defer(NSWindow::alloc(m), r, style, NSBackingStoreType::Buffered, false) };
     unsafe { f.setReleasedWhenClosed(false); }
-    f.setTitle(ns_string!("PEACE Maker"));
+    f.setTitle(ns_string!("PEACE Sample Maker"));
     // la barre de titre prend la couleur de l'eau
     f.setTitlebarAppearsTransparent(true);
     f.setBackgroundColor(Some(&NSColor::colorWithSRGBRed_green_blue_alpha(0.039, 0.102, 0.090, 1.0)));

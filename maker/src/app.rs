@@ -9,7 +9,7 @@ use crate::vue::ui::{Etat, Fait};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-const PROJET: &str = "PEACE Maker.etang";
+const PROJET: &str = "PEACE Sample Maker.etang";
 /// La phrase du bouton Écouter : des notes et leur moment, en secondes.
 const PHRASE: [(f32, u8); 5] = [(0.0, 60), (1.6, 64), (3.2, 67), (4.8, 60), (4.8, 72)];
 

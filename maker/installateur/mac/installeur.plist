@@ -14,11 +14,11 @@
 	<key>CFBundleIconFile</key>
 	<string>icone</string>
 	<key>CFBundleIdentifier</key>
-	<string>com.pureartmaker.peacemaker.@ID@</string>
+	<string>com.pureartmaker.peacesamplemaker.@ID@</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>PEACE Maker</string>
+	<string>PEACE Sample Maker</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>

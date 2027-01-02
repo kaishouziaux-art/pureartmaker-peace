@@ -16,10 +16,10 @@ use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::SW_HIDE;
 use windows::core::{GUID, HSTRING, Interface, PCWSTR, w};
 
-const MENU: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\PeaceMaker");
-const MENU_ESSAI: PCWSTR = w!(r"Software\PEACE Maker essai");
+const MENU: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\PeaceSampleMaker");
+const MENU_ESSAI: PCWSTR = w!(r"Software\PEACE Sample Maker essai");
 /// Un nom que l'app tient tant qu'elle est ouverte.
-const OUVERTE: PCWSTR = w!("PEACE Maker est ouverte");
+const OUVERTE: PCWSTR = w!("PEACE Sample Maker est ouverte");
 /// Ce que l'installeur porte, dans l'ordre où outils\windows.ps1 l'y range.
 const PLUGIN: usize = 1;
 const APP: usize = 2;
@@ -43,14 +43,14 @@ struct Lieux { /** Dans le dossier VST3 que lisent tous les logiciels de musique
 fn lieux(essai: Option<&Path>) -> Lieux {
     let d = |nom: &str, id: &GUID| essai.map_or_else(|| dossier(id), |e| e.join(nom));
     Lieux {
-        paquet: d("Common Files", &FOLDERID_ProgramFilesCommon).join("VST3").join("PEACE Maker.vst3"),
-        nous: d("Program Files", &FOLDERID_ProgramFiles).join("Pure Art Maker").join("PEACE Maker"),
-        menu: d("Programs", &FOLDERID_CommonPrograms).join("PEACE Maker.lnk"),
+        paquet: d("Common Files", &FOLDERID_ProgramFilesCommon).join("VST3").join("PEACE Sample Maker.vst3"),
+        nous: d("Program Files", &FOLDERID_ProgramFiles).join("Pure Art Maker").join("PEACE Sample Maker"),
+        menu: d("Programs", &FOLDERID_CommonPrograms).join("PEACE Sample Maker.lnk"),
     }
 }
 impl Lieux {
-    fn dll(&self) -> PathBuf { self.paquet.join("Contents").join("x86_64-win").join("PEACE Maker.vst3") }
-    fn app(&self) -> PathBuf { self.nous.join("PeaceMaker.exe") }
+    fn dll(&self) -> PathBuf { self.paquet.join("Contents").join("x86_64-win").join("PEACE Sample Maker.vst3") }
+    fn app(&self) -> PathBuf { self.nous.join("PeaceSampleMaker.exe") }
 }
 /// La ligne « Applications installées » de Windows.
 fn registre(essai: Option<&Path>) -> (HKEY, PCWSTR) { if essai.is_some() { (HKEY_CURRENT_USER, MENU_ESSAI) } else { (HKEY_LOCAL_MACHINE, MENU) } }
@@ -112,7 +112,7 @@ pub fn demande(essai: Option<&Path>, retire: bool, _fr: bool, accord: &dyn Fn())
 /// Fait de la place : supprime, ou met de côté un fichier qu'un logiciel tient encore. Windows l'efface alors au prochain démarrage.
 fn ecarte(p: &Path) -> std::io::Result<()> {
     if fs::symlink_metadata(p).is_err() || fs::remove_file(p).is_ok() { return Ok(()); }
-    let nom = format!("PeaceMaker-{}-{}.old", std::process::id(), std::time::UNIX_EPOCH.elapsed().map_or(0, |d| d.as_nanos()));
+    let nom = format!("PeaceSampleMaker-{}-{}.old", std::process::id(), std::time::UNIX_EPOCH.elapsed().map_or(0, |d| d.as_nanos()));
     let ailleurs = [std::env::var_os("SystemRoot").map(|r| PathBuf::from(r).join("Temp").join(&nom)), Some(p.with_file_name(&nom))];
     for a in ailleurs.into_iter().flatten() {
         if fs::rename(p, &a).is_ok() {
@@ -196,7 +196,7 @@ pub fn fait(essai: Option<&Path>, retire: bool) -> Result<(), Rate> {
     let poids: usize = [plugin, app, retrait].into_iter().flatten().sum();
     let s = |p: &Path| p.display().to_string();
     let mots = [
-        ("DisplayName", "PEACE Maker".into()), ("DisplayVersion", env!("CARGO_PKG_VERSION").into()), ("Publisher", "Pure Art Maker".into()), ("DisplayIcon", s(&l.app())),
+        ("DisplayName", "PEACE Sample Maker".into()), ("DisplayVersion", env!("CARGO_PKG_VERSION").into()), ("Publisher", "Pure Art Maker".into()), ("DisplayIcon", s(&l.app())),
         ("UninstallString", format!("\"{}\" --enlever", s(&sortie))), ("InstallLocation", s(&l.nous)), ("URLInfoAbout", "https://pureartmaker.com".to_string()),
     ];
     unsafe {
@@ -213,7 +213,7 @@ pub fn fait(essai: Option<&Path>, retire: bool) -> Result<(), Rate> {
 #[test]
 fn pose_et_retire() {
     let d = std::env::temp_dir().join(format!("peace-maker-pose-{}", std::process::id()));
-    let f = d.join("a").join("PEACE Maker.vst3");
+    let f = d.join("a").join("PEACE Sample Maker.vst3");
     ecrit(&f, b"premier").unwrap();
     // un logiciel tient encore l'ancien fichier, comme une DLL chargée : le nouveau passe quand même
     use std::os::windows::fs::OpenOptionsExt;

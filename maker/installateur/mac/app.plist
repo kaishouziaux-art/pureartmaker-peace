@@ -32,15 +32,15 @@
 		</dict>
 	</array>
 	<key>CFBundleExecutable</key>
-	<string>PeaceMaker</string>
+	<string>PeaceSampleMaker</string>
 	<key>CFBundleIconFile</key>
 	<string>icone</string>
 	<key>CFBundleIdentifier</key>
-	<string>com.pureartmaker.peacemaker</string>
+	<string>com.pureartmaker.peacesamplemaker</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>PEACE Maker</string>
+	<string>PEACE Sample Maker</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>

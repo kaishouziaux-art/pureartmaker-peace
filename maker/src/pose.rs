@@ -18,11 +18,11 @@ impl Rate {
             Rate::Refus => ["", ""],
             Rate::Place => ["The disk is full. Make some room, then try again", "Le disque est plein. Fais de la place, puis réessaie"],
             Rate::Abime => ["This file is damaged. Download it again", "Ce fichier est abîmé. Télécharge-le à nouveau"],
-            Rate::Ouvert => ["Close the PEACE Maker app, then try again", "Ferme l'app PEACE Maker, puis réessaie"],
+            Rate::Ouvert => ["Close the PEACE Sample Maker app, then try again", "Ferme l'app PEACE Sample Maker, puis réessaie"],
             // un logiciel de musique ouvert n'y est pour rien : on sait remplacer un fichier qu'il tient
             Rate::Autre if cfg!(windows) => ["Your antivirus may be blocking it. Look at its messages, then try again", "C'est peut-être ton antivirus qui bloque. Regarde ses messages, puis réessaie"],
             // le Mac protège parfois une app déjà ouverte contre les autres programmes
-            Rate::Autre => ["If PEACE Maker is already in Applications, put it in the Trash, then try again", "Si PEACE Maker est déjà dans Applications, mets-le à la corbeille, puis réessaie"],
+            Rate::Autre => ["If PEACE Sample Maker is already in Applications, put it in the Trash, then try again", "Si PEACE Sample Maker est déjà dans Applications, mets-le à la corbeille, puis réessaie"],
         }
     }
 }
@@ -133,7 +133,7 @@ pub fn lance() {
     let retire = dit("--enlever");
     if let Some(f) = a.iter().position(|x| x == "--scenario").and_then(|k| a.get(k + 1)) {
         // un scénario n'installe jamais rien pour de vrai, et ne touche pas aux réglages de la personne
-        let essai = essai.unwrap_or_else(|| std::env::temp_dir().join("PEACE Maker essai"));
+        let essai = essai.unwrap_or_else(|| std::env::temp_dir().join("PEACE Sample Maker essai"));
         unsafe { std::env::set_var("PM_ESSAI", &essai); }
         crate::scenario::lance(f.as_ref(), Installeur::nouveau(Some(essai), retire, false), Box::new(|_, _| {}));
         return;

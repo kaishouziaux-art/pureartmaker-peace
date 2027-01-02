@@ -1,4 +1,4 @@
-//! PEACE Maker, l'installeur.
+//! PEACE Sample Maker, l'installeur.
 #![windows_subsystem = "windows"]
 
 #[cfg(any(windows, target_os = "macos"))]
