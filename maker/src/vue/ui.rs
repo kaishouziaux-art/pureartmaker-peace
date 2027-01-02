@@ -119,7 +119,7 @@ impl Ui {
         let Some(k) = e.feuilles.iter().position(Option::is_none) else { return false };
         let place = e.libre();
         // note introuvable : la fiche s'ouvre pour la régler. Sinon elle cacherait la goutte pour rien
-        self.choisi = (!son.accorde).then_some(k);
+        self.choisi = (son.accorde < 0.5 && !son.souffle).then_some(k);
         self.change(c, |e| e.feuilles[k] = Some(crate::son::etang::Feuille { son, place }));
         self.parais[k] = 0.0;
         true
