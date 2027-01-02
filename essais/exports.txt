@@ -1,0 +1,192 @@
++ exports
++ joue exports
++ local n=exports
++ shift
++ sed 's|@|/Users/runner/work/_temp/mac/essais/|g; s|%|/Users/runner/work/pureartmaker-peace/pureartmaker-peace/source/essais/|g' essais/exports.txt
++ '/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody/Peace Melody.app/Contents/MacOS/PeaceMelody' --scenario /var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/exports.txt
++ local f
++ for f in '"$R"/films/*.mp4'
++ avmediainfo '/Users/runner/work/_temp/mac/essais/films/Peace Melody - Rain 16x9.mp4'
+Asset: /Users/runner/work/_temp/mac/essais/films/Peace Melody - Rain 16x9.mp4
+Duration: 18.233 seconds (875200/48000)
+Track count: 2
+Track 1: Video 'vide'
+	Enabled: Yes
+	Format Description 1:
+		Format: H.264 'avc1'
+		Dimensions: 1920 x 1080
+		Encoded Pixels: 1920 x 1080
+		Presentation Dimensions: 1920 x 1080
+	System support for decoding this track: Yes
+	Data size: 36080274 bytes
+	Media time scale: 600
+	Duration: 18.233 seconds
+	Estimated data rate: 15830.468 kbit/s
+	Nominal frame rate: 60.000 fps
+	Minimum sample duration: 10/600 seconds
+	Frame reordering required
+	1 segment present
+	Index   Media Start  Media Duration   Track Start  Track Duration 
+	    1  00:00:00.017    00:00:18.233  00:00:00.000    00:00:18.233
+Track 2: Sound 'soun'
+	Enabled: Yes
+	Format Description 1:
+		Format: MPEG-4 AAC 'aac '
+		Channel Layout: Stereo (L R)
+		Sample rate: 48000.0
+		Bytes per packet: 0
+		Frames per packet: 1024
+		Bytes per frame: 0
+		Channels per frame: 2
+		Bits per channel: 0
+	System support for decoding this track: Yes
+	Data size: 430503 bytes
+	Media time scale: 48000
+	Duration: 18.233 seconds
+	Estimated data rate: 188.376 kbit/s
+	1 segment present
+	Index   Media Start  Media Duration   Track Start  Track Duration 
+	    1  00:00:00.044    00:00:18.233  00:00:00.000    00:00:18.233
+
+Movie analyzed with 0 error.
++ for f in '"$R"/films/*.mp4'
++ avmediainfo '/Users/runner/work/_temp/mac/essais/films/Peace Melody - Rain 1x1.mp4'
+Asset: /Users/runner/work/_temp/mac/essais/films/Peace Melody - Rain 1x1.mp4
+Duration: 18.233 seconds (875200/48000)
+Track count: 2
+Track 1: Video 'vide'
+	Enabled: Yes
+	Format Description 1:
+		Format: H.264 'avc1'
+		Dimensions: 1080 x 1080
+		Encoded Pixels: 1080 x 1080
+		Presentation Dimensions: 1080 x 1080
+	System support for decoding this track: Yes
+	Data size: 35500265 bytes
+	Media time scale: 600
+	Duration: 18.233 seconds
+	Estimated data rate: 15575.985 kbit/s
+	Nominal frame rate: 60.000 fps
+	Minimum sample duration: 10/600 seconds
+	Frame reordering required
+	1 segment present
+	Index   Media Start  Media Duration   Track Start  Track Duration 
+	    1  00:00:00.017    00:00:18.233  00:00:00.000    00:00:18.233
+Track 2: Sound 'soun'
+	Enabled: Yes
+	Format Description 1:
+		Format: MPEG-4 AAC 'aac '
+		Channel Layout: Stereo (L R)
+		Sample rate: 48000.0
+		Bytes per packet: 0
+		Frames per packet: 1024
+		Bytes per frame: 0
+		Channels per frame: 2
+		Bits per channel: 0
+	System support for decoding this track: Yes
+	Data size: 430503 bytes
+	Media time scale: 48000
+	Duration: 18.233 seconds
+	Estimated data rate: 188.376 kbit/s
+	1 segment present
+	Index   Media Start  Media Duration   Track Start  Track Duration 
+	    1  00:00:00.044    00:00:18.233  00:00:00.000    00:00:18.233
+
+Movie analyzed with 0 error.
++ for f in '"$R"/films/*.mp4'
++ avmediainfo '/Users/runner/work/_temp/mac/essais/films/Peace Melody - Rain 9x16.mp4'
+Asset: /Users/runner/work/_temp/mac/essais/films/Peace Melody - Rain 9x16.mp4
+Duration: 18.233 seconds (875200/48000)
+Track count: 2
+Track 1: Video 'vide'
+	Enabled: Yes
+	Format Description 1:
+		Format: H.264 'avc1'
+		Dimensions: 1080 x 1920
+		Encoded Pixels: 1080 x 1920
+		Presentation Dimensions: 1080 x 1920
+	System support for decoding this track: Yes
+	Data size: 35155036 bytes
+	Media time scale: 600
+	Duration: 18.233 seconds
+	Estimated data rate: 15424.513 kbit/s
+	Nominal frame rate: 60.000 fps
+	Minimum sample duration: 10/600 seconds
+	Frame reordering required
+	1 segment present
+	Index   Media Start  Media Duration   Track Start  Track Duration 
+	    1  00:00:00.017    00:00:18.233  00:00:00.000    00:00:18.233
+Track 2: Sound 'soun'
+	Enabled: Yes
+	Format Description 1:
+		Format: MPEG-4 AAC 'aac '
+		Channel Layout: Stereo (L R)
+		Sample rate: 48000.0
+		Bytes per packet: 0
+		Frames per packet: 1024
+		Bytes per frame: 0
+		Channels per frame: 2
+		Bits per channel: 0
+	System support for decoding this track: Yes
+	Data size: 430503 bytes
+	Media time scale: 48000
+	Duration: 18.233 seconds
+	Estimated data rate: 188.376 kbit/s
+	1 segment present
+	Index   Media Start  Media Duration   Track Start  Track Duration 
+	    1  00:00:00.044    00:00:18.233  00:00:00.000    00:00:18.233
+
+Movie analyzed with 0 error.
++ for f in '"$R"/films/*.mp4'
++ avmediainfo '/Users/runner/work/_temp/mac/essais/films/Peace Melody - Take - Rain 1x1.mp4'
+Asset: /Users/runner/work/_temp/mac/essais/films/Peace Melody - Take - Rain 1x1.mp4
+Duration: 11.833 seconds (568000/48000)
+Track count: 2
+Track 1: Video 'vide'
+	Enabled: Yes
+	Format Description 1:
+		Format: H.264 'avc1'
+		Dimensions: 1080 x 1080
+		Encoded Pixels: 1080 x 1080
+		Presentation Dimensions: 1080 x 1080
+	System support for decoding this track: Yes
+	Data size: 22781108 bytes
+	Media time scale: 600
+	Duration: 11.833 seconds
+	Estimated data rate: 15401.312 kbit/s
+	Nominal frame rate: 60.000 fps
+	Minimum sample duration: 10/600 seconds
+	Frame reordering required
+	1 segment present
+	Index   Media Start  Media Duration   Track Start  Track Duration 
+	    1  00:00:00.017    00:00:11.833  00:00:00.000    00:00:11.833
+Track 2: Sound 'soun'
+	Enabled: Yes
+	Format Description 1:
+		Format: MPEG-4 AAC 'aac '
+		Channel Layout: Stereo (L R)
+		Sample rate: 48000.0
+		Bytes per packet: 0
+		Frames per packet: 1024
+		Bytes per frame: 0
+		Channels per frame: 2
+		Bits per channel: 0
+	System support for decoding this track: Yes
+	Data size: 268189 bytes
+	Media time scale: 48000
+	Duration: 11.833 seconds
+	Estimated data rate: 180.558 kbit/s
+	1 segment present
+	Index   Media Start  Media Duration   Track Start  Track Duration 
+	    1  00:00:00.044    00:00:11.833  00:00:00.000    00:00:11.833
+
+Movie analyzed with 0 error.
++ ls -l /Users/runner/work/_temp/mac/essais/films
+total 268984
+-rw-r--r--  1 runner  staff  36530744 Jan  2 11:02 Peace Melody - Rain 16x9.mp4
+-rw-r--r--  1 runner  staff  35950707 Jan  2 11:04 Peace Melody - Rain 1x1.mp4
+-rw-r--r--  1 runner  staff  35605518 Jan  2 11:03 Peace Melody - Rain 9x16.mp4
+-rw-r--r--  1 runner  staff       297 Jan  2 11:04 Peace Melody - Rain.mid
+-rw-r--r--  1 runner  staff   5251244 Jan  2 11:04 Peace Melody - Rain.wav
+-rw-r--r--  1 runner  staff  23062720 Jan  2 11:04 Peace Melody - Take - Rain 1x1.mp4
++ find /Users/runner/work/_temp/mac/essais/films -name '*.mp4' '!' -name '* - Take - *' -delete

@@ -1,0 +1,13 @@
++ ouvre_midi
++ cp 'essais/Été à l'\''étang.mid' /var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/
++ open -a '/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody/Peace Melody.app' '/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Été à l'\''étang.mid'
++ sleep 6
++ screencapture -x /Users/runner/work/_temp/mac/essais/fenetre_midi.png
++ pgrep -f '/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody/Peace Melody.app/Contents/MacOS/PeaceMelody'
+24513
++ tape 'keystroke "q" using command down'
++ local o=24547
++ osascript -e 'tell application "System Events" to keystroke "q" using command down'
++ wait 24547
++ sleep 3
++ pkill -f '/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody/Peace Melody.app/Contents/MacOS/PeaceMelody'

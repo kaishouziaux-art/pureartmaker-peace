@@ -1,0 +1,47 @@
++ installe
++ local E=/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/essai 'i=/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody plugin/Installer.app/Contents/MacOS/Installer' 'r=/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody plugin/Désinstaller.app/Contents/MacOS/Installer'
++ mkdir -p /var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/essai
++ X='/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody plugin/Installer.app/Contents/MacOS/Installer'
++ PM_ESSAI=/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/essai
++ joue installe
++ local n=installe
++ shift
++ sed 's|@|/Users/runner/work/_temp/mac/essais/|g; s|%|/Users/runner/work/pureartmaker-peace/pureartmaker-peace/source/essais/|g' essais/installe.txt
++ '/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody plugin/Installer.app/Contents/MacOS/Installer' --scenario /var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/installe.txt
++ pose_dans /var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/essai
++ diff -r '/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody plugin/Installer.app/Contents/Resources/Peace Melody.vst3' '/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/essai/Library/Audio/Plug-Ins/VST3/Peace Melody.vst3'
++ diff -r '/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody/Peace Melody.app' '/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/essai/Applications/Peace Melody.app'
++ codesign --verify --strict '/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/essai/Library/Audio/Plug-Ins/VST3/Peace Melody.vst3'
++ codesign --verify --strict '/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/essai/Applications/Peace Melody.app'
++ X='/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody plugin/Désinstaller.app/Contents/MacOS/Installer'
++ PM_ESSAI=/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/essai
++ joue retire
++ local n=retire
++ shift
++ sed 's|@|/Users/runner/work/_temp/mac/essais/|g; s|%|/Users/runner/work/pureartmaker-peace/pureartmaker-peace/source/essais/|g' essais/retire.txt
++ '/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody plugin/Désinstaller.app/Contents/MacOS/Installer' --scenario /var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/retire.txt
++ '[' '!' -e '/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/essai/Library/Audio/Plug-Ins/VST3/Peace Melody.vst3' ']'
++ '[' '!' -e '/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/essai/Applications/Peace Melody.app' ']'
++ '[' -n true ']'
++ sudo '/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody plugin/Installer.app/Contents/MacOS/Installer' --pose
++ sudo '/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody plugin/Installer.app/Contents/MacOS/Installer' --pose
++ pose_dans ''
++ diff -r '/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody plugin/Installer.app/Contents/Resources/Peace Melody.vst3' '/Library/Audio/Plug-Ins/VST3/Peace Melody.vst3'
++ diff -r '/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody/Peace Melody.app' '/Applications/Peace Melody.app'
++ codesign --verify --strict '/Library/Audio/Plug-Ins/VST3/Peace Melody.vst3'
++ codesign --verify --strict '/Applications/Peace Melody.app'
+++ stat -f %Su:%Sg '/Library/Audio/Plug-Ins/VST3/Peace Melody.vst3'
++ '[' root:wheel = root:wheel ']'
+++ stat -f %Su:%Sg '/Applications/Peace Melody.app'
++ '[' root:wheel = root:wheel ']'
++ local p=15794
++ sleep 6
++ PM_LANGUE=fr
++ '/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody plugin/Installer.app/Contents/MacOS/Installer'
++ screencapture -x /Users/runner/work/_temp/mac/essais/fenetre_installeur.png
++ kill 15794
++ sleep 5
+source/outils/mac_essais.sh: line 33: 15794 Terminated: 15          PM_LANGUE=fr "$i"
++ sudo '/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody plugin/Désinstaller.app/Contents/MacOS/Installer' --retire
++ '[' '!' -e '/Library/Audio/Plug-Ins/VST3/Peace Melody.vst3' ']'
++ '[' '!' -e '/Applications/Peace Melody.app' ']'

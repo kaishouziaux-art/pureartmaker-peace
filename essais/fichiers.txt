@@ -1,0 +1,250 @@
++ fichiers
++ ls -lR '/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody' '/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody plugin'
+/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody:
+total 32
+-rw-r--r--  1 runner  staff  9911 Jan  2 10:58 Licences.txt
+-rw-r--r--  1 runner  staff  3823 Jan  2 10:58 Lisez-moi.txt
+drwxr-xr-x  3 runner  staff    96 Jan  2 10:59 Peace Melody.app
+
+/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody/Peace Melody.app:
+total 0
+drwxr-xr-x  7 runner  staff  224 Jan  2 10:59 Contents
+
+/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody/Peace Melody.app/Contents:
+total 16
+drwxr-xr-x  3 runner  staff    96 Jan  2 10:59 _CodeSignature
+-rw-r--r--  1 runner  staff  1703 Jan  2 10:58 Info.plist
+drwxr-xr-x  3 runner  staff    96 Jan  2 10:59 MacOS
+-rw-r--r--  1 runner  staff     8 Jan  2 10:58 PkgInfo
+drwxr-xr-x  3 runner  staff    96 Jan  2 10:59 Resources
+
+/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody/Peace Melody.app/Contents/_CodeSignature:
+total 8
+-rw-r--r--  1 runner  staff  2442 Jan  2 10:58 CodeResources
+
+/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody/Peace Melody.app/Contents/MacOS:
+total 54944
+-rwxr-xr-x  1 runner  staff  28130736 Jan  2 10:58 PeaceMelody
+
+/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody/Peace Melody.app/Contents/Resources:
+total 2592
+-rw-r--r--  1 runner  staff  1325266 Jan  2 10:58 icone.icns
+
+/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody plugin:
+total 56
+drwxr-xr-x  3 runner  staff     96 Jan  2 10:59 Désinstaller.app
+drwxr-xr-x  3 runner  staff     96 Jan  2 10:59 Installer.app
+-rw-r--r--  1 runner  staff   9911 Jan  2 10:58 Licences.txt
+-rw-r--r--  1 runner  staff  12820 Jan  2 10:58 Lisez-moi.txt
+
+/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody plugin/Désinstaller.app:
+total 0
+drwxr-xr-x  7 runner  staff  224 Jan  2 10:59 Contents
+
+/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody plugin/Désinstaller.app/Contents:
+total 16
+drwxr-xr-x  3 runner  staff    96 Jan  2 10:59 _CodeSignature
+-rw-r--r--  1 runner  staff  1180 Jan  2 10:58 Info.plist
+drwxr-xr-x  3 runner  staff    96 Jan  2 10:59 MacOS
+-rw-r--r--  1 runner  staff     8 Jan  2 10:58 PkgInfo
+drwxr-xr-x  3 runner  staff    96 Jan  2 10:59 Resources
+
+/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody plugin/Désinstaller.app/Contents/_CodeSignature:
+total 8
+-rw-r--r--  1 runner  staff  2442 Jan  2 10:58 CodeResources
+
+/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody plugin/Désinstaller.app/Contents/MacOS:
+total 13016
+-rwxr-xr-x  1 runner  staff  6660608 Jan  2 10:58 Installer
+
+/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody plugin/Désinstaller.app/Contents/Resources:
+total 2592
+-rw-r--r--  1 runner  staff  1325266 Jan  2 10:58 icone.icns
+
+/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody plugin/Installer.app:
+total 0
+drwxr-xr-x  7 runner  staff  224 Jan  2 10:59 Contents
+
+/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody plugin/Installer.app/Contents:
+total 16
+drwxr-xr-x  3 runner  staff    96 Jan  2 10:59 _CodeSignature
+-rw-r--r--  1 runner  staff  1178 Jan  2 10:58 Info.plist
+drwxr-xr-x  3 runner  staff    96 Jan  2 10:59 MacOS
+-rw-r--r--  1 runner  staff     8 Jan  2 10:58 PkgInfo
+drwxr-xr-x  5 runner  staff   160 Jan  2 10:59 Resources
+
+/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody plugin/Installer.app/Contents/_CodeSignature:
+total 16
+-rw-r--r--  1 runner  staff  5062 Jan  2 10:58 CodeResources
+
+/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody plugin/Installer.app/Contents/MacOS:
+total 13016
+-rwxr-xr-x  1 runner  staff  6660608 Jan  2 10:58 Installer
+
+/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody plugin/Installer.app/Contents/Resources:
+total 2592
+-rw-r--r--  1 runner  staff  1325266 Jan  2 10:58 icone.icns
+drwxr-xr-x  3 runner  staff       96 Jan  2 10:59 Peace Melody.app
+drwxr-xr-x  3 runner  staff       96 Jan  2 10:59 Peace Melody.vst3
+
+/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody plugin/Installer.app/Contents/Resources/Peace Melody.app:
+total 0
+drwxr-xr-x  7 runner  staff  224 Jan  2 10:59 Contents
+
+/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody plugin/Installer.app/Contents/Resources/Peace Melody.app/Contents:
+total 16
+drwxr-xr-x  3 runner  staff    96 Jan  2 10:59 _CodeSignature
+-rw-r--r--  1 runner  staff  1703 Jan  2 10:58 Info.plist
+drwxr-xr-x  3 runner  staff    96 Jan  2 10:59 MacOS
+-rw-r--r--  1 runner  staff     8 Jan  2 10:58 PkgInfo
+drwxr-xr-x  3 runner  staff    96 Jan  2 10:59 Resources
+
+/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody plugin/Installer.app/Contents/Resources/Peace Melody.app/Contents/_CodeSignature:
+total 8
+-rw-r--r--  1 runner  staff  2442 Jan  2 10:58 CodeResources
+
+/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody plugin/Installer.app/Contents/Resources/Peace Melody.app/Contents/MacOS:
+total 54944
+-rwxr-xr-x  1 runner  staff  28130736 Jan  2 10:58 PeaceMelody
+
+/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody plugin/Installer.app/Contents/Resources/Peace Melody.app/Contents/Resources:
+total 2592
+-rw-r--r--  1 runner  staff  1325266 Jan  2 10:58 icone.icns
+
+/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody plugin/Installer.app/Contents/Resources/Peace Melody.vst3:
+total 0
+drwxr-xr-x  6 runner  staff  192 Jan  2 10:59 Contents
+
+/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody plugin/Installer.app/Contents/Resources/Peace Melody.vst3/Contents:
+total 16
+drwxr-xr-x  3 runner  staff   96 Jan  2 10:59 _CodeSignature
+-rw-r--r--  1 runner  staff  913 Jan  2 10:58 Info.plist
+drwxr-xr-x  3 runner  staff   96 Jan  2 10:59 MacOS
+-rw-r--r--  1 runner  staff    8 Jan  2 10:58 PkgInfo
+
+/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody plugin/Installer.app/Contents/Resources/Peace Melody.vst3/Contents/_CodeSignature:
+total 8
+-rw-r--r--  1 runner  staff  2200 Jan  2 10:58 CodeResources
+
+/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody plugin/Installer.app/Contents/Resources/Peace Melody.vst3/Contents/MacOS:
+total 54424
+-rwxr-xr-x  1 runner  staff  27862944 Jan  2 10:58 Peace Melody
++ local f
++ for f in '"$APP"' '"$PLUGIN"' '"$POSE"' '"$ENLEVE"'
++ codesign --verify --strict --verbose=2 '/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody/Peace Melody.app'
+/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody/Peace Melody.app: valid on disk
+/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody/Peace Melody.app: satisfies its Designated Requirement
++ for f in '"$APP"' '"$PLUGIN"' '"$POSE"' '"$ENLEVE"'
++ codesign --verify --strict --verbose=2 '/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody plugin/Installer.app/Contents/Resources/Peace Melody.vst3'
+/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody plugin/Installer.app/Contents/Resources/Peace Melody.vst3: valid on disk
+/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody plugin/Installer.app/Contents/Resources/Peace Melody.vst3: satisfies its Designated Requirement
++ for f in '"$APP"' '"$PLUGIN"' '"$POSE"' '"$ENLEVE"'
++ codesign --verify --strict --verbose=2 '/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody plugin/Installer.app'
+/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody plugin/Installer.app: valid on disk
+/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody plugin/Installer.app: satisfies its Designated Requirement
++ for f in '"$APP"' '"$PLUGIN"' '"$POSE"' '"$ENLEVE"'
++ codesign --verify --strict --verbose=2 '/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody plugin/Désinstaller.app'
+/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody plugin/Désinstaller.app: valid on disk
+/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody plugin/Désinstaller.app: satisfies its Designated Requirement
++ for f in '"$X"' '"$L"' '"$POSE/Contents/MacOS/Installer"'
++ lipo '/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody/Peace Melody.app/Contents/MacOS/PeaceMelody' -verify_arch arm64 x86_64
++ grep minos
++ vtool -show-build '/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody/Peace Melody.app/Contents/MacOS/PeaceMelody'
+    minos 11.0
+    minos 11.0
+++ vtool -show-build '/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody/Peace Melody.app/Contents/MacOS/PeaceMelody'
+++ grep minos
+++ grep -v 'minos 11.0'
++ '[' -z '' ']'
++ otool -L '/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody/Peace Melody.app/Contents/MacOS/PeaceMelody'
+/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody/Peace Melody.app/Contents/MacOS/PeaceMelody:
+	/System/Library/Frameworks/CoreMIDI.framework/Versions/A/CoreMIDI (compatibility version 1.0.0, current version 69.0.0)
+	/System/Library/Frameworks/CoreAudio.framework/Versions/A/CoreAudio (compatibility version 1.0.0, current version 1.0.0)
+	/System/Library/Frameworks/AudioToolbox.framework/Versions/A/AudioToolbox (compatibility version 1.0.0, current version 1000.0.0)
+	/System/Library/Frameworks/Carbon.framework/Versions/A/Carbon (compatibility version 2.0.0, current version 170.0.0)
+	/System/Library/Frameworks/AVFoundation.framework/Versions/A/AVFoundation (compatibility version 1.0.0, current version 2.0.0)
+	/System/Library/Frameworks/CoreVideo.framework/Versions/A/CoreVideo (compatibility version 1.2.0, current version 734.4.0)
+	/System/Library/Frameworks/CoreMedia.framework/Versions/A/CoreMedia (compatibility version 1.0.0, current version 3320.8.5)
+	/System/Library/Frameworks/AppKit.framework/Versions/C/AppKit (compatibility version 45.0.0, current version 2685.60.104)
+	/System/Library/Frameworks/QuartzCore.framework/Versions/A/QuartzCore (compatibility version 1.2.0, current version 1195.14.4)
+	/System/Library/Frameworks/Metal.framework/Versions/A/Metal (compatibility version 1.0.0, current version 373.2.0)
+	/System/Library/Frameworks/CoreGraphics.framework/Versions/A/CoreGraphics (compatibility version 64.0.0, current version 1965.5.1)
+	/System/Library/Frameworks/Foundation.framework/Versions/C/Foundation (compatibility version 300.0.0, current version 5026.5.4)
+	/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation (compatibility version 150.0.0, current version 5026.5.4)
+	/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1356.0.0)
+	/usr/lib/libiconv.2.dylib (compatibility version 7.0.0, current version 7.0.0)
+	/usr/lib/libobjc.A.dylib (compatibility version 1.0.0, current version 228.0.0)
+	/System/Library/Frameworks/CoreServices.framework/Versions/A/CoreServices (compatibility version 1.0.0, current version 1226.0.0)
+++ otool -L '/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody/Peace Melody.app/Contents/MacOS/PeaceMelody'
+++ grep '^[[:space:]]'
+++ grep -vE '/System/Library/|/usr/lib/|@rpath/Peace Melody'
++ '[' -z '' ']'
++ for f in '"$X"' '"$L"' '"$POSE/Contents/MacOS/Installer"'
++ lipo '/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody plugin/Installer.app/Contents/Resources/Peace Melody.vst3/Contents/MacOS/Peace Melody' -verify_arch arm64 x86_64
++ vtool -show-build '/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody plugin/Installer.app/Contents/Resources/Peace Melody.vst3/Contents/MacOS/Peace Melody'
++ grep minos
+    minos 11.0
+    minos 11.0
+++ vtool -show-build '/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody plugin/Installer.app/Contents/Resources/Peace Melody.vst3/Contents/MacOS/Peace Melody'
+++ grep minos
+++ grep -v 'minos 11.0'
++ '[' -z '' ']'
++ otool -L '/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody plugin/Installer.app/Contents/Resources/Peace Melody.vst3/Contents/MacOS/Peace Melody'
+/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody plugin/Installer.app/Contents/Resources/Peace Melody.vst3/Contents/MacOS/Peace Melody:
+	@rpath/Peace Melody (compatibility version 0.0.0, current version 0.0.0)
+	/System/Library/Frameworks/CoreMIDI.framework/Versions/A/CoreMIDI (compatibility version 1.0.0, current version 69.0.0)
+	/System/Library/Frameworks/CoreAudio.framework/Versions/A/CoreAudio (compatibility version 1.0.0, current version 1.0.0)
+	/System/Library/Frameworks/AudioToolbox.framework/Versions/A/AudioToolbox (compatibility version 1.0.0, current version 1000.0.0)
+	/System/Library/Frameworks/Carbon.framework/Versions/A/Carbon (compatibility version 2.0.0, current version 170.0.0)
+	/System/Library/Frameworks/AVFoundation.framework/Versions/A/AVFoundation (compatibility version 1.0.0, current version 2.0.0)
+	/System/Library/Frameworks/CoreVideo.framework/Versions/A/CoreVideo (compatibility version 1.2.0, current version 734.4.0)
+	/System/Library/Frameworks/CoreMedia.framework/Versions/A/CoreMedia (compatibility version 1.0.0, current version 3320.8.5)
+	/System/Library/Frameworks/AppKit.framework/Versions/C/AppKit (compatibility version 45.0.0, current version 2685.60.104)
+	/System/Library/Frameworks/QuartzCore.framework/Versions/A/QuartzCore (compatibility version 1.2.0, current version 1195.14.4)
+	/System/Library/Frameworks/Metal.framework/Versions/A/Metal (compatibility version 1.0.0, current version 373.2.0)
+	/System/Library/Frameworks/CoreGraphics.framework/Versions/A/CoreGraphics (compatibility version 64.0.0, current version 1965.5.1)
+	/System/Library/Frameworks/Foundation.framework/Versions/C/Foundation (compatibility version 300.0.0, current version 5026.5.4)
+	/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation (compatibility version 150.0.0, current version 5026.5.4)
+	/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1356.0.0)
+	/usr/lib/libiconv.2.dylib (compatibility version 7.0.0, current version 7.0.0)
+	/usr/lib/libobjc.A.dylib (compatibility version 1.0.0, current version 228.0.0)
+	/System/Library/Frameworks/CoreServices.framework/Versions/A/CoreServices (compatibility version 1.0.0, current version 1226.0.0)
+++ otool -L '/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody plugin/Installer.app/Contents/Resources/Peace Melody.vst3/Contents/MacOS/Peace Melody'
+++ grep '^[[:space:]]'
+++ grep -vE '/System/Library/|/usr/lib/|@rpath/Peace Melody'
++ '[' -z '' ']'
++ for f in '"$X"' '"$L"' '"$POSE/Contents/MacOS/Installer"'
++ lipo '/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody plugin/Installer.app/Contents/MacOS/Installer' -verify_arch arm64 x86_64
++ vtool -show-build '/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody plugin/Installer.app/Contents/MacOS/Installer'
++ grep minos
+    minos 11.0
+    minos 11.0
+++ vtool -show-build '/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody plugin/Installer.app/Contents/MacOS/Installer'
+++ grep minos
+++ grep -v 'minos 11.0'
++ '[' -z '' ']'
++ otool -L '/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody plugin/Installer.app/Contents/MacOS/Installer'
+/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody plugin/Installer.app/Contents/MacOS/Installer:
+	/System/Library/Frameworks/CoreMIDI.framework/Versions/A/CoreMIDI (compatibility version 1.0.0, current version 69.0.0)
+	/System/Library/Frameworks/CoreAudio.framework/Versions/A/CoreAudio (compatibility version 1.0.0, current version 1.0.0)
+	/System/Library/Frameworks/AudioToolbox.framework/Versions/A/AudioToolbox (compatibility version 1.0.0, current version 1000.0.0)
+	/System/Library/Frameworks/Carbon.framework/Versions/A/Carbon (compatibility version 2.0.0, current version 170.0.0)
+	/System/Library/Frameworks/AVFoundation.framework/Versions/A/AVFoundation (compatibility version 1.0.0, current version 2.0.0)
+	/System/Library/Frameworks/CoreVideo.framework/Versions/A/CoreVideo (compatibility version 1.2.0, current version 734.4.0)
+	/System/Library/Frameworks/CoreMedia.framework/Versions/A/CoreMedia (compatibility version 1.0.0, current version 3320.8.5)
+	/System/Library/Frameworks/AppKit.framework/Versions/C/AppKit (compatibility version 45.0.0, current version 2685.60.104)
+	/System/Library/Frameworks/QuartzCore.framework/Versions/A/QuartzCore (compatibility version 1.2.0, current version 1195.14.4)
+	/System/Library/Frameworks/Metal.framework/Versions/A/Metal (compatibility version 1.0.0, current version 373.2.0)
+	/System/Library/Frameworks/CoreGraphics.framework/Versions/A/CoreGraphics (compatibility version 64.0.0, current version 1965.5.1)
+	/System/Library/Frameworks/Foundation.framework/Versions/C/Foundation (compatibility version 300.0.0, current version 5026.5.4)
+	/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation (compatibility version 150.0.0, current version 5026.5.4)
+	/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1356.0.0)
+	/usr/lib/libiconv.2.dylib (compatibility version 7.0.0, current version 7.0.0)
+	/usr/lib/libobjc.A.dylib (compatibility version 1.0.0, current version 228.0.0)
+++ otool -L '/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody plugin/Installer.app/Contents/MacOS/Installer'
+++ grep '^[[:space:]]'
+++ grep -vE '/System/Library/|/usr/lib/|@rpath/Peace Melody'
++ '[' -z '' ']'
+++ nm -gU -arch arm64 '/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/tmp.A7OQQN0DVI/Peace Melody plugin/Installer.app/Contents/Resources/Peace Melody.vst3/Contents/MacOS/Peace Melody'
+++ grep -cE ' _(bundleEntry|bundleExit|GetPluginFactory)$'
++ '[' 3 = 3 ']'
