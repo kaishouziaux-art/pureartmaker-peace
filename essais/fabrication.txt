@@ -1,0 +1,49 @@
+info: component rust-std is up to date
+info: downloading component rust-std
+   Compiling autocfg v1.5.2
+   Compiling objc2 v0.6.5
+   Compiling bitflags v2.13.4
+   Compiling libm v0.2.16
+   Compiling num-traits v0.2.19
+   Compiling smallvec v1.16.8
+   Compiling log v0.4.35
+   Compiling bytemuck v1.25.2
+   Compiling lazy_static v1.5.1
+   Compiling objc2-encode v4.1.0
+   Compiling num-complex v0.4.6
+   Compiling libc v0.2.192
+   Compiling symphonia-core v0.6.1
+   Compiling regex-lite v0.1.9
+   Compiling symphonia-metadata v0.6.1
+   Compiling symphonia-common v0.6.1
+   Compiling objc2-core-foundation v0.3.2
+   Compiling peace_maker v2.0.0 (/Users/runner/work/pureartmaker-peace/pureartmaker-peace/maker)
+   Compiling objc2-foundation v0.3.2
+   Compiling core_maths v0.1.1
+   Compiling objc2-core-graphics v0.3.2
+   Compiling block2 v0.6.2
+   Compiling allocator-api2 v0.2.22
+   Compiling equivalent v1.0.3
+   Compiling foldhash v0.1.5
+   Compiling hashbrown v0.15.5
+   Compiling objc2-metal v0.3.2
+   Compiling ttf-parser v0.25.1
+   Compiling objc2-quartz-core v0.3.2
+   Compiling symphonia-codec-vorbis v0.6.1
+   Compiling symphonia-bundle-flac v0.6.1
+   Compiling symphonia-codec-aac v0.6.1
+   Compiling symphonia-format-isomp4 v0.6.1
+   Compiling symphonia-format-ogg v0.6.1
+   Compiling symphonia-bundle-mp3 v0.6.1
+   Compiling zune-core v0.5.6
+   Compiling com-scrape-types v0.1.1
+   Compiling vst3 v0.3.0
+   Compiling zune-jpeg v0.5.19
+   Compiling symphonia v0.6.1
+   Compiling fontdue v0.9.5
+   Compiling objc2-app-kit v0.3.2
+   Compiling dispatch2 v0.3.1
+   Compiling objc2-core-audio-types v0.3.2
+    Finished `release` profile [optimized] target(s) in 3m 07s
+-rw-r--r--  1 runner  staff   4212572 Jan  2 18:37 /Users/runner/work/_temp/mac/livraison/PeaceSampleMaker_Mac.zip
+-rw-r--r--  1 runner  staff  13737243 Jan  2 18:37 /Users/runner/work/_temp/mac/livraison/PeaceSampleMaker_Plugin_Mac.zip
