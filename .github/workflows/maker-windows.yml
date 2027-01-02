@@ -39,9 +39,9 @@ jobs:
           name: maker-windows
           path: ${{ runner.temp }}/w
           retention-days: 14
-      # tout est réussi : les fichiers livrables vont dans la branche, avec les images pour les regarder
+      # lancé à la main et tout est réussi : les fichiers livrables vont dans la branche, avec les images pour les regarder
       - name: Livraison dans la branche
-        if: startsWith(github.ref_name, 'claude/')
+        if: github.event_name == 'workflow_dispatch' && startsWith(github.ref_name, 'claude/')
         shell: bash
         run: |
           mkdir -p livraison essais-images/maker-windows

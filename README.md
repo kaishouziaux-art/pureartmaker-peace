@@ -27,7 +27,13 @@ la première fois : « Terminé », puis Réglages Système > Confidentialité e
 plugin met le plugin là où ces logiciels le cherchent, et l'app avec les autres programmes de l'ordinateur. Pour les retirer :
 `Désinstaller`. Tout est expliqué dans `Lisez-moi.txt`.
 
-## Le code (dossier `source`)
+## PEACE Maker (dossier `maker`)
+
+Un étang où les samples se fondent en un seul son, joué juste au clavier MIDI. App et plugin VST3, Windows et Mac. Dans `livraison` :
+`PeaceMaker.exe`, `PeaceMaker_Plugin.zip`, `PeaceMaker_Mac.zip` et `PeaceMaker_Plugin_Mac.zip`, qui s'installent comme ceux de Peace Melody.
+Le code s'appuie sur celui de Peace Melody : garde les deux dossiers. Plus de détails dans [maker/README.md](maker/README.md).
+
+## Le code de Peace Melody (dossier `source`)
 
 Tout est écrit en Rust. La marche à suivre pour refaire les versions Windows et Mac est dans [source/README.md](source/README.md).
 La liste des commandes pour tester ou filmer le logiciel tout seul est dans [source/SCENARIO.md](source/SCENARIO.md).
