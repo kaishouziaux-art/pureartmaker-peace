@@ -1,0 +1,95 @@
+info: syncing channel updates for stable-x86_64-pc-windows-msvc
+info: latest update on 2026-12-24 for version 1.101.0 (4fe83d837 2026-12-22)
+info: removing previous version of component rustfmt
+info: removing previous version of component clippy
+info: removing previous version of component rust-std for target x86_64-pc-windows-gnu
+info: removing previous version of component rust-std for target i686-pc-windows-msvc
+info: removing previous version of component cargo
+info: removing previous version of component rust-std
+info: removing previous version of component rustc
+info: downloading 7 components
+
+  stable-x86_64-pc-windows-msvc updated - rustc 1.101.0 (4fe83d837 2026-12-22) (from rustc 1.100.1 (20ddd0171 2026-11-25))
+
+    Updating crates.io index
+ Downloading crates ...
+  Downloaded bitflags v2.13.4
+  Downloaded autocfg v1.5.2
+  Downloaded lazy_static v1.5.1
+  Downloaded symphonia-bundle-flac v0.6.1
+  Downloaded symphonia-common v0.6.1
+  Downloaded num-complex v0.4.6
+  Downloaded symphonia-codec-vorbis v0.6.1
+  Downloaded symphonia-format-ogg v0.6.1
+  Downloaded num-traits v0.2.19
+  Downloaded smallvec v1.16.8
+  Downloaded symphonia v0.6.1
+  Downloaded symphonia-codec-aac v0.6.1
+  Downloaded log v0.4.35
+  Downloaded symphonia-metadata v0.6.1
+  Downloaded symphonia-format-isomp4 v0.6.1
+  Downloaded bytemuck v1.25.2
+  Downloaded symphonia-bundle-mp3 v0.6.1
+  Downloaded regex-lite v0.1.9
+  Downloaded symphonia-core v0.6.1
+   Compiling autocfg v1.5.2
+   Compiling lazy_static v1.5.1
+   Compiling bitflags v2.13.4
+   Compiling log v0.4.35
+   Compiling bytemuck v1.25.2
+   Compiling smallvec v1.16.8
+   Compiling regex-lite v0.1.9
+   Compiling num-traits v0.2.19
+   Compiling peace_maker v2.0.0 (D:\a\pureartmaker-peace\pureartmaker-peace\maker)
+   Compiling num-complex v0.4.6
+   Compiling symphonia-core v0.6.1
+   Compiling symphonia-metadata v0.6.1
+   Compiling symphonia-bundle-mp3 v0.6.1
+   Compiling symphonia-common v0.6.1
+   Compiling symphonia-codec-aac v0.6.1
+   Compiling symphonia-format-isomp4 v0.6.1
+   Compiling symphonia-codec-vorbis v0.6.1
+   Compiling symphonia-bundle-flac v0.6.1
+   Compiling symphonia-format-ogg v0.6.1
+   Compiling symphonia v0.6.1
+    Finished `rapide` profile [optimized] target(s) in 21.57s
+     Running unittests src\lib.rs (target\rapide\build\peace_maker/3e27b97d22592c9c\out\peace_maker-3e27b97d22592c9c.exe)
+
+running 25 tests
+test params::textes_et_retours ... ok
+test midi::doubles_et_debranche ... ok
+test plugin::essais::evenements_a_leur_place ... ok
+test fichier::wav_ecrit_et_relu ... ok
+test fichier::formats_des_gens ... ok
+écart 0.08264117
+test son::essais::original_sans_couture ... ok
+test son::essais::suit_le_logiciel_de_musique ... ok
+étirer 4 mesures : 111.4846ms
+10 s de son : 183.4396ms
+test son::essais::vitesse ... ok
+test son::etire::etire_et_transpose ... ok
+avant 0.0540 après 0.3458
+avant 0.0509 après 0.3379
+avant 0.0605 après 0.3527
+avant 0.0519 après 0.3407
+test son::etire::une_frappe_reste_nette ... ok
+test son::fft::aller_retour ... ok
+test son::essais::stop_tout_de_suite ... ok
+test son::projet::sample_plus_court_que_la_boucle ... ok
+test son::projet::vers_une_tonalite ... ok
+test son::sample::indices_dans_le_nom ... ok
+test son::style::boucles_bien_remplies ... ok
+test son::projet::range_et_relit ... ok
+test sys::sortie::sortie_debranchee ... ok
+test sys::windows::midi::claviers_de_ce_pc ... ignored
+test sys::windows::pose::pose_et_retire ... ok
+test sys::windows::son::windows_previent ... ok
+86 0 false 8918
+86 0 false 8918
+test son::usine::bien_comprise ... ok
+test vue::d3d11::une_chaine_par_fenetre ... ok
+test son::essais::morceaux_au_clavier ... ok
+test son::essais::tous_les_styles_au_tempo ... ok
+
+test result: ok. 24 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 10.57s
+
