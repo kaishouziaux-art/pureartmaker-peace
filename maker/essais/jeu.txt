@@ -56,9 +56,11 @@ glisse 137 320 118 320 300
 chops 16
 droit 118 320
 chops 15
+attends_travail
 double 90 340
 chops 16
-attends 300
+attends 100
+sonne
 clic 115 784
 silence
 # on change une case de la boucle, puis on revient

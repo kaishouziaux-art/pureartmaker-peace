@@ -89,3 +89,14 @@ fn vitesse() {
     println!("10 s de son : {:?}", t.elapsed());
     assert!(t.elapsed().as_secs_f32() < 3.0);
 }
+/// Le bouton lit `sonne` : tant qu'on entend quelque chose, un clic dessus doit arrêter, jamais lancer.
+#[test]
+fn le_bouton_dit_vrai() {
+    let (c, mut m) = pret(|p| p.bpm = 140.0);
+    for k in 0..16 {
+        let mut o = tourne(&mut m, 480, Some(Ev::Coupe(k)));
+        while c.sonne() { assert!(o.len() < 96_000); o = tourne(&mut m, 480, None); }
+        // le morceau est fini tout seul : il ne reste que la fin de son fondu
+        assert!(tourne(&mut m, 960, None)[480..].iter().all(|x| x[0].abs() < 0.02), "{k}");
+    }
+}
