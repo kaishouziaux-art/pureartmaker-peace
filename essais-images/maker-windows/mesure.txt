@@ -1,0 +1,5 @@
+images 183
+mediane 31.49 ms
+99% 48.50
+max 49.85
+son en retard : 0
