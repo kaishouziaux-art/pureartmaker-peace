@@ -1,0 +1,47 @@
++ installe
++ local E=/var/folders/kl/lhh6k5f533nfshpqxfwsbm7r0000gn/T/tmp.kyyjnjiQ5B/essai 'i=/var/folders/kl/lhh6k5f533nfshpqxfwsbm7r0000gn/T/tmp.kyyjnjiQ5B/PEACE Sample Maker plugin/Installer.app/Contents/MacOS/Installer' 'r=/var/folders/kl/lhh6k5f533nfshpqxfwsbm7r0000gn/T/tmp.kyyjnjiQ5B/PEACE Sample Maker plugin/Désinstaller.app/Contents/MacOS/Installer'
++ mkdir -p /var/folders/kl/lhh6k5f533nfshpqxfwsbm7r0000gn/T/tmp.kyyjnjiQ5B/essai
++ X='/var/folders/kl/lhh6k5f533nfshpqxfwsbm7r0000gn/T/tmp.kyyjnjiQ5B/PEACE Sample Maker plugin/Installer.app/Contents/MacOS/Installer'
++ PM_ESSAI=/var/folders/kl/lhh6k5f533nfshpqxfwsbm7r0000gn/T/tmp.kyyjnjiQ5B/essai
++ joue installe
++ local n=installe
++ shift
++ sed 's|@|/Users/runner/work/_temp/mac/essais/|g; s|%|/Users/runner/work/pureartmaker-peace/pureartmaker-peace/maker/essais/|g' essais/installe.txt
++ '/var/folders/kl/lhh6k5f533nfshpqxfwsbm7r0000gn/T/tmp.kyyjnjiQ5B/PEACE Sample Maker plugin/Installer.app/Contents/MacOS/Installer' --scenario /var/folders/kl/lhh6k5f533nfshpqxfwsbm7r0000gn/T/tmp.kyyjnjiQ5B/installe.txt
++ pose_dans /var/folders/kl/lhh6k5f533nfshpqxfwsbm7r0000gn/T/tmp.kyyjnjiQ5B/essai
++ diff -r '/var/folders/kl/lhh6k5f533nfshpqxfwsbm7r0000gn/T/tmp.kyyjnjiQ5B/PEACE Sample Maker plugin/Installer.app/Contents/Resources/PEACE Sample Maker.vst3' '/var/folders/kl/lhh6k5f533nfshpqxfwsbm7r0000gn/T/tmp.kyyjnjiQ5B/essai/Library/Audio/Plug-Ins/VST3/PEACE Sample Maker.vst3'
++ diff -r '/var/folders/kl/lhh6k5f533nfshpqxfwsbm7r0000gn/T/tmp.kyyjnjiQ5B/PEACE Sample Maker/PEACE Sample Maker.app' '/var/folders/kl/lhh6k5f533nfshpqxfwsbm7r0000gn/T/tmp.kyyjnjiQ5B/essai/Applications/PEACE Sample Maker.app'
++ codesign --verify --strict '/var/folders/kl/lhh6k5f533nfshpqxfwsbm7r0000gn/T/tmp.kyyjnjiQ5B/essai/Library/Audio/Plug-Ins/VST3/PEACE Sample Maker.vst3'
++ codesign --verify --strict '/var/folders/kl/lhh6k5f533nfshpqxfwsbm7r0000gn/T/tmp.kyyjnjiQ5B/essai/Applications/PEACE Sample Maker.app'
++ X='/var/folders/kl/lhh6k5f533nfshpqxfwsbm7r0000gn/T/tmp.kyyjnjiQ5B/PEACE Sample Maker plugin/Désinstaller.app/Contents/MacOS/Installer'
++ PM_ESSAI=/var/folders/kl/lhh6k5f533nfshpqxfwsbm7r0000gn/T/tmp.kyyjnjiQ5B/essai
++ joue retire
++ local n=retire
++ shift
++ sed 's|@|/Users/runner/work/_temp/mac/essais/|g; s|%|/Users/runner/work/pureartmaker-peace/pureartmaker-peace/maker/essais/|g' essais/retire.txt
++ '/var/folders/kl/lhh6k5f533nfshpqxfwsbm7r0000gn/T/tmp.kyyjnjiQ5B/PEACE Sample Maker plugin/Désinstaller.app/Contents/MacOS/Installer' --scenario /var/folders/kl/lhh6k5f533nfshpqxfwsbm7r0000gn/T/tmp.kyyjnjiQ5B/retire.txt
++ '[' '!' -e '/var/folders/kl/lhh6k5f533nfshpqxfwsbm7r0000gn/T/tmp.kyyjnjiQ5B/essai/Library/Audio/Plug-Ins/VST3/PEACE Sample Maker.vst3' ']'
++ '[' '!' -e '/var/folders/kl/lhh6k5f533nfshpqxfwsbm7r0000gn/T/tmp.kyyjnjiQ5B/essai/Applications/PEACE Sample Maker.app' ']'
++ '[' -n true ']'
++ sudo '/var/folders/kl/lhh6k5f533nfshpqxfwsbm7r0000gn/T/tmp.kyyjnjiQ5B/PEACE Sample Maker plugin/Installer.app/Contents/MacOS/Installer' --pose
++ sudo '/var/folders/kl/lhh6k5f533nfshpqxfwsbm7r0000gn/T/tmp.kyyjnjiQ5B/PEACE Sample Maker plugin/Installer.app/Contents/MacOS/Installer' --pose
++ pose_dans ''
++ diff -r '/var/folders/kl/lhh6k5f533nfshpqxfwsbm7r0000gn/T/tmp.kyyjnjiQ5B/PEACE Sample Maker plugin/Installer.app/Contents/Resources/PEACE Sample Maker.vst3' '/Library/Audio/Plug-Ins/VST3/PEACE Sample Maker.vst3'
++ diff -r '/var/folders/kl/lhh6k5f533nfshpqxfwsbm7r0000gn/T/tmp.kyyjnjiQ5B/PEACE Sample Maker/PEACE Sample Maker.app' '/Applications/PEACE Sample Maker.app'
++ codesign --verify --strict '/Library/Audio/Plug-Ins/VST3/PEACE Sample Maker.vst3'
++ codesign --verify --strict '/Applications/PEACE Sample Maker.app'
+++ stat -f %Su:%Sg '/Library/Audio/Plug-Ins/VST3/PEACE Sample Maker.vst3'
++ '[' root:wheel = root:wheel ']'
+++ stat -f %Su:%Sg '/Applications/PEACE Sample Maker.app'
++ '[' root:wheel = root:wheel ']'
++ local p=8740
++ sleep 6
++ PM_LANGUE=fr
++ '/var/folders/kl/lhh6k5f533nfshpqxfwsbm7r0000gn/T/tmp.kyyjnjiQ5B/PEACE Sample Maker plugin/Installer.app/Contents/MacOS/Installer'
++ screencapture -x /Users/runner/work/_temp/mac/essais/fenetre_installeur.png
++ kill 8740
++ sleep 5
+maker/outils/mac_essais.sh: line 33:  8740 Terminated: 15          PM_LANGUE=fr "$i"
++ sudo '/var/folders/kl/lhh6k5f533nfshpqxfwsbm7r0000gn/T/tmp.kyyjnjiQ5B/PEACE Sample Maker plugin/Désinstaller.app/Contents/MacOS/Installer' --retire
++ '[' '!' -e '/Library/Audio/Plug-Ins/VST3/PEACE Sample Maker.vst3' ']'
++ '[' '!' -e '/Applications/PEACE Sample Maker.app' ']'

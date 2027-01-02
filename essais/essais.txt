@@ -1,0 +1,7 @@
+OK   fichiers (3 s)
+OK   installateur (19 s)
+OK   jeu (16 s)
+OK   intel (1 s)
+OK   fenetre (14 s)
+OK   ouvre_son (10 s)
+OK   pluginval (45 s)

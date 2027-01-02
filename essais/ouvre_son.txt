@@ -1,0 +1,13 @@
++ ouvre_son
++ cp essais/boucle.mp3 '/var/folders/kl/lhh6k5f533nfshpqxfwsbm7r0000gn/T/tmp.kyyjnjiQ5B/Été à l'\''aube.mp3'
++ open -a '/var/folders/kl/lhh6k5f533nfshpqxfwsbm7r0000gn/T/tmp.kyyjnjiQ5B/PEACE Sample Maker/PEACE Sample Maker.app' '/var/folders/kl/lhh6k5f533nfshpqxfwsbm7r0000gn/T/tmp.kyyjnjiQ5B/Été à l'\''aube.mp3'
++ sleep 6
++ screencapture -x /Users/runner/work/_temp/mac/essais/fenetre_son.png
++ pgrep -f '/var/folders/kl/lhh6k5f533nfshpqxfwsbm7r0000gn/T/tmp.kyyjnjiQ5B/PEACE Sample Maker/PEACE Sample Maker.app/Contents/MacOS/PeaceSampleMaker'
+9968
++ tape 'keystroke "q" using command down'
++ local o=10001
++ wait 10001
++ osascript -e 'tell application "System Events" to keystroke "q" using command down'
++ sleep 3
++ pkill -f '/var/folders/kl/lhh6k5f533nfshpqxfwsbm7r0000gn/T/tmp.kyyjnjiQ5B/PEACE Sample Maker/PEACE Sample Maker.app/Contents/MacOS/PeaceSampleMaker'

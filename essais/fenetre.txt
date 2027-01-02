@@ -1,0 +1,30 @@
++ fenetre
++ local p=9339
++ sleep 5
++ PM_MESURE=/Users/runner/work/_temp/mac/essais/mesure.txt
++ '/var/folders/kl/lhh6k5f533nfshpqxfwsbm7r0000gn/T/tmp.kyyjnjiQ5B/PEACE Sample Maker/PEACE Sample Maker.app/Contents/MacOS/PeaceSampleMaker'
++ screencapture -x /Users/runner/work/_temp/mac/essais/fenetre.png
++ tape 'keystroke " "'
++ local o=9606
++ osascript -e 'tell application "System Events" to keystroke " "'
++ wait 9606
++ sleep 5
++ screencapture -x /Users/runner/work/_temp/mac/essais/fenetre_joue.png
++ ps -o rss=,%cpu=,time= -p 9339
+ 75668   7.0   0:01.72
++ tape 'keystroke "q" using command down'
++ local o=9706
++ osascript -e 'tell application "System Events" to keystroke "q" using command down'
++ wait 9706
++ sleep 3
++ kill -0 9339
++ kill -0 9339
++ cat /Users/runner/work/_temp/mac/essais/mesure.txt
+images 223
+mediane 33.40 ms
+99% 36.80
+max 43.41
+son en retard : 0
++ ls -l '/Users/runner/Library/Application Support/Pure Art Maker/'
+total 3848
+-rw-r--r--  1 runner  staff  1969924 Jan  2 18:38 PEACE Sample Maker.etang
