@@ -1,6 +1,0 @@
-OK   installeur (48 s)
-OK   pose pour de vrai, deux fois (0 s)
-OK   pluginval (23 s)
-OK   retire pour de vrai (0 s)
-OK   jeu (86 s)
-OK   vraie fenêtre (12 s)

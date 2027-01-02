@@ -1,5 +1,0 @@
-images 297
-mediane 30.74 ms
-99% 47.40
-max 61.33
-son en retard : 0
