@@ -1,6 +1,6 @@
 [package]
 name = "peace_maker"
-version = "1.1.0"
+version = "2.0.0"
 edition = "2024"
 publish = false
 
@@ -20,6 +20,7 @@ path = "src/installeur.rs"
 vst3 = "0.3.0"
 fontdue = "0.9.5"
 zune-jpeg = "0.5.19"
+symphonia = { version = "0.6.1", default-features = false, features = ["mp3", "flac", "aac", "isomp4", "ogg", "vorbis"] }
 
 # La même que celle de `windows` : sa macro `implement` la demande par son nom.
 [target.'cfg(windows)'.dependencies]

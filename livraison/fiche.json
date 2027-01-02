@@ -37,24 +37,24 @@
     {
       "fichier": "PeaceSampleMaker",
       "nom": "PEACE Sample Maker",
-      "version": "1.1.0",
-      "phrase_en": "Slide between two samples, play the new sound in the middle",
-      "phrase_fr": "Glisse entre deux samples, joue le nouveau son du milieu",
+      "version": "2.0.0",
+      "phrase_en": "Drop a sample, chop it, flip it in any BPM, key and style",
+      "phrase_fr": "Pose un sample, choppe-le, au BPM, dans la key et le style que tu veux",
       "effets": [
-        { "nom_en": "Blend", "sert_a_en": "One drop between two sounds makes a new one" },
-        { "nom_en": "Waves", "sert_a_en": "See both waves, the result and its frequencies in hertz" },
-        { "nom_en": "Sounds", "sert_a_en": "Keep up to 16 sounds in a project, yours included" },
-        { "nom_en": "Again", "sert_a_en": "Blend the new sound with another one" },
-        { "nom_en": "Export", "sert_a_en": "Save the new sound as a WAV file" }
+        { "nom_en": "Chops", "sert_a_en": "Cuts your sample on the hits or on the beat" },
+        { "nom_en": "Key", "sert_a_en": "Moves the sample to any key, its speed stays the same" },
+        { "nom_en": "Styles", "sert_a_en": "12 styles, from boom bap to drill, and endless ideas" },
+        { "nom_en": "Loop", "sert_a_en": "Change any slot: another chop, reversed, rolled, silent" },
+        { "nom_en": "Export", "sert_a_en": "Save the loop as WAV, or every chop with a MIDI file" }
       ],
       "etapes_en": [
-        "Pick two sounds, or open your own WAV or AIFF files",
-        "Slide the drop between them",
-        "Play it in tune on your MIDI keyboard, or save it as WAV"
+        "Drop a sample on the window",
+        "Pick the BPM and the key, then click a style",
+        "Save the loop, or play the chops on your MIDI keyboard"
       ],
       "compatible": ["FL Studio", "Ableton Live", "REAPER", "Cubase", "Studio One", "Bitwig Studio"],
       "configuration": "Windows 10 or 11 (64-bit), or macOS 11 and later (Apple or Intel). Works with Intel, AMD, NVIDIA and Apple graphics. The plugin is a VST3 instrument.",
-      "credits": "Factory sounds computed by the software itself. Forest: Poly Haven (CC0). Lettering: Grenze and Grenze Gotisch, Omnibus-Type (SIL OFL 1.1, modified). Rust libraries under MIT and zlib licenses. VST is a registered trademark of Steinberg Media Technologies GmbH."
+      "credits": "Demo loop computed by the software itself. Forest: Poly Haven (CC0). Lettering: Grenze and Grenze Gotisch, Omnibus-Type (SIL OFL 1.1, modified). Rust libraries under MIT and zlib licenses; Symphonia under MPL 2.0. VST is a registered trademark of Steinberg Media Technologies GmbH."
     }
   ]
 }

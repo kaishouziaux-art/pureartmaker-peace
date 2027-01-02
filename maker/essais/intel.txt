@@ -2,9 +2,9 @@
 taille 1200 675
 langue en
 enregistre
-appuie 60
+appuie 36
 attends 900
 capture @intel.png
-lache 60
+lache 36
 attends 300
 son @intel.wav

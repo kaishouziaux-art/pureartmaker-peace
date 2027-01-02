@@ -266,12 +266,11 @@ impl Drop for Fenetre {
 struct Vue(Retained<NSView>);
 unsafe impl Send for Vue {}
 impl Vue {
-    /// La boîte « Ouvrir » du Mac : un ou plusieurs sons. Dans un plugin, la vue peut se fermer avant elle : `lien` le sait.
+    /// La boîte « Ouvrir » du Mac : un sample. Dans un plugin, la vue peut se fermer avant elle : `lien` le sait.
     fn cherche(self) {
         let d = NSOpenPanel::openPanel(self.0.mtm());
-        d.setAllowsMultipleSelection(true);
         #[allow(deprecated)] // la nouvelle façon demande un paquet de plus, pour le même résultat
-        d.setAllowedFileTypes(Some(&NSArray::from_slice(&[ns_string!("wav"), ns_string!("wave"), ns_string!("aif"), ns_string!("aiff")])));
+        d.setAllowedFileTypes(Some(&NSArray::from_slice(&[ns_string!("mp3"), ns_string!("wav"), ns_string!("wave"), ns_string!("aif"), ns_string!("aiff"), ns_string!("flac"), ns_string!("m4a"), ns_string!("aac"), ns_string!("ogg")])));
         let (boite, v) = (d.clone(), self.0.clone());
         d.beginWithCompletionHandler(&RcBlock::new(move |r: NSModalResponse| {
             if r == NSModalResponseOK && let Some(l) = lien(&v) { for u in boite.URLs() { if let Some(p) = u.path() { l.dit(Entree::Fichier(PathBuf::from(p.to_string()))); } } }

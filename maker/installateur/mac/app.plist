@@ -22,12 +22,19 @@
 			<array>
 				<string>com.microsoft.waveform-audio</string>
 				<string>public.aiff-audio</string>
+				<string>public.mp3</string>
+				<string>public.mpeg-4-audio</string>
+				<string>org.xiph.flac</string>
 			</array>
 			<key>CFBundleTypeExtensions</key>
 			<array>
 				<string>wav</string>
 				<string>aif</string>
 				<string>aiff</string>
+				<string>mp3</string>
+				<string>flac</string>
+				<string>m4a</string>
+				<string>ogg</string>
 			</array>
 		</dict>
 	</array>

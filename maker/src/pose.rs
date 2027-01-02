@@ -103,8 +103,8 @@ impl Hote for Installeur {
     fn fait(&mut self, f: Fait) {
         match f {
             // la barre d'espace fait ce que propose la page
-            Fait::Ecoute if matches!(self.pose().etape, Etape::Fini | Etape::Absent) => sys::quitte(),
-            Fait::Installe | Fait::Ecoute => self.lance(),
+            Fait::Joue(_) if matches!(self.pose().etape, Etape::Fini | Etape::Absent) => sys::quitte(),
+            Fait::Installe | Fait::Joue(_) => self.lance(),
             // l'app s'ouvre dans la langue choisie ici, et la garde
             Fait::Lance => { if std::mem::take(&mut self.langue_choisie) { retient_langue(self.etat.fr); } sys::pose::ouvre(self.essai.as_deref()); }
             Fait::Quitte if self.attend.is_none() => sys::quitte(),

@@ -7,16 +7,18 @@
 - Pas essayé sous Windows : les grands écrans et l'export vidéo de la 1.2.1. La machine de GitHub n'a pas de carte graphique et dépasse le temps. Ils réussissent sur Mac.
 - Sur `macos-26-intel`, les tests du code s'arrêtent net (SIGABRT). La cause n'est pas trouvée ; les fichiers y passent tous les essais.
 
-## PEACE Sample Maker 1.1.0 : écran refait, livré
-- L'étang de la 1.0 n'était pas compris. Maintenant, dans le style de Peace Melody : deux sons A et B avec leurs ondes, une goutte à glisser, le résultat avec son onde et ses hertz, un piano.
-- App, plugin VST3 et installeur, Windows et Mac, anglais et français. Dossier `maker`. Les projets de la 1.0 s'ouvrent encore ; les numéros des réglages n'ont pas changé (1 à 4 sont cachés).
-- Essayé sur les deux : tests, installeur, pluginval niveau 10, scénario complet (`maker/essais/jeu.txt`), vraie fenêtre.
-- Au milieu de deux sons, on entend une seule note, mesuré par les tests. Personne ne l'a encore écouté à l'oreille.
+## PEACE Sample Maker 2.0.0 : un vrai outil pour chopper
+- La 1.1 (mélanger deux sons) n'était pas ce qui était demandé. Maintenant : on pose un sample, il est coupé tout seul, puis on choisit le BPM, la key, un des 12 styles. On enregistre la boucle, ou tous les chops avec un fichier MIDI.
+- Stop coupe tout en deux centièmes de seconde, effets compris. Mesuré par les tests, dans chaque style.
+- BPM et key trouvés tout seuls ; s'ils sont faux, on clique dessus pour les corriger. MP3, WAV, AIFF, FLAC, M4A, OGG.
+- Le plugin suit le BPM et la position du projet. Son identité et les numéros des réglages n'ont pas changé ; un projet 1.x s'ouvre avec son premier son.
 
 ## Pas vérifié
 - 60 images par seconde : les machines de GitHub n'ont pas de carte graphique (environ 30 ms par image). À regarder sur un vrai PC.
 - Un vrai clavier MIDI branché, et PEACE Sample Maker dans FL Studio ou Ableton.
 - Les versions Mac (les deux logiciels) sur une puce Apple : aucune machine de GitHub n'était libre, deux demandes le 2 janvier. Seule la moitié Intel a tourné. Pour réessayer : Actions > Versions Mac, machines `["macos-15"]`.
 
+- Le son n'a été écouté par personne : il est seulement mesuré. La détection n'a pas été essayée sur de vrais morceaux du commerce.
+
 ## Idées pour la suite
-- Lire aussi les MP3 et FLAC (WAV et AIFF pour l'instant).
+- Glisser la boucle directement de la fenêtre vers le logiciel de musique.

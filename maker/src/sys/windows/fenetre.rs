@@ -211,7 +211,7 @@ unsafe extern "system" fn ecoute(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> 
             OUVRE => {
                 // l'hôte peut fermer le plugin pendant que la boîte est ouverte : `lien` n'existe alors plus
                 let tx = lien.tx.clone();
-                for f in super::boite(hwnd, crate::atelier::langue()) { let _ = tx.send(Entree::Fichier(f)); }
+                for f in super::boite(hwnd) { let _ = tx.send(Entree::Fichier(f)); }
                 return LRESULT(0);
             }
             PARLE => { (lien.parle)(); return LRESULT(0); }

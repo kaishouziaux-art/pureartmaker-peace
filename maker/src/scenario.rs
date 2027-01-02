@@ -60,14 +60,20 @@ impl<H: Hote> Scene<H> {
             "relache" => { self.souris(Souris::Lache); self.avance(1)?; }
             "appuie" => for m in &mots { let touche = m.parse().map_err(|_| format!("note attendue : {ligne}"))?; self.commun.envoie(Ev::Note { touche, vel: 0.8, canal: 0, id: -1 }); },
             "lache" => for m in &mots { let touche = m.parse().map_err(|_| format!("note attendue : {ligne}"))?; self.commun.envoie(Ev::Fin { touche, canal: 0, id: -1 }); },
-            "touche" => self.b.entree(Entree::Raccourci(match reste { "espace" => Raccourci::Espace, "echap" => Raccourci::Echap, "garde" => Raccourci::Enregistre, "exporte" => Raccourci::Exporte, "annule" => Raccourci::Annule, "refait" => Raccourci::Refait, _ => return Err(format!("touche inconnue : {ligne}")) })),
+            "touche" => self.b.entree(Entree::Raccourci(match reste { "espace" => Raccourci::Espace, "echap" => Raccourci::Echap, "exporte" => Raccourci::Exporte, "annule" => Raccourci::Annule, "refait" => Raccourci::Refait, _ => return Err(format!("touche inconnue : {ligne}")) })),
             "ouvre" => self.b.entree(Entree::Fichier(PathBuf::from(reste))),
-            // un son se lit, un mélange se calcule, le plugin se pose : on attend pour de vrai
-            "attends_travail" => { let t = std::time::Instant::now(); while self.b.hote.occupe() || !self.b.vue.ui.a_jour() { if t.elapsed() > Duration::from_secs(120) { return Err("le travail ne finit pas".into()); } std::thread::sleep(Duration::from_millis(16)); self.avance(1)?; } self.avance(2)?; }
-            "sons" => { let k = self.commun.banque().sons.iter().flatten().count(); if k != n(0)? as usize { return Err(format!("{k} sons : {ligne}")); } }
-            // ce que contiennent A et B, et où est le curseur
-            "choix" => { let c = self.commun.banque().choix; if c != [n(0)? as usize, n(1)? as usize] { return Err(format!("{c:?} : {ligne}")); } }
-            "curseur" => { let v = self.commun.p.lit(crate::params::X); if (v - n(0)?).abs() > 0.02 { return Err(format!("{v} : {ligne}")); } }
+            // un son se lit, une boucle s'étire, le plugin se pose : on attend pour de vrai
+            "attends_travail" => { let t = std::time::Instant::now(); while self.b.hote.occupe() || !self.commun.a_jour() { if t.elapsed() > Duration::from_secs(120) { return Err("le travail ne finit pas".into()); } std::thread::sleep(Duration::from_millis(16)); self.avance(1)?; } self.avance(2)?; }
+            "double" => { self.bouge(n(0)?, n(1)?, 1.0)?; for double in [false, true] { self.souris(Souris::Appuie { double }); self.avance(2)?; self.souris(Souris::Lache); self.avance(2)?; } }
+            "molette" => { self.souris(Souris::Molette(n(0)?)); self.avance(1)?; }
+            "piano" => { let k = n(0)? as u8; self.b.entree(Entree::Piano(k, true)); self.avance(6)?; self.b.entree(Entree::Piano(k, false)); }
+            // le tempo et la tonalité du sample, puis ceux qu'on entend
+            "sample" | "voulu" => { let p = self.commun.projet(); let t = if nom == "sample" { (p.bpm_son, crate::son::sample::nom_ton(p.ton, p.mineur)) } else { (p.bpm, p.nom_ton()) }; if (t.0 - n(0)?).abs() > 1.0 || mots.get(1).is_some_and(|m| *m != t.1) { return Err(format!("{t:?} : {ligne}")); } }
+            "chops" => { let k = self.commun.projet().coupes.len(); if k < n(0)? as usize || k > ou(1, n(0)?) as usize { return Err(format!("{k} chops : {ligne}")); } }
+            "style" => { let p = self.commun.projet(); if p.style != n(0)? as usize || p.cases.is_empty() { return Err(format!("{} : {ligne}", p.style)); } }
+            "sonne" => if !self.commun.sonne() { return Err("rien ne joue".into()); },
+            // arrêté pour de bon : le prochain dixième de seconde est tout à zéro
+            "silence" => { self.prise = Some(vec![]); self.avance(6)?; let m = self.prise.take().unwrap_or_default().iter().skip(1600).flatten().fold(0.0f32, |a, v| a.max(v.abs())); if m > 1e-4 || self.commun.sonne() { return Err(format!("on entend encore {m}")); } }
             "capture" => {
                 self.avance(1)?;
                 let ((l, h), i) = (self.b.taille, self.b.vue.gpu.lit(self.cible));

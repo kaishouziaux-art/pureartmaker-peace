@@ -1,11 +1,10 @@
 //! Le plugin VST3. Un seul objet : le son, les réglages et la fenêtre partagent la même mémoire.
 #![allow(non_snake_case)]
-use crate::app::Ecoute;
 use crate::atelier::{Atelier, langue, retient_langue};
 use crate::boucle::{Hote, joue};
 use crate::params::*;
-use crate::son::echantillon::Echantillon;
-use crate::son::banque::Banque;
+use crate::son::projet::Projet;
+use crate::son::sample::Sample;
 use crate::son::{self, Commun, Ev, Moteur};
 use crate::sys;
 use crate::vue::ui::{Etat, Fait};
@@ -48,13 +47,12 @@ impl Partage {
 }
 
 /// L'interface parle au plugin.
-struct Pont { p: Arc<Partage>, a: Atelier, ecoute: Ecoute, hote: bool, /** Le dernier clic sur le piano. */ appui: Option<Instant> }
+struct Pont { p: Arc<Partage>, a: Atelier, /** La dernière fois qu'on a voulu entendre quelque chose. */ appui: Option<Instant> }
 
 impl Hote for Pont {
     fn commun(&self) -> Arc<Commun> { self.p.commun.clone() }
     fn fichier(&mut self, p: PathBuf) { self.a.fichier(p); }
-    fn arrives(&mut self) -> Vec<Arc<Echantillon>> { self.a.arrives() }
-    fn plein(&mut self) { self.a.plein(); }
+    fn arrives(&mut self) -> Vec<Arc<Sample>> { self.a.arrives() }
     fn cherche(&mut self) -> bool { self.a.cherche() }
     fn occupe(&self) -> bool { self.a.occupe() }
     fn fait(&mut self, f: Fait) {
@@ -65,25 +63,21 @@ impl Hote for Pont {
                 if let Fait::Valeur(p, v) = f { c.regle(p, v); }
                 if let Ok(mut a) = self.p.a_dire.lock() { a.push_back(f); }
             }
-            Fait::Ecoute => self.ecoute.change(&c),
             Fait::Langue(fr) => { self.a.etat.fr = fr; self.p.fr.store(fr, Relaxed); retient_langue(fr); if let Ok(mut a) = self.p.a_dire.lock() { a.push_back(f); } }
-            f => { if let Fait::Appuie(..) | Fait::Seul(..) = f { self.appui = Some(Instant::now()); } joue(&c, f) }
+            f => { if let Fait::Appuie(..) | Fait::Coupe(_) | Fait::Joue(1..) = f { self.appui = Some(Instant::now()); } joue(&c, f) }
         }
     }
     fn a_dire(&self) -> bool { self.p.a_dire.lock().is_ok_and(|a| !a.is_empty()) }
     fn etat(&mut self, dt: f32) -> &Etat {
-        let (c, hote) = (&self.p.commun, self.p.commun.hote_joue());
-        // la musique du projet démarre : l'écoute s'efface
-        if hote && !self.hote { self.ecoute.finit(c); }
-        self.hote = hote;
+        let c = &self.p.commun;
         self.a.avance(dt);
-        self.a.etat.joue = self.ecoute.avance(dt, c);
         // on attend un son, mais le plugin n'en fait que si l'hôte l'appelle
-        if c.dort() && (self.a.etat.joue || self.appui.is_some_and(|a| a.elapsed().as_secs() < 4)) { self.a.dit("Your software put the plugin to sleep: play a note to wake it up", "Ton logiciel a endormi le plugin : joue une note pour le réveiller"); }
+        if c.dort() && (self.appui.is_some_and(|a| a.elapsed().as_secs() < 4)) { self.a.dit("Your software put the plugin to sleep: play a note to wake it up", "Ton logiciel a endormi le plugin : joue une note pour le réveiller"); }
         &self.a.etat
     }
 }
-impl Drop for Pont { fn drop(&mut self) { self.ecoute.finit(&self.p.commun); } }
+/// La fenêtre se ferme : plus personne ne pourrait arrêter ce qui joue.
+impl Drop for Pont { fn drop(&mut self) { if !self.p.commun.hote_joue() { self.p.commun.envoie(Ev::Joue(son::ARRET)); } } }
 
 // ------------------------------------------------------------ le plugin
 
@@ -94,7 +88,7 @@ impl Class for Plugin { type Interfaces = (IComponent, IAudioProcessor, IEditCon
 /// Un réglage ou une commande MIDI, tel que l'hôte l'envoie.
 fn commande(id: usize, v: f32) -> Option<Ev> {
     Some(match id {
-        0..INFLEXION => Ev::Reglage(id as u8, v),
+        _ if id < N && garde(id) => Ev::Reglage(id as u8, v),
         INFLEXION => Ev::Inflexion(v * 2.0 - 1.0),
         MOLETTE => Ev::Molette(v),
         PEDALE => Ev::Pedale(v >= 0.5),
@@ -155,7 +149,7 @@ impl IComponentTrait for Plugin {
     unsafe fn setActive(&self, _: TBool) -> tresult { if let Ok(mut m) = self.moteur.lock() { m.0.repart(); } kResultOk }
     unsafe fn setState(&self, flux: *mut IBStream) -> tresult {
         let Some(s) = (unsafe { lit_flux(flux) }) else { return kResultFalse };
-        let Some((e, t)) = Banque::relit(&s, &self.p.commun.p) else { return kResultFalse };
+        let Some((e, t)) = Projet::relit(&s, &self.p.commun.p) else { return kResultFalse };
         self.p.commun.change(|x| *x = e);
         if let (Some((l, h)), Ok(mut t)) = (t, self.p.taille.lock()) { *t = (l.clamp(MINI.0, 7680), h.clamp(MINI.1, 4320)); }
         kResultOk
@@ -163,7 +157,7 @@ impl IComponentTrait for Plugin {
     unsafe fn getState(&self, flux: *mut IBStream) -> tresult {
         let Some(f) = (unsafe { ComRef::from_raw(flux) }) else { return kInvalidArgument };
         let t = self.p.taille.lock().map_or(TAILLE, |t| *t);
-        let s = self.p.commun.banque().range(&self.p.commun.p, t);
+        let s = self.p.commun.projet().range(&self.p.commun.p, t);
         for m in s.chunks(1 << 16) {
             let (mut reste, mut n) = (m, 0);
             while !reste.is_empty() {
@@ -239,7 +233,7 @@ impl IAudioProcessorTrait for Plugin {
                     }
                 }
             }
-            let hote = d.processContext.as_ref().map(|c| son::Hote { joue: c.state & ProcessContext_::StatesAndFlags_::kPlaying as u32 != 0 });
+            let hote = d.processContext.as_ref().map(|c| son::Hote { joue: c.state & ProcessContext_::StatesAndFlags_::kPlaying as u32 != 0, tempo: if c.state & ProcessContext_::StatesAndFlags_::kTempoValid as u32 != 0 { c.tempo } else { 0.0 }, temps: (c.state & ProcessContext_::StatesAndFlags_::kProjectTimeMusicValid as u32 != 0).then_some(c.projectTimeMusic) });
             if canaux.len() < 2 || canaux[..2].iter().any(|c| c.is_null()) { m.rend(&mut [], &mut [], evs, hote); return kResultOk; }
             let (g, r) = (std::slice::from_raw_parts_mut(canaux[0], n), std::slice::from_raw_parts_mut(canaux[1], n));
             m.rend(g, r, evs, hote);
@@ -248,12 +242,12 @@ impl IAudioProcessorTrait for Plugin {
         }
         kResultOk
     }
-    /// Le plugin joue aussi sans qu'on lui envoie de note : Écouter, un doigt sur l'eau. L'hôte ne doit pas l'endormir.
+    /// Le plugin joue aussi sans qu'on lui envoie de note : Lecture, un clic sur un morceau. L'hôte ne doit pas l'endormir.
     unsafe fn getTailSamples(&self) -> u32 { kInfiniteTail }
 }
 
 impl IProcessContextRequirementsTrait for Plugin {
-    unsafe fn getProcessContextRequirements(&self) -> u32 { use IProcessContextRequirements_::Flags_::*; kNeedTransportState as u32 }
+    unsafe fn getProcessContextRequirements(&self) -> u32 { use IProcessContextRequirements_::Flags_::*; (kNeedTransportState | kNeedTempo | kNeedProjectTimeMusic) as u32 }
 }
 
 impl IMidiMappingTrait for Plugin {
@@ -337,7 +331,7 @@ impl IPlugViewTrait for Vitre {
         // la langue a pu changer dans l'app ou dans un autre exemplaire : les noms des réglages suivent
         let (p, fr) = (self.p.clone(), langue());
         if p.fr.swap(fr, Relaxed) != fr && let Ok(mut a) = p.a_dire.lock() { a.push_back(Fait::Langue(fr)); }
-        let pont = Pont { a: Atelier::nouveau(p.commun.clone()), p: p.clone(), ecoute: Ecoute::default(), hote: true, appui: None };
+        let pont = Pont { a: Atelier::nouveau(p.commun.clone()), p: p.clone(), appui: None };
         let (l, h) = self.taille();
         *self.f.borrow_mut() = sys::Fenetre::dans(parent, l, h, pont, Box::new(move || p.parle()));
         if self.f.borrow().is_some() { kResultOk } else { kResultFalse }

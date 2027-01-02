@@ -1,12 +1,12 @@
-//! L'interface : deux sons et leurs ondes, un curseur entre eux, le résultat et ses hertz, un piano. Tout se lit de haut en bas.
+//! L'interface. De haut en bas : le sample, ses morceaux, le style, la boucle. Un clic fait toujours entendre quelque chose, et Stop coupe tout.
 //! Le dessin se fait en points : la fenêtre en a toujours au moins 1500 de large et 900 de haut.
 use super::gpu::{Forme, Gpu};
-use super::onde::{self, Analyse, Atelier, BANDES, BARRES, TOUCHE, hertz, place};
 use super::texte::{Cale, Lettres, Police, largeur};
 use crate::params::*;
-use crate::son::Commun;
-use crate::son::banque::{Banque, PLACES, part_b};
-use crate::son::echantillon::Echantillon;
+use crate::son::projet::{MESURES, PREMIERE, Projet};
+use crate::son::sample::{NOTES, Sample, nom_ton};
+use crate::son::style::{RIEN, STYLES};
+use crate::son::{ARRET, BOUCLE, Commun, ORIGINAL};
 use std::f32::consts::FRAC_PI_2;
 use std::sync::Arc;
 use std::sync::atomic::Ordering::Relaxed;
@@ -19,7 +19,7 @@ pub enum Souris { Bouge, Appuie { double: bool }, Droit, Lache, Molette(f32), So
 
 /// Ce que l'interface demande à l'app ou au plugin.
 #[derive(Clone, PartialEq, Debug)]
-pub enum Fait { Debut(usize), Valeur(usize, f32), Fin(usize), Appuie(u8, f32), Lache(u8), /** Joue A ou B tout seul. */ Seul(u8, u8), Ecoute, Ouvre, Garde, Exporte, Sortie, Langue(bool), Licences, /** Les sons ou le choix ont changé : le projet est à enregistrer. */ Change, Montre, /** L'installeur. */ Installe, Lance, Quitte }
+pub enum Fait { Debut(usize), Valeur(usize, f32), Fin(usize), Appuie(u8, f32), Lache(u8), /** Joue un morceau. */ Coupe(u8), /** Lance la boucle ou l'original, ou arrête tout. */ Joue(u8), Ouvre, /** Écrit la boucle, ou tous les morceaux. */ Exporte, Morceaux, Sortie, Langue(bool), Licences, /** Le projet a changé : il est à enregistrer. */ Change, Montre, /** L'installeur. */ Installe, Lance, Quitte }
 
 /// L'installeur : où il en est.
 #[derive(Clone, Copy, PartialEq, Default, Debug)]
@@ -29,76 +29,67 @@ pub struct Pose { pub etape: Etape, pub retire: bool, pub deja: Option<bool>, pu
 
 /// Ce que l'app ou le plugin dit à l'interface.
 #[derive(Default)]
-pub struct Etat { pub fr: bool, pub joue: bool, pub message: Option<String>, /** Un fichier vient d'être écrit : on peut le montrer. */ pub montre: bool, pub travaille: bool, pub midi: Option<String>, pub sortie: Option<String>, pub pose: Option<Pose>, pub lettres: Vec<char> }
+pub struct Etat { pub fr: bool, pub message: Option<String>, /** Un fichier vient d'être écrit : on peut le montrer. */ pub montre: bool, pub travaille: bool, pub midi: Option<String>, pub sortie: Option<String>, pub pose: Option<Pose>, pub lettres: Vec<char> }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-enum Quoi { Melange, Reglage(usize), Touche(u8), Seul(usize), Liste(usize), Voisin(usize, i8), Note(usize, i8), Case(usize), Jette(usize), Ferme, Ecoute, Ouvre, Garde, Exporte, Langue, Licences, Sortie, Annule, Montre, Installe, Lance, Quitte }
+enum Quoi { Reglage(usize), Chanson, Onde, Coupe(usize), Case(usize), Style(usize), Idee, Bpm, BpmPlus(i8), Ton, TonPlus(i8), Mesures(usize), Pas(usize), /** Ce qu'on a trouvé dans le sample, et de quoi le corriger. */ Trouve, BpmSon(u8), TonSon(u8), Tape, Avance(i8), Suit, Envers, Roule, Octave, Silence, /** Un choix dans la liste ouverte. */ Prend(u16), Ferme, Joue, Original, Ouvre, Exporte, Morceaux, Langue, Licences, Sortie, Montre, Installe, Lance, Quitte }
 
 /// `de` : l'écart entre la souris et la goutte. `long` : la longueur du brin.
-enum Prise { Glisse { p: usize, x0: f32, long: f32, de: f32 }, Note(u8) }
+enum Prise { Glisse { p: usize, x0: f32, long: f32, de: f32 }, Coupe { k: usize, bouge: bool }, Chanson { de: f64, avant: Arc<Projet> }, Bpm { x: f32, v: f32, bouge: bool } }
 
-/// Les ondes des deux sons et du mélange, et les fréquences : ce qu'on voit glisse vers ce qui est vrai.
-#[derive(Default)]
-struct Ondes { sons: [Option<(usize, Vec<f32>)>; 2], vues: [Vec<f32>; 3], bandes: Vec<f32>, atelier: Atelier, analyse: Analyse, petites: Vec<Option<(usize, Vec<f32>)>> }
+#[derive(Clone, Copy, PartialEq)]
+enum Menu { Bpm, Ton, Vrai }
 
 pub struct Ui {
     souris: Option<Point>,
     zones: Vec<(Zone, Quoi)>,
     prise: Option<Prise>,
-    passe: Vec<Arc<Banque>>,
-    futur: Vec<Arc<Banque>>,
-    /// Combien de temps « Annuler » reste proposé.
-    annulable: f32,
+    passe: Vec<Arc<Projet>>,
+    futur: Vec<Arc<Projet>>,
     /// Pixels par point.
     e: f32,
     temps: f32,
-    /// La liste des sons est ouverte pour A (0) ou B (1), et à quel point on la voit.
-    liste: Option<usize>,
-    cote: usize,
-    liste_vue: f32,
-    /// Où ira le prochain son ajouté.
-    prochain: usize,
-    /// Le prochain son est le mélange qu'on garde : il va dans A.
-    pub remelange: bool,
+    menu: Option<Menu>,
+    dernier_menu: Menu,
+    menu_vu: f32,
+    /// Les derniers coups tapés en rythme.
+    tapes: Vec<f32>,
+    /// La case de la boucle qu'on est en train de changer.
+    case: Option<usize>,
     vus: [f32; N],
     tremble: [f32; N],
     chauds: Vec<(Quoi, f32)>,
-    lueurs: [f32; 128],
-    derniere: u8,
-    ondes: Ondes,
+    lueurs: [f32; 64],
+    /// L'onde de la chanson et celle de la partie : ce qu'on voit glisse vers ce qui est vrai.
+    chanson: (usize, Vec<f32>, Vec<f32>),
+    partie: ([u64; 4], Vec<f32>, Vec<f32>),
+    /// La partie choisie, dans la chanson, de 0 à 1.
+    fenetre: [f32; 2],
+    /// La note MIDI de la première lettre du clavier.
     pub octave: u8,
 }
 
 const CLAIR: [f32; 4] = [0.95, 0.97, 0.88, 1.0];
 const MOUSSE: [f32; 4] = [0.76, 0.93, 0.38, 1.0];
-const CIEL: [f32; 4] = [0.52, 0.83, 0.98, 1.0];
-const COULEURS: [[f32; 4]; 2] = [MOUSSE, CIEL];
-/// Hauteur du piano, et de tout ce qui est au-dessus.
-const CLAVIER: f32 = 146.0;
-const REGLAGES: [usize; 4] = [ATTAQUE, RELACHE, REFLET, VOLUME];
-/// Le piano : de do 2 à do 7.
-const GRAVE: u8 = 36;
-const AIGU: u8 = 96;
-fn noire(t: u8) -> bool { matches!(t % 12, 1 | 3 | 6 | 8 | 10) }
-/// Combien de touches blanches avant celle-ci.
-fn rang(t: u8) -> f32 { (t / 12 - GRAVE / 12) as f32 * 7.0 + [0.0, 1.0, 1.0, 2.0, 2.0, 3.0, 4.0, 4.0, 5.0, 5.0, 6.0, 6.0][t as usize % 12] }
+/// Une teinte par morceau : la même sur l'onde et dans la boucle.
+const TEINTES: [[f32; 4]; 6] = [MOUSSE, [0.45, 0.90, 0.72, 1.0], [0.50, 0.80, 0.98, 1.0], [0.72, 0.70, 0.98, 1.0], [0.96, 0.66, 0.78, 1.0], [0.97, 0.80, 0.46, 1.0]];
+fn teinte(k: usize) -> [f32; 4] { TEINTES[k % TEINTES.len()] }
+const REGLAGES: [usize; 5] = [SWING, FILTRE, COULEUR, REFLET, VOLUME];
+const MARGE: f32 = 44.0;
+/// Les hauteurs, de haut en bas.
+const CHANSON: [f32; 2] = [131.0, 177.0];
+const ONDE: [f32; 2] = [252.0, 426.0];
+const CASES: [f32; 2] = [635.0, 715.0];
+const TEMPOS: [u16; 20] = [70, 75, 80, 85, 88, 90, 92, 95, 100, 105, 110, 120, 124, 128, 130, 135, 140, 145, 160, 174];
+const B_ONDE: usize = 360;
+const B_CHANSON: usize = 300;
 
 fn avec(c: [f32; 4], a: f32) -> [f32; 4] { [c[0], c[1], c[2], c[3] * a] }
 fn entre(a: [f32; 4], b: [f32; 4], t: f32) -> [f32; 4] { std::array::from_fn(|k| a[k] + (b[k] - a[k]) * t) }
 fn dans(z: &Zone, p: Point) -> bool { p[0] >= z[0] && p[1] >= z[1] && p[0] <= z[2] && p[1] <= z[3] }
 fn vers(x: &mut f32, but: f32, dt: f32, v: f32) { *x += (but - *x) * (1.0 - (-dt * v).exp()); }
 
-pub fn nom_note(n: f32, fr: bool) -> String {
-    let k = n.round() as i32;
-    let nom = if fr { ["Do", "Do#", "Ré", "Ré#", "Mi", "Fa", "Fa#", "Sol", "Sol#", "La", "La#", "Si"] } else { ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"] }[k.rem_euclid(12) as usize];
-    format!("{nom}{}", k.div_euclid(12) - 1)
-}
-fn en_hertz(f: f32, fr: bool) -> String { let n = f.round() as u32; if n >= 1000 { format!("{}{}{:03} Hz", n / 1000, if fr { ' ' } else { ',' }, n % 1000) } else { format!("{n} Hz") } }
-/// Les sons livrés ont un nom dans chaque langue. Ceux de la personne gardent le leur.
-fn nom(n: &str, fr: bool) -> &str {
-    if fr { return n; }
-    match n { "Harpe" => "Harp", "Verre" => "Glass", "Roseau" => "Reed", "Voix" => "Voice", "Vague" => "Wave", n => n }
-}
+fn dit_bpm(b: f32, fr: bool) -> String { let s = if (b - b.round()).abs() < 0.005 { format!("{b:.0}") } else { format!("{:.2}", b).trim_end_matches('0').to_string() }; if fr { s.replace('.', ",") } else { s } }
 /// Coupe un texte trop long. Tailles en points.
 fn court(p: Police, s: &str, t: f32, max: f32) -> String {
     if largeur(p, t, s) <= max { return s.into(); }
@@ -119,6 +110,8 @@ impl Plume<'_> {
         self.l.ecrit(self.g, &mut self.o, p, t * e, x * e, y * e + (t * e * 0.05).max(1.0), cale, [0.0, 0.03, 0.0, c[3] * 0.6], s);
         self.l.ecrit(self.g, &mut self.o, p, t * e, x * e, y * e, cale, c, s) / e
     }
+    /// Des lettres sombres et nettes, sur un fond clair.
+    fn net(&mut self, t: f32, x: f32, y: f32, s: &str) { let (e, a) = (self.e, self.a); self.l.ecrit(self.g, &mut self.o, Police::Texte, t * e, x * e, y * e, Cale::Gauche, [0.04, 0.10, 0.03, a], s); }
     fn forme(&mut self, genre: f32, r: [f32; 4], angle: f32, b: [f32; 4], c: [f32; 4], d: [f32; 4]) { self.o.push(Forme { r: r.map(|v| v * self.e), a: [angle, genre, 0.0, 0.0], b: avec(b, self.a), c, d }); }
     fn halo(&mut self, x: f32, y: f32, l: f32, h: f32, noir: f32) { self.forme(8.0, [x, y, l, h], 0.0, [0.0, 0.03, 0.015, noir], [1.0, 0.0, 0.0, 0.0], [0.0; 4]); }
     /// Un brin couché, de `x` vers la droite si `long` est positif. Il remonte de `courbe` points vers sa pointe.
@@ -154,47 +147,47 @@ impl Plume<'_> {
         self.forme(1.0, [x + l * 0.5, y - 8.0, l * 0.5 + 1.0, 23.0 + 1.0], 0.0, c, [23.0 * self.e, 0.0, 0.0, 0.0], [0.0; 4]);
         let noir = [0.04, 0.10, 0.03, 1.0];
         match signe { 1 => self.forme(7.0, [x + 31.0, y - 8.0, 9.5, 9.5], 0.0, noir, [0.0; 4], [0.0; 4]), 2 => self.forme(1.0, [x + 31.0, y - 8.0, 7.5, 7.5], 0.0, noir, [2.0 * self.e, 0.0, 0.0, 0.0], [0.0; 4]), _ => {} }
-        let (e, a) = (self.e, self.a);
-        self.l.ecrit(self.g, &mut self.o, Police::Texte, t * e, (x + 22.0 + i) * e, y * e, Cale::Gauche, avec(noir, a), s);
+        self.net(t, x + 22.0 + i, y, s);
         self.zone(q, [x, y - 32.0, x + l, y + 16.0]);
         l
-    }
-    /// Une onde en barres, entre `x0` et `x1`. `lu` : jusqu'où le son est joué, de 0 à 1.
-    #[allow(clippy::too_many_arguments)]
-    fn onde(&mut self, v: &[f32], x0: f32, x1: f32, y: f32, h: f32, lu: Option<f32>, pas: usize, c: impl Fn(f32) -> [f32; 4]) {
-        let n = v.len() / pas;
-        let d = (x1 - x0) / n as f32;
-        for k in 0..n {
-            let (t, f) = ((k as f32 + 0.5) / n as f32, v[k * pas..(k + 1) * pas].iter().cloned().fold(0.0, f32::max));
-            let (x, loin) = (x0 + d * (k as f32 + 0.5), lu.map_or(9.0, |l| t - l));
-            // ce qui est joué s'allume, et la barre qu'on entend brille
-            let vif = if lu.is_none() { 0.92 } else if loin <= 0.0 { 1.0 } else { 0.42 };
-            let la = (-(loin * 60.0) * (loin * 60.0)).exp();
-            self.forme(6.0, [x, y, d * 0.31 + 1.0, h * f * (1.0 + 0.12 * la) + 1.8], 0.0, avec(entre(c(t), [1.0; 4], la * 0.8), vif), [0.0; 4], [0.0; 4]);
-        }
     }
 }
 
 /// Les mots qui expliquent ce qu'on vise.
-fn aide(q: Option<Quoi>, liste: bool, app: bool) -> (&'static str, &'static str) {
+fn aide(q: Option<Quoi>, u: &Ui, app: bool) -> (&'static str, &'static str) {
+    if u.menu.is_some() { return match u.menu { Some(Menu::Ton) => ("The sample moves to this key by the shortest way, its speed stays the same", "Le sample passe dans cette key par le plus court chemin, sa vitesse ne change pas"), Some(Menu::Vrai) => ("If a number is wrong, fix it here: the chops fall back on the beat", "Si un chiffre est faux, corrige-le ici : les chops retombent sur le temps"), _ => ("The sample follows this BPM, its pitch stays the same", "Le sample suit ce BPM, sa hauteur ne change pas") }; }
     match q {
-        Some(Quoi::Melange) => ("Slide the drop: left is sound A, right is sound B, in between is your new sound", "Glisse la goutte : à gauche le son A, à droite le son B, entre les deux ton nouveau son"),
-        Some(Quoi::Reglage(ATTAQUE)) => ("How slowly the sound comes in", "Le temps que le son met à arriver"),
-        Some(Quoi::Reglage(RELACHE)) => ("How long the sound stays after you let go", "Le temps que le son reste quand tu lâches"),
-        Some(Quoi::Reglage(REFLET)) => ("The size of the space around the sound", "L'espace autour du son"),
+        Some(Quoi::Chanson) => ("Drag the window to the part you want to chop", "Glisse la fenêtre sur le passage que tu veux chopper"),
+        Some(Quoi::Coupe(_)) => ("Drag this cut. Right-click removes it", "Glisse cette coupe. Un clic droit l'enlève"),
+        Some(Quoi::Onde) if u.case.is_some() => ("Click the chop to put in the chosen slot", "Clique sur le chop à mettre dans la case choisie"),
+        Some(Quoi::Onde) => ("Click a chop to play it. Double-click adds a cut", "Clique sur un chop pour le jouer. Un double-clic ajoute une coupe"),
+        Some(Quoi::Case(_)) => ("Click to change this slot. Right-click makes it silent", "Clique pour changer cette case. Un clic droit la rend muette"),
+        Some(Quoi::Style(k)) => (STYLES[k].dit[0], STYLES[k].dit[1]),
+        Some(Quoi::Idee) => ("Same style, another order", "Le même style, dans un autre ordre"),
+        Some(Quoi::Bpm | Quoi::BpmPlus(_)) => ("The BPM you want. Drag it, or click for a list", "Le BPM que tu veux. Glisse-le, ou clique pour la liste"),
+        Some(Quoi::Ton | Quoi::TonPlus(_)) => ("The key you want. Click for the list", "La key que tu veux. Clique pour la liste"),
+        Some(Quoi::Trouve) => ("What was found in the sample. Click if it is wrong", "Ce qu'on a trouvé dans le sample. Clique si c'est faux"),
+        Some(Quoi::Suit) => ("Takes the BPM of your project", "Prend le BPM de ton projet"),
+        Some(Quoi::Mesures(_)) => ("How long your loop is", "La longueur de ta boucle"),
+        Some(Quoi::Pas(0)) => ("Cuts on every hit it hears", "Coupe sur chaque frappe entendue"),
+        Some(Quoi::Pas(_)) => ("Cuts at regular steps", "Coupe à intervalles réguliers"),
+        Some(Quoi::Envers) => ("Plays this slot backwards", "Joue cette case à l'envers"),
+        Some(Quoi::Roule) => ("Repeats the chop inside its slot", "Répète le chop dans sa case"),
+        Some(Quoi::Octave) => ("One octave up, one down, or normal", "Une octave plus haut, plus bas, ou normal"),
+        Some(Quoi::Silence) => ("Leaves a hole in the loop", "Laisse un trou dans la boucle"),
+        Some(Quoi::Original) => ("Plays this part of the sample, untouched", "Joue ce passage du sample, sans rien changer"),
+        Some(Quoi::Joue) => ("Space bar: play, and stop everything", "Barre d'espace : lancer, et tout arrêter"),
+        Some(Quoi::Exporte) => ("One WAV that loops, ready to drop in your project", "Un WAV qui tourne en boucle, prêt à poser dans ton projet"),
+        Some(Quoi::Morceaux) => ("Every chop as a WAV, with the loop as a MIDI file", "Chaque chop en WAV, et la boucle en fichier MIDI"),
+        Some(Quoi::Ouvre) => ("MP3, WAV, AIFF, FLAC, M4A or OGG. You can also drop a file on the window", "MP3, WAV, AIFF, FLAC, M4A ou OGG. Tu peux aussi glisser un fichier sur la fenêtre"),
+        Some(Quoi::Reglage(SWING)) => ("Makes the off-beats late, for the groove", "Retarde les contretemps, pour le groove"),
+        Some(Quoi::Reglage(FILTRE)) => ("Left keeps the lows, right keeps the highs", "À gauche on garde les graves, à droite les aigus"),
+        Some(Quoi::Reglage(COULEUR)) => ("How much of the style's sound you hear: tape, grit, warmth", "La dose du son du style : cassette, grain, chaleur"),
+        Some(Quoi::Reglage(REFLET)) => ("The space around the sound", "L'espace autour du son"),
         Some(Quoi::Reglage(_)) => ("How loud it is", "La force du son"),
-        Some(Quoi::Seul(_)) => ("Plays this sound alone", "Joue ce son tout seul"),
-        Some(Quoi::Liste(_)) => ("Pick another sound, or open your own", "Choisis un autre son, ou ouvre le tien"),
-        Some(Quoi::Voisin(..)) => ("Next or previous sound", "Son suivant ou précédent"),
-        Some(Quoi::Note(..)) => ("If it plays out of tune, move its note up or down", "S'il joue faux, monte ou descends sa note"),
-        Some(Quoi::Ecoute) => ("Plays a short tune with your new sound", "Joue un petit air avec ton nouveau son"),
-        Some(Quoi::Exporte) => ("Saves your new sound as a WAV file, on C", "Enregistre ton nouveau son en fichier WAV, sur un do"),
-        Some(Quoi::Garde) => ("Puts your new sound in A, to blend it with another one", "Met ton nouveau son dans A, pour le mélanger avec un autre"),
-        Some(Quoi::Ouvre) => ("WAV or AIFF, up to 20 seconds", "WAV ou AIFF, jusqu'à 20 secondes"),
-        Some(Quoi::Jette(_)) => ("Removes this sound from the project, not from your computer", "Retire ce son du projet, pas de ton ordinateur"),
-        _ if liste => ("Click a sound to hear it and use it", "Clique sur un son pour l'entendre et l'utiliser"),
-        _ if app => ("Play the piano with the mouse, the letters of your keyboard or a MIDI keyboard", "Joue sur le piano avec la souris, les lettres du clavier ou un clavier MIDI"),
-        _ => ("Play the piano, or send notes from your track", "Joue sur le piano, ou envoie des notes depuis ta piste"),
+        _ if u.case.is_some() => ("Now click a chop above to put it in this slot", "Maintenant, clique sur un chop au-dessus pour le mettre dans cette case"),
+        _ if app => ("Drop a sample on the window, pick a BPM and a key, then click a style", "Pose un sample sur la fenêtre, choisis un BPM et une key, puis clique sur un style"),
+        _ => ("Play the chops from MIDI note 36 up. Note 35 plays the whole loop", "Joue les chops à partir de la note MIDI 36. La note 35 joue toute la boucle"),
     }
 }
 
@@ -202,53 +195,71 @@ impl Default for Ui { fn default() -> Ui { Ui::nouvelle() } }
 impl Ui {
     pub fn nouvelle() -> Ui {
         Ui {
-            souris: None, zones: vec![], prise: None, passe: vec![], futur: vec![], annulable: 0.0, e: 1.0, temps: 0.0, liste: None, cote: 0, liste_vue: 0.0, prochain: 0, remelange: false, vus: std::array::from_fn(|i| LISTE[i].origine), tremble: [0.0; N],
-            chauds: vec![], lueurs: [0.0; 128], derniere: TOUCHE, octave: 60, ondes: Ondes { vues: std::array::from_fn(|_| vec![0.0; BARRES]), bandes: vec![0.0; BANDES], petites: vec![None; PLACES], ..Default::default() },
+            souris: None, zones: vec![], prise: None, passe: vec![], futur: vec![], e: 1.0, temps: 0.0, menu: None, dernier_menu: Menu::Bpm, menu_vu: 0.0, tapes: vec![], case: None, vus: std::array::from_fn(|i| LISTE[i].origine), tremble: [0.0; N],
+            chauds: vec![], lueurs: [0.0; 64], chanson: (0, vec![0.0; B_CHANSON], vec![0.0; B_CHANSON]), partie: ([0; 4], vec![0.0; B_ONDE], vec![0.0; B_ONDE]), fenetre: [0.0, 1.0], octave: PREMIERE,
         }
     }
     fn vise(&self, p: Point) -> Option<Quoi> { self.zones.iter().rev().find(|z| dans(&z.0, p)).map(|z| z.1) }
-    fn dessus(&self) -> Option<Quoi> { match self.prise { Some(Prise::Glisse { p: X, .. }) => Some(Quoi::Melange), Some(Prise::Glisse { p, .. }) => Some(Quoi::Reglage(p)), Some(Prise::Note(t)) => Some(Quoi::Touche(t)), None => self.souris.and_then(|p| self.vise(p)) } }
+    fn dessus(&self) -> Option<Quoi> { match &self.prise { Some(Prise::Glisse { p, .. }) => Some(Quoi::Reglage(*p)), Some(Prise::Coupe { k, .. }) => Some(Quoi::Coupe(*k)), Some(Prise::Chanson { .. }) => Some(Quoi::Chanson), Some(Prise::Bpm { .. }) => Some(Quoi::Bpm), None => self.souris.and_then(|p| self.vise(p)) } }
     /// La souris est sur quelque chose qui se prend.
-    pub fn touchable(&self) -> bool { self.dessus().is_some_and(|q| !matches!(q, Quoi::Touche(_))) }
-    /// L'onde montrée est bien celle des réglages du moment.
-    pub fn a_jour(&self) -> bool { self.ondes.atelier.a_jour() }
+    pub fn touchable(&self) -> bool { self.dessus().is_some() }
+    fn zone(&self, q: Quoi) -> Zone { self.zones.iter().rev().find(|z| z.1 == q).map_or([0.0, 0.0, 1.0, 1.0], |z| z.0) }
 
-    /// Change les sons ou le choix, en gardant de quoi revenir.
-    pub fn change(&mut self, c: &Commun, f: impl FnOnce(&mut Banque)) { self.passe.push(c.banque()); if self.passe.len() > 40 { self.passe.remove(0); } self.futur.clear(); c.change(|b| { f(b); b.repare(); }); }
+    fn note(&mut self, c: &Commun) { self.retiens(c.projet()); }
+    fn retiens(&mut self, p: Arc<Projet>) { self.passe.push(p); if self.passe.len() > 60 { self.passe.remove(0); } self.futur.clear(); }
+    /// Change le projet, en gardant de quoi revenir.
+    pub fn change(&mut self, c: &Commun, f: impl FnOnce(&mut Projet)) -> Vec<Fait> { self.note(c); c.change(f); vec![Fait::Change] }
     pub fn annule(&mut self, refait: bool, c: &Commun) -> Vec<Fait> {
         let (de, vers) = if refait { (&mut self.futur, &mut self.passe) } else { (&mut self.passe, &mut self.futur) };
         let Some(e) = de.pop() else { return vec![] };
-        vers.push(c.banque());
-        c.change(|x| *x = Banque { version: x.version, ..(*e).clone() });
-        self.annulable = 0.0;
+        vers.push(c.projet());
+        c.change(|x| *x = (*e).clone());
+        self.case = None;
         vec![Fait::Change]
     }
-    /// Range un son neuf, et le met dans A ou B. Rien : il n'y a plus de place.
-    pub fn pose(&mut self, c: &Commun, son: Arc<Echantillon>) -> Option<Vec<Fait>> {
-        let melange = std::mem::take(&mut self.remelange);
-        let k = c.banque().sons.iter().position(Option::is_none)?;
-        let cote = if melange { 0 } else { self.liste.unwrap_or(self.prochain) };
-        if !melange { self.prochain = 1 - cote; }
-        self.change(c, |e| { e.sons[k] = Some(son); e.choix[cote] = k; });
-        let mut r = vec![Fait::Change];
-        // le mélange est maintenant le son A : le curseur y va, et on entend toujours la même chose
-        if melange { r.extend(Self::regle(X, 0.0)); }
-        Some(r)
+    /// Un sample tout neuf arrive : il prend la place de l'autre.
+    pub fn pose(&mut self, c: &Commun, son: Arc<Sample>) -> Vec<Fait> {
+        (self.menu, self.case, self.octave) = (None, None, PREMIERE);
+        let mut f = vec![Fait::Joue(ARRET)];
+        f.extend(self.change(c, |e| *e = e.avec(son)));
+        f
     }
     pub fn lache_tout(&mut self, c: &Commun) -> Vec<Fait> { let r = self.geste([-1.0; 2], Souris::Lache, c); self.souris = None; r }
-    pub fn echap(&mut self) { self.liste = None; }
+    pub fn echap(&mut self) -> Vec<Fait> { if self.menu.take().is_some() || self.case.take().is_some() { vec![] } else { vec![Fait::Joue(ARRET)] } }
+    /// Le grand bouton : il lance, et il arrête tout ce qui sonne.
+    pub fn espace(&self, c: &Commun) -> Vec<Fait> { vec![Fait::Joue(if c.sonne() { ARRET } else { BOUCLE })] }
+    /// Une touche a joué ce morceau : il va aussi dans la case choisie.
+    pub fn joue(&mut self, c: &Commun, touche: u8) -> Vec<Fait> { if touche < PREMIERE { return vec![]; } self.remplit(c, (touche - PREMIERE) as usize) }
+    fn remplit(&mut self, c: &Commun, k: usize) -> Vec<Fait> {
+        let p = c.projet();
+        match self.case { Some(q) if k < p.coupes.len() && p.cases.get(q).is_some_and(|x| x.coupe as usize != k) => self.change(c, |p| p.cases[q].coupe = k as u8), _ => vec![] }
+    }
 
     /// Un réglage d'un coup.
     fn regle(p: usize, v: f32) -> Vec<Fait> { vec![Fait::Debut(p), Fait::Valeur(p, v), Fait::Fin(p)] }
-    /// Joue un des deux sons, à sa note à lui.
-    fn seul(c: &Commun, cote: usize) -> Vec<Fait> { c.banque().son(cote).map(|s| Fait::Seul(cote as u8, s.note.round().clamp(0.0, 127.0) as u8)).into_iter().collect() }
-    fn choisit(&mut self, c: &Commun, cote: usize, k: usize) -> Vec<Fait> {
-        if c.banque().choix[cote] != k { self.change(c, |b| b.choix[cote] = k); }
-        let mut r = vec![Fait::Change];
-        r.extend(Self::seul(c, cote));
-        r
+    fn bpm(&mut self, c: &Commun, b: f32) -> Vec<Fait> { let b = (b.clamp(40.0, 240.0) * 100.0).round() / 100.0; if c.projet().bpm == b { return vec![]; } self.change(c, |p| (p.bpm, p.suit) = (b, false)) }
+    /// Le tempo du sample était mal trouvé.
+    fn vrai_bpm(&mut self, c: &Commun, b: f32) -> Vec<Fait> {
+        let b = (b * 100.0).round() / 100.0;
+        if !(35.0..=280.0).contains(&b) { return vec![]; }
+        self.change(c, |p| {
+            // s'il jouait à sa vitesse, il y reste
+            if (p.bpm - p.bpm_son).abs() < 0.6 { p.bpm = b.round(); }
+            p.bpm_son = b;
+            p.recoupe();
+        })
     }
-    fn force(&self, t: u8, y: f32) -> f32 { self.zones.iter().rev().find(|z| z.1 == Quoi::Touche(t)).map_or(0.8, |(z, _)| 0.45 + 0.5 * ((y - z[1]) / (z[3] - z[1])).clamp(0.0, 1.0)) }
+    fn style(&mut self, c: &Commun, k: usize, idee: u32) -> Vec<Fait> {
+        self.case = None;
+        let avant = c.projet().style;
+        let mut f = self.change(c, |p| { (p.style, p.idee) = (k, idee); p.reecrit(); });
+        if k != avant { f.extend(Self::regle(SWING, STYLES[k].swing)); }
+        // un style s'entend tout de suite
+        if c.mode.load(Relaxed) != BOUCLE { f.push(Fait::Joue(BOUCLE)); }
+        f
+    }
+    /// L'endroit visé sur l'onde, en temps.
+    fn temps_vise(&self, c: &Commun, x: f32) -> f32 { let z = self.zone(Quoi::Onde); ((x - z[0]) / (z[2] - z[0])).clamp(0.0, 0.9999) * c.projet().longueur() }
 
     pub fn souris(&mut self, x: f32, y: f32, s: Souris, c: &Commun) -> Vec<Fait> {
         let p = [x / self.e, y / self.e];
@@ -260,51 +271,127 @@ impl Ui {
         let vise = self.vise(p);
         match s {
             Souris::Sort => vec![],
-            Souris::Bouge => match self.prise {
-                Some(Prise::Glisse { p: i, x0, long, de }) => vec![Fait::Valeur(i, ((p[0] - de - x0) / long).clamp(0.0, 1.0))],
-                // le doigt glisse d'une touche à l'autre
-                Some(Prise::Note(t)) => match vise { Some(Quoi::Touche(n)) if n != t => { self.prise = Some(Prise::Note(n)); vec![Fait::Lache(t), Fait::Appuie(n, self.force(n, p[1]))] } _ => vec![] },
+            Souris::Bouge => {
+                let b = self.temps_vise(c, p[0]);
+                let zc = self.zone(Quoi::Chanson);
+                match &mut self.prise {
+                    Some(Prise::Glisse { p: i, x0, long, de }) => vec![Fait::Valeur(*i, ((p[0] - *de - *x0) / *long).clamp(0.0, 1.0))],
+                    Some(Prise::Coupe { k, bouge }) => { let k = *k; if !std::mem::replace(bouge, true) { self.note(c); } c.change(|p| p.deplace(k, b)); vec![] }
+                    Some(Prise::Chanson { de, .. }) => { let d = *de; c.change(|q| if let Some(s) = &q.son { let n = s.g.len() as f64; q.debut = ((p[0] - zc[0]) as f64 / (zc[2] - zc[0]) as f64 * n - d).clamp(0.0, (n - q.temps() * q.longueur() as f64).max(0.0)); }); vec![] }
+                    Some(Prise::Bpm { x, v, bouge }) => {
+                        let (d, v) = (p[0] - *x, *v);
+                        if !*bouge && d.abs() <= 4.0 { return vec![]; }
+                        if !std::mem::replace(bouge, true) { self.retiens(c.projet()); }
+                        let b = (v + d * 0.2).round().clamp(40.0, 240.0);
+                        if c.projet().bpm != b { c.change(|p| (p.bpm, p.suit) = (b, false)); }
+                        vec![]
+                    }
+                    None => vec![],
+                }
+            }
+            Souris::Lache => match self.prise.take() {
+                Some(Prise::Glisse { p, .. }) => { self.tremble[p] = 1.0; vec![Fait::Fin(p)] }
+                Some(Prise::Coupe { k, bouge }) => if bouge { c.change(|p| {
+                    // collée à la frappe la plus proche, si elle est vraiment là
+                    if let Some(s) = p.son.clone() { let (t, d) = (p.temps(), p.debut); let b = ((s.colle(d + p.coupes[k] as f64 * t, 0.07) - d) / t) as f32; p.deplace(k, b); }
+                    if p.style == 0 { p.reecrit(); }
+                }); vec![Fait::Change, Fait::Coupe(k as u8)] } else { vec![Fait::Coupe(k as u8)] },
+                Some(Prise::Chanson { avant, .. }) => {
+                    let d = c.projet().debut;
+                    if (d - avant.debut).abs() < 1.0 { return vec![]; }
+                    self.retiens(avant);
+                    self.case = None;
+                    c.change(|p| { p.place(d); p.recoupe(); });
+                    vec![Fait::Change]
+                }
+                Some(Prise::Bpm { bouge, .. }) => if bouge { vec![Fait::Change] } else { (self.menu, self.dernier_menu) = (Some(Menu::Bpm), Menu::Bpm); vec![] },
                 None => vec![],
             },
-            Souris::Lache => match self.prise.take() { Some(Prise::Glisse { p, .. }) => { self.tremble[p] = 1.0; vec![Fait::Fin(p)] } Some(Prise::Note(t)) => vec![Fait::Lache(t)], None => vec![] },
-            Souris::Molette(d) => match vise { Some(Quoi::Melange) => Self::regle(X, (c.p.lit(X) + d * 0.02).clamp(0.0, 1.0)), Some(Quoi::Reglage(i)) => Self::regle(i, (c.p.lit(i) + d * 0.03).clamp(0.0, 1.0)), _ => vec![] },
-            Souris::Droit | Souris::Appuie { double: true } if matches!(vise, Some(Quoi::Melange | Quoi::Reglage(_))) => { let i = if let Some(Quoi::Reglage(i)) = vise { i } else { X }; self.tremble[i] = 1.0; Self::regle(i, LISTE[i].origine) }
-            Souris::Droit => vec![],
-            Souris::Appuie { .. } => {
-                let Some(q) = vise else { return vec![] };
+            Souris::Molette(d) => match vise {
+                Some(Quoi::Reglage(i)) => Self::regle(i, (c.p.lit(i) + d * 0.03).clamp(0.0, 1.0)),
+                Some(Quoi::Bpm | Quoi::BpmPlus(_)) => self.bpm(c, c.projet().bpm.round() + d.signum()),
+                Some(Quoi::Ton | Quoi::TonPlus(_)) => self.change(c, |p| p.demi = (p.demi + d.signum() as i32).clamp(-12, 12)),
+                _ => vec![],
+            },
+            Souris::Droit | Souris::Appuie { double: true } if matches!(vise, Some(Quoi::Reglage(_))) => { let Some(Quoi::Reglage(i)) = vise else { return vec![] }; self.tremble[i] = 1.0; Self::regle(i, if i == SWING { STYLES[c.projet().style].swing } else { LISTE[i].origine }) }
+            Souris::Droit => match vise {
+                Some(Quoi::Coupe(k)) => self.change(c, |p| p.retire(k)),
+                Some(Quoi::Case(k)) => self.change(c, |p| { let (n, x) = (p.coupes.len(), &mut p.cases[k]); x.coupe = if x.coupe == RIEN { (k % n.max(1)) as u8 } else { RIEN }; }),
+                _ => vec![],
+            },
+            Souris::Appuie { double } => {
+                let Some(q) = vise else { self.menu = None; self.case = None; return vec![] };
+                if !matches!(q, Quoi::Onde | Quoi::Coupe(_) | Quoi::Case(_) | Quoi::Envers | Quoi::Roule | Quoi::Octave | Quoi::Silence | Quoi::Joue | Quoi::Reglage(_)) { self.case = None; }
+                let pr = c.projet();
                 match q {
-                    Quoi::Melange | Quoi::Reglage(_) => {
-                        let i = if let Quoi::Reglage(i) = q { i } else { X };
-                        let Some((z, _)) = self.zones.iter().rev().find(|z| z.1 == q) else { return vec![] };
-                        let (x0, x1, prend) = if i == X { (z[0] + 60.0, z[2] - 60.0, 34.0) } else { (z[0] + 22.0, z[2] - 22.0, 22.0) };
-                        let long = x1 - x0;
+                    Quoi::Reglage(i) => {
+                        let z = self.zone(q);
+                        let (x0, long) = (z[0] + 22.0, z[2] - z[0] - 44.0);
                         let ecart = p[0] - (x0 + c.p.lit(i) * long);
                         // sur la goutte, elle ne saute pas ; ailleurs, elle vient sous la souris
-                        let de = if ecart.abs() < prend { ecart } else { 0.0 };
+                        let de = if ecart.abs() < 22.0 { ecart } else { 0.0 };
                         self.prise = Some(Prise::Glisse { p: i, x0, long, de });
                         vec![Fait::Debut(i), Fait::Valeur(i, ((p[0] - de - x0) / long).clamp(0.0, 1.0))]
                     }
-                    Quoi::Touche(t) => { self.prise = Some(Prise::Note(t)); vec![Fait::Appuie(t, self.force(t, p[1]))] }
-                    Quoi::Seul(k) => Self::seul(c, k),
-                    Quoi::Liste(k) => { (self.liste, self.cote) = (Some(k), k); vec![] }
-                    Quoi::Ferme => { self.liste = None; vec![] }
-                    Quoi::Case(k) => self.choisit(c, self.cote, k),
-                    Quoi::Voisin(cote, d) => {
-                        let b = c.banque();
-                        let la: Vec<usize> = (0..PLACES).filter(|k| b.sons[*k].is_some()).collect();
-                        let Some(i) = la.iter().position(|k| *k == b.choix[cote]) else { return vec![] };
-                        self.choisit(c, cote, la[(i as i32 + d as i32).rem_euclid(la.len() as i32) as usize])
+                    Quoi::Chanson => {
+                        let Some(s) = &pr.son else { return vec![Fait::Ouvre] };
+                        let (z, n) = (self.zone(q), s.g.len() as f64);
+                        let (ici, long) = ((p[0] - z[0]) as f64 / (z[2] - z[0]) as f64 * n, pr.temps() * pr.longueur() as f64);
+                        // dans la fenêtre, on la prend où on la touche ; ailleurs, elle vient
+                        let de = if ici >= pr.debut && ici <= pr.debut + long { ici - pr.debut } else { long * 0.5 };
+                        self.prise = Some(Prise::Chanson { de, avant: pr });
+                        self.geste(p, Souris::Bouge, c)
                     }
-                    Quoi::Note(cote, d) => {
-                        let k = c.banque().choix[cote];
-                        self.change(c, |b| if let Some(s) = &mut b.sons[k] { *s = Arc::new(s.a_la_note(s.note + d as f32)); });
-                        // joué au do du milieu, on entend s'il est juste
-                        vec![Fait::Change, Fait::Seul(cote as u8, TOUCHE)]
+                    Quoi::Onde => {
+                        if pr.son.is_none() { return vec![Fait::Ouvre]; }
+                        let b = self.temps_vise(c, p[0]);
+                        let k = pr.coupes.iter().rposition(|x| *x <= b).unwrap_or(0);
+                        if double && self.case.is_none() {
+                            let b = pr.son.as_ref().map_or(b, |s| ((s.colle(pr.debut + b as f64 * pr.temps(), 0.07) - pr.debut) / pr.temps()) as f32);
+                            return self.change(c, |p| { p.ajoute(b); });
+                        }
+                        let mut f = self.remplit(c, k);
+                        // le même une deuxième fois : il se tait
+                        f.push(if f.is_empty() && c.main.load(Relaxed) as usize == k { Fait::Joue(ARRET) } else { Fait::Coupe(k as u8) });
+                        f
                     }
-                    Quoi::Jette(k) => { self.change(c, |b| b.sons[k] = None); self.annulable = 7.0; vec![Fait::Change] }
-                    Quoi::Annule => self.annule(false, c),
-                    Quoi::Ouvre => { if let Some(k) = self.liste { self.prochain = k; } vec![Fait::Ouvre] }
-                    Quoi::Ecoute => vec![Fait::Ecoute], Quoi::Garde => vec![Fait::Garde], Quoi::Exporte => vec![Fait::Exporte], Quoi::Langue => vec![Fait::Langue(true)], Quoi::Licences => vec![Fait::Licences], Quoi::Sortie => vec![Fait::Sortie], Quoi::Montre => vec![Fait::Montre],
+                    Quoi::Coupe(k) => { self.prise = Some(Prise::Coupe { k, bouge: false }); vec![] }
+                    Quoi::Case(k) => { self.case = (self.case != Some(k)).then_some(k); match pr.cases.get(k) { Some(x) if x.coupe != RIEN && c.mode.load(Relaxed) == ARRET && self.case.is_some() => vec![Fait::Coupe(x.coupe)], _ => vec![] } }
+                    Quoi::Envers | Quoi::Roule | Quoi::Octave | Quoi::Silence => {
+                        let Some(k) = self.case.filter(|k| *k < pr.cases.len()) else { return vec![] };
+                        self.change(c, |p| { let (n, x) = (p.coupes.len(), &mut p.cases[k]); match q { Quoi::Envers => x.envers = !x.envers, Quoi::Roule => x.roule = match x.roule { 1 => 2, 2 => 3, 3 => 4, 4 => 8, _ => 1 }, Quoi::Octave => x.haut = match x.haut { 0 => 12, 12 => -12, _ => 0 }, _ => x.coupe = if x.coupe == RIEN { (k % n.max(1)) as u8 } else { RIEN } } })
+                    }
+                    Quoi::Style(k) => self.style(c, k, pr.idee),
+                    Quoi::Idee => { let i = pr.idee.wrapping_add(1); self.style(c, if pr.style == 0 { 1 + i as usize % (STYLES.len() - 1) } else { pr.style }, i) }
+                    Quoi::Bpm => { self.prise = Some(Prise::Bpm { x: p[0], v: c.tempo(&pr), bouge: false }); vec![] }
+                    Quoi::BpmPlus(d) => self.bpm(c, if d > 0 { (c.tempo(&pr) + 0.001).floor() + 1.0 } else { (c.tempo(&pr) - 0.001).ceil() - 1.0 }),
+                    Quoi::Ton => { (self.menu, self.dernier_menu) = (Some(Menu::Ton), Menu::Ton); vec![] }
+                    Quoi::TonPlus(d) => self.change(c, |p| p.demi = (p.demi + d as i32).clamp(-12, 12)),
+                    Quoi::Prend(v) => {
+                        let m = self.menu.take();
+                        match m { Some(Menu::Ton) if v == 99 => self.change(c, |p| p.demi = 0), Some(Menu::Ton) => self.change(c, |p| p.vers((v % 12) as u8, v >= 12)), Some(Menu::Vrai) => vec![], Some(Menu::Bpm) => { let b = if v == 0 { pr.bpm_son } else { v as f32 }; self.bpm(c, b) } None => vec![] }
+                    }
+                    Quoi::Ferme => { self.menu = None; vec![] }
+                    Quoi::Suit => self.change(c, |p| p.suit = !p.suit),
+                    Quoi::Trouve => { self.tapes.clear(); (self.menu, self.dernier_menu) = (Some(Menu::Vrai), Menu::Vrai); vec![] }
+                    Quoi::BpmSon(d) => { let b = pr.bpm_son; self.vrai_bpm(c, match d { 0 => b * 0.5, 1 => b.round() - 1.0, 2 => b - 0.1, 3 => b + 0.1, 4 => b.round() + 1.0, _ => b * 2.0 }) }
+                    Quoi::Tape => {
+                        let t = self.temps;
+                        if self.tapes.last().is_some_and(|x| t - x > 2.2) { self.tapes.clear(); }
+                        self.tapes.push(t);
+                        let n = self.tapes.len();
+                        if n < 4 { return vec![]; }
+                        let b = (60.0 * (n - 1) as f32 / (t - self.tapes[0]).max(0.1)).round();
+                        self.vrai_bpm(c, b)
+                    }
+                    // la tonalité était mal trouvée : la hauteur ne bouge pas, seul son nom change
+                    Quoi::TonSon(v) => self.change(c, |p| (p.ton, p.mineur) = (v % 12, v >= 12)),
+                    Quoi::Avance(d) => self.change(c, |p| if let Some(s) = p.son.clone() { p.debut = (p.debut + p.temps() * 0.25 * d as f64).clamp(0.0, s.g.len() as f64 * 0.98); p.recoupe(); }),
+                    Quoi::Mesures(k) => self.change(c, |p| { p.mesures = MESURES[k]; if p.son.as_ref().is_some_and(|s| p.debut + p.temps() * p.longueur() as f64 > s.g.len() as f64) { let d = p.debut; p.place(d); } p.recoupe(); }),
+                    Quoi::Pas(k) => self.change(c, |p| { p.pas = k; p.recoupe(); }),
+                    Quoi::Joue => self.espace(c),
+                    Quoi::Original => vec![Fait::Joue(if c.mode.load(Relaxed) == ORIGINAL { ARRET } else { ORIGINAL })],
+                    Quoi::Ouvre => vec![Fait::Ouvre], Quoi::Exporte => vec![Fait::Exporte], Quoi::Morceaux => vec![Fait::Morceaux], Quoi::Langue => vec![Fait::Langue(true)], Quoi::Licences => vec![Fait::Licences], Quoi::Sortie => vec![Fait::Sortie], Quoi::Montre => vec![Fait::Montre],
                     Quoi::Installe => vec![Fait::Installe], Quoi::Lance => vec![Fait::Lance], Quoi::Quitte => vec![Fait::Quitte],
                 }
             }
@@ -312,68 +399,44 @@ impl Ui {
     }
 
     /// Fait avancer tout ce qui glisse, avant de dessiner.
-    fn avance(&mut self, c: &Commun, dt: f32) {
+    fn avance(&mut self, c: &Commun, p: &Projet, dt: f32) {
         self.temps += dt;
-        self.annulable = (self.annulable - dt).max(0.0);
         let dessus = self.dessus();
         if let Some(q) = dessus && !self.chauds.iter().any(|x| x.0 == q) { self.chauds.push((q, 0.0)); }
         for (q, v) in &mut self.chauds { vers(v, (Some(*q) == dessus) as u8 as f32, dt, 14.0); }
         self.chauds.retain(|x| x.1 > 0.004 || Some(x.0) == dessus);
         // sous la main, la goutte colle à la souris ; sinon elle glisse
         for i in 0..N { let tenu = matches!(self.prise, Some(Prise::Glisse { p, .. }) if p == i); vers(&mut self.vus[i], c.p.lit(i), dt, if tenu { 45.0 } else { 16.0 }); vers(&mut self.tremble[i], 0.0, dt, 4.0); }
-        vers(&mut self.liste_vue, self.liste.is_some() as u8 as f32, dt, 13.0);
-        for (t, l) in self.lueurs.iter_mut().enumerate() {
-            let tenue = c.touches[t].load(Relaxed) > 0;
-            if tenue && *l < 0.5 { self.derniere = t as u8; }
-            vers(l, tenue as u8 as f32, dt, if tenue { 40.0 } else { 7.0 });
-        }
-        let (o, b) = (&mut self.ondes, c.banque());
-        o.atelier.suit(c);
-        for (cote, s) in o.sons.iter_mut().enumerate() {
-            match b.son(cote) { Some(e) => { let id = Arc::as_ptr(e) as usize; if s.as_ref().is_none_or(|s| s.0 != id) { *s = Some((id, onde::d_un_son(e))); } } None => *s = None }
-        }
-        let vide = vec![0.0; BARRES];
-        let m = o.atelier.la.clone();
-        for k in 0..3 {
-            let but = match k { 2 => m.as_ref().map_or(&vide, |m| &m.barres), k => o.sons[k].as_ref().map_or(&vide, |s| &s.1) };
-            for (i, (v, b)) in o.vues[k].iter_mut().zip(but).enumerate() { vers(v, *b, dt, 15.0 - 6.0 * i as f32 / BARRES as f32); }
-        }
-        let joue = c.joue.load(Relaxed) && c.volume() > 0.003;
-        let but = if joue { o.analyse.direct(c) } else { m.map_or(vec![0.0; BANDES], |m| m.bandes.clone()) };
-        for (v, b) in o.bandes.iter_mut().zip(&but) { vers(v, *b, dt, if *b > *v { 26.0 } else { 9.0 }); }
-        if self.liste_vue > 0.01 { for (p, s) in o.petites.iter_mut().zip(&b.sons) { match s { Some(e) => { let id = Arc::as_ptr(e) as usize; if p.as_ref().is_none_or(|p| p.0 != id) { *p = Some((id, onde::d_un_son(e))); } } None => *p = None } } }
+        vers(&mut self.menu_vu, self.menu.is_some() as u8 as f32, dt, 16.0);
+        if self.case.is_some_and(|k| k >= p.cases.len()) { self.case = None; }
+        let (qui, sonne) = (c.coupe.load(Relaxed) as usize, c.sonne());
+        for (k, l) in self.lueurs.iter_mut().enumerate() { let la = sonne && k == qui; vers(l, la as u8 as f32, dt, if la { 45.0 } else { 9.0 }); }
+        let id = p.son.as_ref().map_or(0, |s| Arc::as_ptr(s) as usize);
+        if self.chanson.0 != id { self.chanson.0 = id; let n = p.son.as_ref().map_or(0.0, |s| s.g.len() as f64 / B_CHANSON as f64); for (k, v) in self.chanson.1.iter_mut().enumerate() { *v = p.son.as_ref().map_or(0.0, |s| s.crete(n * k as f64, n * (k + 1) as f64)); } }
+        let cle = [id as u64, p.debut.to_bits(), p.bpm_son.to_bits() as u64, p.mesures as u64];
+        if self.partie.0 != cle { self.partie.0 = cle; let n = p.temps() * p.longueur() as f64 / B_ONDE as f64; for (k, v) in self.partie.1.iter_mut().enumerate() { *v = p.son.as_ref().map_or(0.0, |s| s.crete(p.debut + n * k as f64, p.debut + n * (k + 1) as f64)).powf(0.8); } }
+        for (but, vu) in [(&self.chanson.1, &mut self.chanson.2), (&self.partie.1, &mut self.partie.2)] { for (v, b) in vu.iter_mut().zip(but) { vers(v, *b, dt, 18.0); } }
+        let n = p.son.as_ref().map_or(1.0, |s| s.g.len() as f64);
+        let but = [(p.debut / n) as f32, ((p.debut + p.temps() * p.longueur() as f64) / n).min(1.0) as f32];
+        let tenu = matches!(self.prise, Some(Prise::Chanson { .. }));
+        for (v, b) in self.fenetre.iter_mut().zip(but) { vers(v, b, dt, if tenu { 50.0 } else { 18.0 }); }
     }
 
     #[allow(clippy::too_many_arguments)]
     pub fn dessine(&mut self, g: &mut dyn Gpu, lettres: &mut Lettres, c: &Commun, etat: &Etat, l: f32, h: f32, dt: f32) -> Vec<Forme> {
         self.e = (h / 900.0).min(l / 1500.0);
-        self.avance(c, dt);
+        let projet = c.projet();
+        self.avance(c, &projet, dt);
         let (vl, vh, fr) = (l / self.e, h / self.e, etat.fr);
-        let t = |en: &'static str, f: &'static str| if fr { f } else { en };
         let chauds = std::mem::take(&mut self.chauds);
         let mut p = Plume { g, l: lettres, o: vec![], zones: vec![], e: self.e, chauds: &chauds, a: 1.0 };
         self.lucioles(&mut p, vl, vh, c.volume().min(1.0));
         if let Some(q) = &etat.pose { self.installeur(&mut p, q, fr, vl, vh); }
         else {
-            let bas = vh - CLAVIER;
-            // s'il y a de la place en plus, tout respire
-            let dy = (bas - 754.0) * 0.5;
-            p.a = 1.0 - self.liste_vue;
-            self.ecran(&mut p, c, etat, vl, dy, (bas - 754.0) * 0.12);
-            p.a = self.liste_vue;
-            if p.a > 0.01 { self.choix(&mut p, c, fr, vl, dy); }
-            p.a = 1.0;
             self.haut(&mut p, etat, vl);
-            // la ligne qui explique, ou qui répond
-            let y = bas - 24.0;
-            let (a, b) = aide(self.dessus(), self.liste.is_some(), !etat.lettres.is_empty());
-            let (m, suite) = if let Some(m) = &etat.message { (m.as_str(), etat.montre.then_some((t("Show it", "Montrer"), Quoi::Montre))) } else if self.annulable > 0.0 { (t("Sound removed", "Son retiré"), Some((t("Undo", "Annuler"), Quoi::Annule))) } else if etat.travaille { (t("One moment…", "Un instant…"), None) } else { (t(a, b), None) };
-            let dit = etat.message.is_some() || suite.is_some();
-            let lo = largeur(Police::Texte, 21.0 * self.e, m) / self.e;
-            let x = vl * 0.5 - if let Some(s) = suite { (largeur(Police::Texte, 21.0 * self.e, s.0) / self.e + 24.0) * 0.5 } else { 0.0 };
-            p.ecrit(Police::Texte, 21.0, x, y, Cale::Centre, if dit { CLAIR } else { avec(CLAIR, 0.74) }, m);
-            if let Some((s, q)) = suite { p.mot(21.0, x + lo * 0.5 + 24.0, y, s, q, 0, false, MOUSSE); }
-            self.clavier(&mut p, etat, vl, vh);
+            // s'il y a de la place en plus, tout respire
+            self.ecran(&mut p, c, &projet, etat, vl, (vh - 900.0) * 0.5);
+            if self.menu_vu > 0.01 { p.a = self.menu_vu; self.liste(&mut p, &projet, c, fr, vl, (vh - 900.0) * 0.5); p.a = 1.0; }
         }
         self.zones = p.zones;
         let o = p.o;
@@ -404,190 +467,287 @@ impl Ui {
         if let Some(m) = &etat.midi { p.ecrit(Police::Texte, 19.0, x, 49.0, Cale::Gauche, avec(CLAIR, 0.66), &court(Police::Texte, m, 19.0, d - x)); }
     }
 
-    /// Une étape : son numéro, puis ce qu'il faut faire.
-    fn etape(p: &mut Plume, x: f32, y: f32, n: &str, s: &str) {
-        let (t, e) = (23.0, p.e);
-        let (a, b) = (largeur(Police::Texte, 27.0 * e, n) / e + 10.0, largeur(Police::Texte, t * e, s) / e);
-        p.ecrit(Police::Texte, 27.0, x - (a + b) * 0.5, y + 1.0, Cale::Gauche, MOUSSE, n);
-        p.ecrit(Police::Texte, t, x - (a + b) * 0.5 + a, y, Cale::Gauche, avec(CLAIR, 0.92), s);
+
+    /// Une étape : son numéro, puis son nom. Rend où elle finit.
+    fn etape(p: &mut Plume, y: f32, n: &str, s: &str) -> f32 {
+        let a = p.ecrit(Police::Texte, 30.0, MARGE, y, Cale::Gauche, MOUSSE, n) + 11.0;
+        MARGE + a + p.ecrit(Police::Texte, 30.0, MARGE + a, y, Cale::Gauche, CLAIR, s)
+    }
+    /// Un petit choix parmi d'autres. Rend sa largeur.
+    fn choix(p: &mut Plume, x: f32, y: f32, s: &str, q: Quoi, oui: bool) -> f32 {
+        let (t, h) = (20.0, p.chaud(q));
+        let l = largeur(Police::Texte, t * p.e, s) / p.e + 24.0;
+        let c = if oui { MOUSSE } else { avec(CLAIR, 0.10 + 0.14 * h) };
+        p.forme(1.0, [x + l * 0.5, y - 7.0, l * 0.5 + 1.0, 17.0], 0.0, c, [16.0 * p.e, 0.0, 0.0, 0.0], [0.0; 4]);
+        if oui { p.net(t, x + 12.0, y, s); } else { p.ecrit(Police::Texte, t, x + 12.0, y, Cale::Gauche, avec(CLAIR, 0.85 + 0.15 * h), s); }
+        p.zone(q, [x - 2.0, y - 27.0, x + l + 2.0, y + 13.0]);
+        l
+    }
+    /// Une valeur entre un moins et un plus.
+    #[allow(clippy::too_many_arguments)]
+    fn valeur(p: &mut Plume, x: f32, y: f32, l: f32, nom: &str, s: &str, sous: &str, q: Quoi, moins: Quoi, plus: Quoi) {
+        let m = x + l * 0.5;
+        p.forme(1.0, [m, y - 9.0, l * 0.5 + 1.0, 25.0], 0.0, avec(CLAIR, 0.09 + 0.08 * p.chaud(q)), [24.0 * p.e, 0.0, 0.0, 0.0], [0.0; 4]);
+        for (q, s, x) in [(moins, "–", x + 23.0), (plus, "+", x + l - 23.0)] { let h = p.chaud(q); p.ecrit(Police::Texte, 31.0, x, y + 1.0, Cale::Centre, entre(avec(CLAIR, 0.8), MOUSSE, h), s); }
+        p.zone(q, [x + 44.0, y - 34.0, x + l - 44.0, y + 16.0]);
+        p.zone(moins, [x, y - 34.0, x + 44.0, y + 16.0]);
+        p.zone(plus, [x + l - 44.0, y - 34.0, x + l, y + 16.0]);
+        let (a, b) = (largeur(Police::Texte, 34.0 * p.e, s) / p.e, largeur(Police::Texte, 19.0 * p.e, sous) / p.e);
+        let d = m - (a + 8.0 + b) * 0.5;
+        p.ecrit(Police::Texte, 34.0, d, y + 2.0, Cale::Gauche, CLAIR, s);
+        p.ecrit(Police::Texte, 19.0, d + a + 8.0, y + 1.0, Cale::Gauche, avec(CLAIR, 0.66), sous);
+        p.ecrit(Police::Texte, 20.0, x - 10.0, y - 1.0, Cale::Droite, avec(CLAIR, 0.8), nom);
     }
 
-    fn ecran(&self, p: &mut Plume, c: &Commun, etat: &Etat, vl: f32, dy: f32, air: f32) {
+    fn ecran(&self, p: &mut Plume, c: &Commun, pr: &Projet, etat: &Etat, vl: f32, dy: f32) {
         let fr = etat.fr;
         let t = |en: &'static str, f: &'static str| if fr { f } else { en };
-        let (g, d, m) = (44.0, vl - 44.0, vl * 0.5);
-        let (b, joue, lu, qui) = (c.banque(), c.joue.load(Relaxed), c.lecture(), c.qui.load(Relaxed));
-        let (part, x) = (part_b(c.p.lit(X)), self.vus[X]);
-        let couleur = entre(MOUSSE, CIEL, x);
-        let vide = b.sons.iter().all(Option::is_none);
+        let (g, d) = (MARGE, vl - MARGE);
+        let (mode, qui, sonne) = (c.mode.load(Relaxed), c.coupe.load(Relaxed), c.sonne());
+        let long = pr.longueur();
 
-        // 1 : les deux sons
-        let y = 104.0 + dy - air * 2.0;
-        Self::etape(p, m, y, "1", t("Pick two sounds", "Choisis deux sons"));
-        for cote in 0..2 {
-            let (x0, x1) = if cote == 0 { (g, m - 50.0) } else { (m + 50.0, d) };
-            let (k, yt) = (COULEURS[cote], y + 40.0);
-            p.halo((x0 + x1) * 0.5, y + 90.0, (x1 - x0) * 0.62, 130.0, 0.34);
-            let bout = x1 - p.mot(23.0, x1, yt, t("Listen", "Écouter"), Quoi::Seul(cote), 1, true, CLAIR) - 32.0;
-            let bout = bout - p.mot(23.0, bout, yt, t("Change", "Changer"), Quoi::Liste(cote), 0, true, CLAIR) - 32.0;
-            let la = x0 + p.ecrit(Police::Texte, 40.0, x0, yt, Cale::Gauche, k, if cote == 0 { "A" } else { "B" }) + 16.0;
-            for (i, s) in [(0, -1i8), (1, 1)] {
-                let (q, x) = (Quoi::Voisin(cote, s), la + 9.0 + 28.0 * i as f32);
-                p.forme(7.0, [x, yt - 12.0, 9.5, 9.5], if s < 0 { std::f32::consts::PI } else { 0.0 }, avec(k, 0.62 + 0.38 * p.chaud(q)), [0.0; 4], [0.0; 4]);
-                p.zone(q, [x - 14.0, yt - 32.0, x + 14.0, yt + 10.0]);
+        // 1 : le sample
+        let y = 110.0 + dy;
+        p.halo(vl * 0.5, 300.0 + dy, vl * 0.62, 280.0, 0.42);
+        let mut x = Self::etape(p, y, "1", "Sample") + 24.0;
+        let mut xd = d - p.bouton(d, y, t("Open a sample", "Ouvrir un sample"), Quoi::Ouvre, 0, true) - 26.0;
+        if let Some(s) = &pr.son {
+            xd -= p.mot(22.0, xd, y, if mode == ORIGINAL { t("Stop", "Arrêter") } else { t("Hear the original", "Écouter l'original") }, Quoi::Original, if mode == ORIGINAL { 2 } else { 1 }, true, CLAIR) + 34.0;
+            // ce qu'on a trouvé, et de quoi le corriger
+            let trouve = format!("{} BPM   {}", dit_bpm(pr.bpm_son, fr), nom_ton(pr.ton, pr.mineur));
+            let lt = largeur(Police::Texte, 20.0 * p.e, &trouve) / p.e + 48.0;
+            let n = court(Police::Texte, &s.nom, 26.0, xd - x - lt - 20.0);
+            x += p.ecrit(Police::Texte, 26.0, x, y, Cale::Gauche, CLAIR, &n) + 20.0;
+            Self::choix(p, x, y - 1.0, &trouve, Quoi::Trouve, false);
+        }
+        let [a, b] = CHANSON.map(|v| v + dy);
+        let m = (a + b) * 0.5;
+        p.forme(1.0, [vl * 0.5, m, (d - g) * 0.5 + 9.0, (b - a) * 0.5 + 1.0], 0.0, avec(CLAIR, 0.05 + 0.04 * p.chaud(Quoi::Chanson)), [10.0 * p.e, 0.0, 0.0, 0.0], [0.0; 4]);
+        p.zone(Quoi::Chanson, [g, a, d, b]);
+        if pr.son.is_some() {
+            let [f0, f1] = self.fenetre.map(|v| g + (d - g) * v);
+            let f1 = f1.max(f0 + 8.0);
+            p.forme(1.0, [(f0 + f1) * 0.5, m, (f1 - f0) * 0.5 + 3.0, (b - a) * 0.5 + 1.0], 0.0, avec(MOUSSE, 0.17 + 0.08 * p.chaud(Quoi::Chanson)), [9.0 * p.e, 0.0, 0.0, 0.0], [0.0; 4]);
+            p.forme(1.0, [(f0 + f1) * 0.5, m, (f1 - f0) * 0.5 + 3.0, (b - a) * 0.5 + 1.0], 0.0, avec(MOUSSE, 0.85), [9.0 * p.e, 2.0 * p.e, 0.0, 0.0], [0.0; 4]);
+            let w = (d - g) / B_CHANSON as f32;
+            for (k, v) in self.chanson.2.iter().enumerate() { let x = g + w * (k as f32 + 0.5); let la = x >= f0 && x <= f1; p.forme(6.0, [x, m, w * 0.30 + 1.0, v.min(1.0) * 19.0 + 1.6], 0.0, if la { avec(MOUSSE, 0.95) } else { avec(CLAIR, 0.34) }, [0.0; 4], [0.0; 4]); }
+        }
+
+        // 2 : les morceaux, et ce qu'on en fait
+        let y = 222.0 + dy;
+        let x = Self::etape(p, y, "2", t("Chops", "Chops")) + 86.0;
+        let bpm = c.tempo(pr);
+        Self::valeur(p, x, y, 214.0, "", &dit_bpm(bpm, fr), "BPM", Quoi::Bpm, Quoi::BpmPlus(-1), Quoi::BpmPlus(1));
+        p.ecrit(Police::Texte, 20.0, x - 12.0, y - 1.0, Cale::Droite, avec(CLAIR, 0.8), "Tempo");
+        let demi = if pr.demi == 0 { t("as is", "d'origine").to_string() } else { format!("{:+}", pr.demi).replace('-', "–") };
+        let xk = x + 214.0 + 66.0;
+        Self::valeur(p, xk, y, 224.0, "Key", &pr.nom_ton(), &demi, Quoi::Ton, Quoi::TonPlus(-1), Quoi::TonPlus(1));
+        // à droite : la longueur, et où couper
+        let mut x = d;
+        let larg = |p: &Plume, s: &str| largeur(Police::Texte, 20.0 * p.e, s) / p.e + 24.0;
+        for (k, s) in [t("Hits", "Frappes"), "½", "1", "2", "4"].into_iter().enumerate().rev() { let l = larg(p, s); x -= l; Self::choix(p, x, y, s, Quoi::Pas(k), pr.pas == k); x -= 6.0; }
+        x -= 6.0 + p.ecrit(Police::Texte, 20.0, x - 6.0, y, Cale::Droite, avec(CLAIR, 0.8), t("Cut every (beats)", "Couper tous les (temps)")) + 30.0;
+        if c.hote_tempo().is_some() { let s = t("Project BPM", "BPM du projet"); let l = larg(p, s); if x - l > xk + 400.0 { x -= l; Self::choix(p, x, y, s, Quoi::Suit, pr.suit); x -= 30.0; } }
+        for (k, n) in MESURES.iter().enumerate().rev() { let s = n.to_string(); let l = larg(p, &s); x -= l; Self::choix(p, x, y, &s, Quoi::Mesures(k), pr.mesures == *n); x -= 6.0; }
+        p.ecrit(Police::Texte, 20.0, x - 6.0, y, Cale::Droite, avec(CLAIR, 0.8), t("Bars", "Mesures"));
+
+        let [a, b] = ONDE.map(|v| v + dy);
+        let m = (a + b) * 0.5;
+        p.zone(Quoi::Onde, [g, a, d, b + 36.0]);
+        let px = |b: f32| g + (d - g) * b / long;
+        let vise = self.souris.filter(|q| self.vise(*q) == Some(Quoi::Onde)).map(|q| (q[0] - g) / (d - g) * long);
+        let n = pr.coupes.len();
+        if pr.son.is_none() {
+            p.forme(1.0, [vl * 0.5, m, (d - g) * 0.5, (b - a) * 0.5], 0.0, avec(MOUSSE, 0.5), [18.0 * p.e, 2.0 * p.e, 0.0, 0.0], [0.0; 4]);
+            p.ecrit(Police::Texte, 38.0, vl * 0.5, m + 2.0, Cale::Centre, CLAIR, t("Drop a sample here", "Pose un sample ici"));
+            p.ecrit(Police::Texte, 21.0, vl * 0.5, m + 36.0, Cale::Centre, avec(CLAIR, 0.7), t("MP3, WAV, AIFF, FLAC, M4A or OGG", "MP3, WAV, AIFF, FLAC, M4A ou OGG"));
+        }
+        for (k, de) in pr.coupes.iter().enumerate() {
+            let (x0, x1) = (px(*de), px(pr.fin(k)));
+            let (tc, l) = (teinte(k), self.lueurs[k.min(63)]);
+            let sous = vise.is_some_and(|v| v >= *de && v < pr.fin(k));
+            p.forme(1.0, [(x0 + x1) * 0.5, m, (x1 - x0) * 0.5 - 0.5, (b - a) * 0.5], 0.0, avec(tc, 0.10 + 0.08 * sous as u8 as f32 + 0.24 * l), [8.0 * p.e, 0.0, 0.0, 0.0], [0.0; 4]);
+        }
+        if n > 0 {
+            let (w, mut k) = ((d - g) / B_ONDE as f32, 0);
+            for (i, v) in self.partie.2.iter().enumerate() {
+                let x = g + w * (i as f32 + 0.5);
+                while k + 1 < n && px(pr.coupes[k + 1]) <= x { k += 1; }
+                let l = self.lueurs[k.min(63)];
+                p.forme(6.0, [x, m, w * 0.30 + 1.0, v.min(1.0) * (b - a) * 0.44 + 1.6], 0.0, avec(entre(teinte(k), [1.0; 4], l * 0.35), 0.85 + 0.15 * l), [0.0; 4], [0.0; 4]);
             }
-            let la = la + 62.0;
-            let Some(s) = b.son(cote) else { p.ecrit(Police::Texte, 30.0, la, yt, Cale::Gauche, avec(CLAIR, 0.7), t("No sound", "Aucun son")); continue };
-            // la note du son, et de quoi la corriger
-            let note = if s.souffle { t("no note", "sans note").to_string() } else { format!("{}   {}", nom_note(s.note, fr), en_hertz(hertz(s.note), fr)) };
-            let ln = largeur(Police::Texte, 19.0 * p.e, &note) / p.e + if s.souffle { 0.0 } else { 66.0 };
-            let n = court(Police::Texte, nom(&s.nom, fr), 34.0, bout - la - ln - 24.0);
-            let l = p.ecrit(Police::Texte, 34.0, la, yt, Cale::Gauche, CLAIR, &n);
-            let xn = la + l + 20.0;
-            let ln = p.ecrit(Police::Texte, 19.0, xn, yt - 1.0, Cale::Gauche, avec(CLAIR, 0.70), &note);
-            if !s.souffle { for (i, (q, s)) in [(Quoi::Note(cote, -1), "–"), (Quoi::Note(cote, 1), "+")].into_iter().enumerate() {
-                let x = xn + ln + 22.0 + 27.0 * i as f32;
-                p.ecrit(Police::Texte, 24.0, x, yt, Cale::Centre, avec(entre(CLAIR, k, p.chaud(q)), 0.62 + 0.38 * p.chaud(q)), s);
-                p.zone(q, [x - 13.0, yt - 24.0, x + 13.0, yt + 10.0]);
-            } }
-            // moins on l'entend, plus son onde s'efface
-            let w = if cote == 0 { 1.0 - part } else { part };
-            let tete = (joue && (qui == cote as u8 + 1 || (qui == 0 && w > 0.01))).then(|| { let a = ((s.attaque - s.debut) / (s.fin - s.debut)) as f32; if lu < 1.0 { lu * a } else { a + (lu - 1.0) * (1.0 - a) } });
-            p.onde(&self.ondes.vues[cote], x0, x1, y + 108.0, 50.0 + air, tete, 1, |_| avec(k, 0.50 + 0.50 * w.sqrt()));
-            p.zone(Quoi::Seul(cote), [x0, y + 62.0, x1, y + 160.0]);
         }
-
-        // 2 : le curseur, deux brins qui se rejoignent
-        let y = 304.0 + dy - air;
-        Self::etape(p, m, y, "2", t("Slide the drop to blend them", "Glisse la goutte pour les mélanger"));
-        let yb = y + 64.0;
-        let (x0, long) = (m - 430.0, 860.0);
-        let q = p.chaud(Quoi::Melange);
-        p.halo(m, yb - 6.0, 660.0, 60.0, 0.30);
-        let bout = 0.56;
-        p.brin(x0 - 46.0, yb, long * bout + 46.0, 15.0, 8.0, 1.0, q, MOUSSE, 0.0);
-        p.brin(x0 + long + 46.0, yb, -(long * bout + 46.0), 15.0, 8.0, 1.0, q, CIEL, 0.0);
-        let pc = (part * 100.0).round();
-        let ecrit = |p: &mut Plume, cote: usize, n: f32| {
-            let (k, s) = (COULEURS[cote], if cote == 0 { -1.0 } else { 1.0 });
-            let (x, cale) = (m + s * 500.0, if cote == 0 { Cale::Droite } else { Cale::Gauche });
-            let nom = b.son(cote).map_or(String::new(), |e| court(Police::Texte, nom(&e.nom, fr), 21.0, m - 500.0 - 130.0));
-            let l = p.ecrit(Police::Texte, 32.0, x, yb + 9.0, cale, avec(k, 0.6 + 0.4 * n / 100.0), &format!("{n:.0} %"));
-            p.ecrit(Police::Texte, 21.0, x + s * (l + 14.0), yb + 7.0, cale, avec(CLAIR, 0.85), &nom);
-        };
-        ecrit(p, 0, 100.0 - pc);
-        ecrit(p, 1, pc);
-        let h = (x.min(1.0 - x) * long + 46.0) / (long * bout + 46.0);
-        p.goutte(x0 + x * long, yb - 15.0 * h * h, 27.0 + 3.0 * q, q, self.tremble[X], couleur);
-        p.zone(Quoi::Melange, [x0 - 60.0, yb - 44.0, x0 + long + 60.0, yb + 36.0]);
-
-        // 3 : le résultat
-        let y = 446.0 + dy + air;
-        let r = &self.ondes;
-        p.halo(m, y + 80.0, m * 1.05, 190.0, 0.40);
-        let l = p.ecrit(Police::Texte, 27.0, g, y + 1.0, Cale::Gauche, MOUSSE, "3") + 12.0;
-        p.ecrit(Police::Texte, 34.0, g + l, y, Cale::Gauche, CLAIR, t("Your new sound", "Ton nouveau son"));
-        let mut xb = d;
-        xb -= p.bouton(xb, y, t("Save as WAV", "Enregistrer en WAV"), Quoi::Exporte, 0, true) + 14.0;
-        xb -= p.bouton(xb, y, if etat.joue { t("Stop", "Arrêter") } else { t("Listen", "Écouter") }, Quoi::Ecoute, if etat.joue { 2 } else { 1 }, true) + 30.0;
-        p.mot(23.0, xb, y, t("Blend it again", "Le mélanger encore"), Quoi::Garde, 0, true, CLAIR);
-        let (xs, yo, ho) = (vl * 0.64, y + 88.0, 56.0 + air);
-        let (ox1, y2) = (xs - 56.0, yo + ho + 26.0);
-        if let Some(a) = r.atelier.la.as_ref() {
-            let tete = (joue && qui == 0).then(|| { let [a0, s0] = a.durees; (if lu < 1.0 { lu * a0 } else { a0 + (lu - 1.0) * s0 }) / a.duree });
-            p.onde(&r.vues[2], g, ox1, yo, ho, tete, 1, |k| entre(couleur, CLAIR, 0.25 + 0.15 * k));
-            // les secondes
-            let pas = [0.25, 0.5, 1.0, 2.0, 5.0].into_iter().find(|p| a.duree / p < 7.0).unwrap_or(10.0);
-            for k in 0..=(a.duree / pas) as usize {
-                let (s, x) = (k as f32 * pas, g + (ox1 - g) * k as f32 * pas / a.duree);
-                let s = format!("{} s", if fr { s.to_string().replace('.', ",") } else { s.to_string() });
-                if x < ox1 - 20.0 { p.ecrit(Police::Texte, 18.0, x, y2, if k == 0 { Cale::Gauche } else { Cale::Centre }, avec(CLAIR, 0.70), &s); }
+        for (k, de) in pr.coupes.iter().enumerate() {
+            let (x0, x1, tc) = (px(*de), px(pr.fin(k)), teinte(k));
+            if k > 0 {
+                let q = Quoi::Coupe(k);
+                let h = p.chaud(q);
+                p.forme(1.0, [x0, m, 1.9 + 1.2 * h, (b - a) * 0.5 + 4.0], 0.0, avec(CLAIR, 0.55 + 0.45 * h), [0.0; 4], [0.0; 4]);
+                p.goutte(x0, a - 2.0, 6.5 + 2.5 * h, h, 0.0, tc);
+                p.zone(q, [x0 - 7.0, a - 14.0, x0 + 7.0, b]);
             }
-        } else if vide { p.ecrit(Police::Texte, 24.0, (g + ox1) * 0.5, yo + 8.0, Cale::Centre, avec(CLAIR, 0.8), t("Press Change above to add a sound", "Appuie sur Changer, au-dessus, pour ajouter un son")); }
-        // les fréquences, du grave à l'aigu, et la note qu'on joue
-        let (base, hs, ls) = (yo + ho, 2.0 * ho - 20.0, d - xs);
-        let w = ls / BANDES as f32;
-        p.forme(1.0, [xs + ls * 0.5, base + 2.0, ls * 0.5 + 1.0, 1.7], 0.0, avec(CLAIR, 0.30), [0.0; 4], [0.0; 4]);
-        for (k, v) in r.bandes.iter().enumerate() {
-            let h = hs * v * v.sqrt();
-            if h > 0.6 { p.forme(6.0, [xs + w * (k as f32 + 0.5), base - h * 0.5, w * 0.34 + 1.0, h * 0.5 + 1.0], 0.0, entre(couleur, CLAIR, 0.25), [0.0; 4], [0.0; 4]); }
+            // son numéro, et la touche qui le joue
+            let note = PREMIERE as usize + k;
+            let touche = note.checked_sub(self.octave as usize).and_then(|i| etat.lettres.get(i)).filter(|c| **c != ' ');
+            let (xm, place) = ((x0 + x1) * 0.5, x1 - x0);
+            let num = (k + 1).to_string();
+            if place > 46.0 && let Some(c) = touche {
+                p.ecrit(Police::Texte, 20.0, xm - 9.0, b + 24.0, Cale::Droite, tc, &num);
+                p.forme(1.0, [xm + 8.0, b + 17.0, 12.0, 12.0], 0.0, avec(CLAIR, 0.16), [5.0 * p.e, 0.0, 0.0, 0.0], [0.0; 4]);
+                p.ecrit(Police::Texte, 17.0, xm + 8.0, b + 23.0, Cale::Centre, CLAIR, &c.to_string());
+            } else if place > 20.0 { p.ecrit(Police::Texte, if place > 30.0 { 20.0 } else { 15.0 }, xm, b + 24.0, Cale::Centre, tc, &num); }
         }
-        let note = self.derniere as f32;
-        let f = hertz(note);
-        let xf = (xs + ls * place(f)).clamp(xs, d);
-        if !vide && place(f) >= 0.0 {
-            p.forme(1.0, [xf, base - hs * 0.5 - 6.0, 1.9, hs * 0.5 + 8.0], 0.0, avec(CLAIR, 0.5), [0.0; 4], [0.0; 4]);
-            let s = format!("{}  {}", nom_note(note, fr), en_hertz(f, fr));
-            let lo = largeur(Police::Texte, 24.0 * p.e, &s) / p.e;
-            // à droite du trait, là où il y a le plus de place
-            p.ecrit(Police::Texte, 24.0, (xf + 10.0).min(d - lo), base - hs - 1.0, Cale::Gauche, CLAIR, &s);
-        }
-        for f in [100.0, 300.0, 1000.0, 3000.0, 10_000.0] { p.ecrit(Police::Texte, 18.0, xs + ls * place(f), y2, Cale::Centre, avec(CLAIR, 0.70), &en_hertz(f, fr)); }
-        p.ecrit(Police::Texte, 18.0, xs - 12.0, base + 3.0, Cale::Droite, avec(CLAIR, 0.70), t("Low", "Grave"));
+        // où on en est
+        if sonne && (qui != 255 || mode == ORIGINAL) { let x = px(c.lecture().clamp(0.0, long)); p.forme(1.0, [x, m, 2.2, (b - a) * 0.5 + 3.0], 0.0, [1.0; 4], [0.0; 4], [0.0; 4]); }
 
-        // les quatre réglages, des brins couchés
-        let y = 668.0 + dy + air * 2.0;
-        let pas = (d - g) / 4.0;
+        // 3 : le style
+        let y = 512.0 + dy;
+        p.halo(vl * 0.5, 620.0 + dy, vl * 0.62, 260.0, 0.34);
+        Self::etape(p, y, "3", "Style");
+        p.mot(23.0, d, y, t("Another idea", "Une autre idée"), Quoi::Idee, 0, true, MOUSSE);
+        let pas = (d - g + 8.0) / STYLES.len() as f32;
+        for (k, s) in STYLES.iter().enumerate() {
+            let (x, q, oui) = (g + pas * k as f32, Quoi::Style(k), pr.style == k);
+            let (h, l) = (p.chaud(q), pas - 8.0);
+            let y = y + 46.0;
+            p.forme(1.0, [x + l * 0.5, y - 7.5, l * 0.5 + 1.0, 21.0], 0.0, if oui { MOUSSE } else { avec(CLAIR, 0.10 + 0.14 * h) }, [13.0 * p.e, 0.0, 0.0, 0.0], [0.0; 4]);
+            let nom = if fr { s.fr } else { s.en };
+            let lo = largeur(Police::Texte, 22.0 * p.e, nom) / p.e;
+            if oui { p.net(22.0, x + (l - lo) * 0.5, y, nom); } else { p.ecrit(Police::Texte, 22.0, x + l * 0.5, y, Cale::Centre, avec(CLAIR, 0.9), nom); }
+            p.zone(q, [x - 4.0, y - 30.0, x + l + 4.0, y + 15.0]);
+        }
+
+        // 4 : la boucle
+        let y = 612.0 + dy;
+        let x = Self::etape(p, y, "4", t("Your loop", "Ta boucle")) + 36.0;
+        let xd = d - p.bouton(d, y, t("Save the loop", "Enregistrer la boucle"), Quoi::Exporte, 0, true) - 28.0;
+        p.mot(22.0, xd, y, t("Save the chops", "Enregistrer les chops"), Quoi::Morceaux, 0, true, CLAIR);
+        if let Some(k) = self.case && let Some(q) = pr.cases.get(k) {
+            let mut x = x + p.ecrit(Police::Texte, 21.0, x, y, Cale::Gauche, avec(CLAIR, 0.8), &format!("{} {}", t("Slot", "Case"), k + 1)) + 16.0;
+            let roule = format!("{}{}", t("Roll", "Rouler"), if q.roule > 1 { format!(" ×{}", q.roule) } else { String::new() });
+            let octave = format!("{}{}", "Octave", match q.haut { 0 => "", 1.. => " +1", _ => " –1" });
+            for (q, s, oui) in [(Quoi::Envers, t("Reverse", "À l'envers"), q.envers), (Quoi::Roule, roule.as_str(), q.roule > 1), (Quoi::Octave, octave.as_str(), q.haut != 0), (Quoi::Silence, t("Silence", "Silence"), q.coupe == RIEN)] { x += Self::choix(p, x, y, s, q, oui) + 7.0; }
+        }
+        let [a, b] = CASES.map(|v| v + dy);
+        let (m, pas) = ((a + b) * 0.5, pr.mesures as f32 * 16.0);
+        let ici = c.ici() * 4.0;
+        for (k, q) in pr.cases.iter().enumerate() {
+            let (x0, x1) = (g + (d - g) * q.de as f32 / pas, g + (d - g) * (q.de + q.long) as f32 / pas);
+            let (z, h, choisie) = (Quoi::Case(k), p.chaud(Quoi::Case(k)), self.case == Some(k));
+            let (muet, la) = (q.coupe == RIEN, mode == BOUCLE && ici >= q.de as f32 && ici < (q.de + q.long) as f32);
+            let tc = if muet { avec(CLAIR, 0.35) } else { teinte(q.coupe as usize) };
+            let (xm, l) = ((x0 + x1) * 0.5, (x1 - x0) * 0.5 - 1.5);
+            p.forme(1.0, [xm, m, l + 1.0, (b - a) * 0.5], 0.0, avec(tc, if muet { 0.10 } else if la { 0.52 } else { 0.22 + 0.12 * h }), [8.0 * p.e, 0.0, 0.0, 0.0], [0.0; 4]);
+            if choisie { p.forme(1.0, [xm, m, l + 2.0, (b - a) * 0.5 + 1.0], 0.0, CLAIR, [8.0 * p.e, 2.2 * p.e, 0.0, 0.0], [0.0; 4]); }
+            p.zone(z, [x0, a, x1, b]);
+            if muet { continue; }
+            // la forme du morceau, dans le sens où on l'entend
+            if let Some(de) = pr.coupes.get(q.coupe as usize) {
+                let nb = ((l * 2.0 - 10.0) / 6.0).floor().max(0.0) as usize;
+                let part = q.long as f32 / 4.0 / q.roule.max(1) as f32;
+                for i in 0..nb {
+                    let f = (i as f32 + 0.5) / nb as f32 * q.roule.max(1) as f32;
+                    let f = if q.envers { 1.0 - f.fract() } else { f.fract() };
+                    let v = self.partie.2[(((de + f * part) / long * B_ONDE as f32) as usize).min(B_ONDE - 1)].min(1.0);
+                    p.forme(6.0, [xm - l + 5.0 + 6.0 * (i as f32 + 0.5), m + 9.0, 2.2, v * 21.0 + 1.4], 0.0, avec(entre(tc, [1.0; 4], la as u8 as f32 * 0.4), 0.9), [0.0; 4], [0.0; 4]);
+                }
+            }
+            let mut s = (q.coupe as usize + 1).to_string();
+            if q.haut != 0 && l > 22.0 { s += if q.haut > 0 { " ↑" } else { " ↓" }; }
+            if q.roule > 1 && l > 22.0 { s += &format!(" ×{}", q.roule); }
+            let s = s.replace(" ↑", "+").replace(" ↓", "–");
+            let x = x0 + 9.0;
+            let lo = p.ecrit(Police::Texte, 18.0, x, a + 21.0, Cale::Gauche, CLAIR, &s);
+            if q.envers { p.forme(7.0, [x + lo + 11.0, a + 15.0, 6.5, 6.5], std::f32::consts::PI, CLAIR, [0.0; 4], [0.0; 4]); }
+        }
+        for k in 1..pr.mesures { let x = g + (d - g) * k as f32 / pr.mesures as f32; p.forme(1.0, [x, m, 1.6, (b - a) * 0.5 + 6.0], 0.0, avec(CLAIR, 0.5), [0.0; 4], [0.0; 4]); }
+        if mode == BOUCLE { let x = g + (d - g) * ici / pas; p.forme(1.0, [x, m, 2.2, (b - a) * 0.5 + 6.0], 0.0, [1.0; 4], [0.0; 4], [0.0; 4]); }
+
+        // lancer, arrêter, et la couleur du son
+        let y = 784.0 + dy;
+        p.halo(vl * 0.5, 800.0 + dy, vl * 0.62, 120.0, 0.36);
+        let (r, q) = (34.0, p.chaud(Quoi::Joue));
+        let co = entre(if sonne { [0.98, 0.86, 0.62, 1.0] } else { MOUSSE }, [1.0; 4], q * 0.35);
+        let noir = [0.04, 0.10, 0.03, 1.0];
+        let mot = if sonne { "Stop" } else { t("Play", "Lecture") };
+        let lo = largeur(Police::Texte, 31.0 * p.e, mot) / p.e + 92.0;
+        p.forme(1.0, [g + lo * 0.5, y, lo * 0.5 + 1.0, r + 1.0], 0.0, co, [r * p.e, 0.0, 0.0, 0.0], [0.0; 4]);
+        if sonne { p.forme(1.0, [g + 37.0, y, 11.0, 11.0], 0.0, noir, [3.0 * p.e, 0.0, 0.0, 0.0], [0.0; 4]); } else { p.forme(7.0, [g + 38.0, y, 14.0, 14.0], 0.0, noir, [0.0; 4], [0.0; 4]); }
+        p.net(31.0, g + 62.0, y + 10.0, mot);
+        p.zone(Quoi::Joue, [g, y - r, g + lo, y + r]);
+        let x0 = g + 250.0;
+        let pas = (d - x0) / REGLAGES.len() as f32;
         for (k, i) in REGLAGES.into_iter().enumerate() {
-            let (x, q, v) = (g + pas * k as f32, Quoi::Reglage(i), self.vus[i]);
-            let n = if fr { LISTE[i].fr } else { LISTE[i].en };
-            let (x0, long) = (x + 104.0, pas - 226.0);
-            let ch = p.chaud(q);
-            p.ecrit(Police::Texte, 22.0, x0 - 16.0, y + 7.0, Cale::Droite, avec(CLAIR, 0.92), n);
+            let (x, q, v) = (x0 + pas * k as f32, Quoi::Reglage(i), self.vus[i]);
+            let n = if i == COULEUR { t("Color", "Couleur") } else if fr { LISTE[i].fr } else { LISTE[i].en };
+            let (x, long, ch) = (x + 6.0, pas - 44.0, p.chaud(q));
+            p.ecrit(Police::Texte, 22.0, x, y - 18.0, Cale::Gauche, avec(CLAIR, 0.92), n);
+            p.ecrit(Police::Texte, 20.0, x + long, y - 18.0, Cale::Droite, avec(entre(CLAIR, MOUSSE, ch), 0.72 + 0.28 * ch), &texte(i, c.p.lit(i), fr));
             let s = sur_brin(v);
-            p.brin(x0, y, long, 9.0, 5.4, s, ch, MOUSSE, 0.0);
-            p.goutte(x0 + s * long, y - 9.0 * s * s, 14.0 + 2.0 * ch, ch, self.tremble[i], MOUSSE);
-            p.ecrit(Police::Texte, 20.0, x0 + long + 12.0, y + 7.0, Cale::Gauche, avec(entre(CLAIR, MOUSSE, ch), 0.72 + 0.28 * ch), &texte(i, c.p.lit(i), fr));
+            p.brin(x, y + 18.0, long, 9.0, 6.0, s, ch, MOUSSE, 0.0);
+            p.goutte(x + s * long, y + 18.0 - 9.0 * s * s, 15.0 + 2.0 * ch, ch, self.tremble[i], MOUSSE);
             // la zone dépasse le brin de ce qu'il faut pour que la goutte suive la souris
-            p.zone(q, [x0 + long * sur_brin(0.0) - 22.0, y - 32.0, x0 + long * sur_brin(1.0) + 22.0, y + 22.0]);
+            p.zone(q, [x + long * sur_brin(0.0) - 22.0, y - 10.0, x + long * sur_brin(1.0) + 22.0, y + 42.0]);
         }
+
+        // la ligne qui explique, ou qui répond
+        let y = 868.0 + dy;
+        let (a, b) = aide(self.dessus(), self, !etat.lettres.is_empty());
+        let (m, suite) = if let Some(m) = &etat.message { (m.as_str(), etat.montre.then_some((t("Show it", "Montrer"), Quoi::Montre))) } else if etat.travaille { (t("One moment…", "Un instant…"), None) } else { (t(a, b), None) };
+        let lo = largeur(Police::Texte, 21.0 * p.e, m) / p.e;
+        let x = vl * 0.5 - if let Some(s) = suite { (largeur(Police::Texte, 21.0 * p.e, s.0) / p.e + 24.0) * 0.5 } else { 0.0 };
+        p.ecrit(Police::Texte, 21.0, x, y, Cale::Centre, if etat.message.is_some() { CLAIR } else { avec(CLAIR, 0.76) }, m);
+        if let Some((s, q)) = suite { p.mot(21.0, x + lo * 0.5 + 24.0, y, s, q, 0, false, MOUSSE); }
     }
 
-    /// La liste des sons, pour A ou pour B.
-    fn choix(&self, p: &mut Plume, c: &Commun, fr: bool, vl: f32, dy: f32) {
+    /// La liste des tempos ou des tonalités, par-dessus l'onde.
+    fn liste(&self, p: &mut Plume, pr: &Projet, c: &Commun, fr: bool, vl: f32, dy: f32) {
         let t = |en: &'static str, f: &'static str| if fr { f } else { en };
-        let (b, k) = (c.banque(), COULEURS[self.cote]);
-        let (g, d, y) = (44.0, vl - 44.0, 142.0 + dy);
-        p.forme(1.0, [vl * 0.5, 410.0 + dy, vl, 350.0 + dy], 0.0, [0.0, 0.03, 0.015, 0.42], [0.0, 0.0, 30.0, 0.0], [0.0; 4]);
-        let l = p.ecrit(Police::Texte, 44.0, g, y, Cale::Gauche, CLAIR, t("Pick sound", "Choisis le son"));
-        p.ecrit(Police::Texte, 44.0, g + l + 14.0, y, Cale::Gauche, k, if self.cote == 0 { "A" } else { "B" });
-        let w = p.bouton(d, y, t("Done", "C'est bon"), Quoi::Ferme, 0, true);
-        p.mot(25.0, d - w - 34.0, y, t("+ Open one of your sounds", "+ Ouvrir un de tes sons"), Quoi::Ouvre, 0, true, MOUSSE);
-        let pas = (d - g) / 4.0;
-        for (i, (k, s)) in b.sons.iter().enumerate().filter_map(|(k, s)| Some((k, s.as_ref()?))).enumerate() {
-            let (x, y, q) = (g + pas * (i % 4) as f32, y + 42.0 + 126.0 * (i / 4) as f32, Quoi::Case(k));
-            let (x1, oui) = (x + pas - 34.0, b.choix[self.cote] == k);
-            let ch = p.chaud(q).max(p.chaud(Quoi::Jette(k)));
-            let co = if oui { COULEURS[self.cote] } else { entre(avec(CLAIR, 0.62), CLAIR, ch) };
-            if oui || ch > 0.02 { p.forme(1.0, [(x + x1) * 0.5, y + 54.0, (x1 - x) * 0.5 + 15.0, 57.0], 0.0, avec(if oui { COULEURS[self.cote] } else { CLAIR }, if oui { 0.15 } else { 0.07 * ch }), [16.0 * p.e, 0.0, 0.0, 0.0], [0.0; 4]); }
-            p.ecrit(Police::Texte, 27.0, x, y + 30.0, Cale::Gauche, if oui { co } else { CLAIR }, &court(Police::Texte, nom(&s.nom, fr), 27.0, x1 - x - 130.0));
-            if let Some((_, v)) = &self.ondes.petites[k] { p.onde(v, x, x1, y + 72.0, 27.0, None, 3, |_| co); }
-            p.zone(q, [x - 14.0, y - 2.0, x1 + 14.0, y + 110.0]);
-            if oui { p.ecrit(Police::Texte, 19.0, x1, y + 28.0, Cale::Droite, co, t("chosen", "choisi")); }
-            else if ch > 0.05 { let q = Quoi::Jette(k); p.ecrit(Police::Texte, 19.0, x1, y + 28.0, Cale::Droite, avec(entre(CLAIR, [1.0, 0.62, 0.52, 1.0], p.chaud(q)), ch * 0.85), t("remove", "retirer")); p.zone(q, [x1 - 76.0, y + 2.0, x1 + 12.0, y + 38.0]); }
-        }
-    }
-
-    fn clavier(&self, p: &mut Plume, etat: &Etat, vl: f32, vh: f32) {
-        let (e, l, haut) = (p.e, vl / 36.0, vh - CLAVIER);
-        p.forme(1.0, [vl * 0.5, haut + 8.0, vl * 0.5 + 60.0, 30.0], 0.0, [0.0, 0.015, 0.0, 0.70], [0.0, 0.0, 22.0 * e, 0.0], [0.0; 4]);
-        p.forme(1.0, [vl * 0.5, haut + CLAVIER * 0.5, vl * 0.5 + 9.0, CLAVIER * 0.5 + 6.0], 0.0, [0.035, 0.040, 0.030, 1.0], [0.0; 4], [0.0; 4]);
-        let k = entre(MOUSSE, CIEL, self.vus[X]);
-        for noires in [false, true] { for t in GRAVE..=AIGU {
-            if noire(t) != noires { continue; }
-            let en = self.lueurs[t as usize];
-            let (x, y, dl, dh) = if noires { (rang(t) * l, haut + 46.0, l * 0.29, 46.0) } else { ((rang(t) + 0.5) * l, haut + CLAVIER * 0.5, l * 0.5, CLAVIER * 0.5) };
-            p.forme(if noires { 5.0 } else { 4.0 }, [x, y, dl, dh], 0.0, [0.0, 0.0, 0.0, 1.0], [en, (en * 0.9 + p.chaud(Quoi::Touche(t)) * 0.10).min(1.0), t as f32 * 0.137, 0.0], [k[0], k[1], k[2], 0.0]);
-            p.zone(Quoi::Touche(t), [x - dl, y - dh, x + dl, y + dh]);
-        } }
-        // les do ont leur nom, pour s'y retrouver
-        for t in (GRAVE..=AIGU).step_by(12) { let s = nom_note(t as f32, etat.fr); p.l.ecrit(p.g, &mut p.o, Police::Texte, 16.0 * e, (rang(t) + 0.5) * l * e, (vh - 14.0) * e, Cale::Centre, [0.05, 0.08, 0.04, 0.80], &s); }
-        // les lettres du clavier de l'ordinateur
-        for (k, s) in etat.lettres.iter().enumerate() {
-            let t = self.octave.saturating_add(k as u8);
-            if !(GRAVE..=AIGU).contains(&t) || *s == ' ' { continue; }
-            let (x, y, c) = if noire(t) { (rang(t) * l, haut + 74.0, avec(CLAIR, 0.85)) } else { ((rang(t) + 0.5) * l, vh - 36.0, [0.05, 0.07, 0.04, 0.95]) };
-            p.l.ecrit(p.g, &mut p.o, Police::Texte, 18.0 * e, x * e, y * e, Cale::Centre, c, &s.to_string());
+        let (l, x0, y0, h) = (880.0, 330.0f32.min(vl - 930.0), 250.0 + dy, 212.0);
+        if self.menu.is_some() { p.zones.push(([0.0, 0.0, vl, 2000.0], Quoi::Ferme)); }
+        p.forme(1.0, [x0 + l * 0.5, y0 + h * 0.5 + 6.0, l * 0.5 + 26.0, h * 0.5 + 26.0], 0.0, [0.0, 0.0, 0.0, 0.55], [30.0 * p.e, 0.0, 22.0 * p.e, 0.0], [0.0; 4]);
+        p.forme(1.0, [x0 + l * 0.5, y0 + h * 0.5, l * 0.5, h * 0.5], 0.0, [0.055, 0.105, 0.065, 1.0], [20.0 * p.e, 0.0, 0.0, 0.0], [0.0; 4]);
+        p.forme(1.0, [x0 + l * 0.5, y0 + h * 0.5, l * 0.5, h * 0.5], 0.0, avec(MOUSSE, 0.45), [20.0 * p.e, 1.6 * p.e, 0.0, 0.0], [0.0; 4]);
+        let case = |p: &mut Plume, x: f32, y: f32, l: f32, s: &str, q: Quoi, oui: bool| {
+            let h = p.chaud(q);
+            p.forme(1.0, [x + l * 0.5, y, l * 0.5 - 3.0, 23.0], 0.0, if oui { MOUSSE } else { avec(CLAIR, 0.10 + 0.18 * h) }, [12.0 * p.e, 0.0, 0.0, 0.0], [0.0; 4]);
+            let lo = largeur(Police::Texte, 24.0 * p.e, s) / p.e;
+            if oui { p.net(24.0, x + (l - lo) * 0.5, y + 8.0, s); } else { p.ecrit(Police::Texte, 24.0, x + l * 0.5, y + 8.0, Cale::Centre, CLAIR, s); }
+            p.zone(q, [x, y - 26.0, x + l, y + 26.0]);
+        };
+        let (x, y) = (x0 + 24.0, y0 + 40.0);
+        match self.dernier_menu {
+            Menu::Bpm => {
+                let b = c.tempo(pr);
+                p.ecrit(Police::Texte, 24.0, x, y, Cale::Gauche, CLAIR, t("The BPM you want", "Le BPM que tu veux"));
+                let s = format!("{} ({})", t("As the sample", "Comme le sample"), dit_bpm(pr.bpm_son, fr));
+                case(p, x0 + l - 24.0 - 270.0, y - 7.0, 270.0, &s, Quoi::Prend(0), (b - pr.bpm_son).abs() < 0.01);
+                let w = (l - 48.0) / 10.0;
+                for (k, v) in TEMPOS.iter().enumerate() { case(p, x + w * (k % 10) as f32, y + 54.0 + 58.0 * (k / 10) as f32, w, &v.to_string(), Quoi::Prend(*v), b == *v as f32 && b != pr.bpm_son); }
+            }
+            Menu::Vrai => {
+                p.ecrit(Police::Texte, 24.0, x, y, Cale::Gauche, CLAIR, t("What the sample really is", "Ce que le sample est vraiment"));
+                let (b, w) = (format!("{} BPM", dit_bpm(pr.bpm_son, fr)), (l - 48.0) / 12.0);
+                let n = self.tapes.len();
+                let tape = if n > 0 && n < 4 { format!("{} {}", t("Keep going…", "Continue…"), 4 - n) } else { t("Tap the beat", "Tape en rythme").to_string() };
+                case(p, x0 + l - 24.0 - 230.0, y - 7.0, 230.0, &tape, Quoi::Tape, false);
+                let y = y + 54.0;
+                for (k, s) in ["÷2", "–1", if fr { "–0,1" } else { "–0.1" }].into_iter().enumerate() { case(p, x + w * k as f32, y, w, s, Quoi::BpmSon(k as u8), false); }
+                p.ecrit(Police::Texte, 27.0, x + w * 4.25, y + 9.0, Cale::Centre, MOUSSE, &b);
+                for (k, s) in [if fr { "+0,1" } else { "+0.1" }, "+1", "×2"].into_iter().enumerate() { case(p, x + w * (k as f32 + 5.5), y, w, s, Quoi::BpmSon(3 + k as u8), false); }
+                p.ecrit(Police::Texte, 21.0, x + w * 10.0 - 6.0, y + 7.0, Cale::Droite, avec(CLAIR, 0.8), t("Start", "Début"));
+                for (k, s) in ["–", "+"].into_iter().enumerate() { case(p, x + w * (k as f32 + 10.0), y, w, s, Quoi::Avance(k as i8 * 2 - 1), false); }
+                let w = (l - 48.0) / 13.6;
+                for k in 0..12u8 { case(p, x + w * k as f32, y + 58.0, w, NOTES[k as usize], Quoi::TonSon(k + 12 * pr.mineur as u8), pr.ton == k); }
+                case(p, x + w * 12.0, y + 58.0, w * 1.6, if pr.mineur { t("minor", "mineur") } else { t("major", "majeur") }, Quoi::TonSon(pr.ton + 12 * !pr.mineur as u8), false);
+            }
+            Menu::Ton => {
+                p.ecrit(Police::Texte, 24.0, x, y, Cale::Gauche, CLAIR, t("The key you want", "La key que tu veux"));
+                let s = format!("{} ({})", t("As the sample", "Comme le sample"), nom_ton(pr.ton, pr.mineur));
+                case(p, x0 + l - 24.0 - 270.0, y - 7.0, 270.0, &s, Quoi::Prend(99), pr.demi == 0);
+                let w = (l - 48.0) / 12.0;
+                for m in [false, true] { for k in 0..12u16 { let s = format!("{}{}", NOTES[k as usize], if m { "m" } else { "" }); case(p, x + w * k as f32, y + 54.0 + 58.0 * m as u8 as f32, w, &s, Quoi::Prend(k + 12 * m as u16), m == pr.mineur && pr.demi != 0 && pr.ton_final() as u16 == k); } }
+            }
         }
     }
 
@@ -602,7 +762,7 @@ impl Ui {
         p.brin(x0, y, long, 22.0, 10.0, s, 0.0, MOUSSE, 0.0);
         p.goutte(x0 + s * long, y - 22.0 * s * s, 32.0, 0.0, 0.0, MOUSSE);
         let (titre, sous, bouton) = match (q.etape, q.retire) {
-            (Etape::Attend, false) => (match q.deja { None => t("Blend two sounds into a new one", "Mélange deux sons pour en faire un nouveau"), Some(true) => t("This version is already installed", "Cette version est déjà installée"), _ => t("A new version is ready", "Une nouvelle version est prête") }, t("The app and the VST3 plugin, in one go", "L'app et le plugin VST3, en une fois"), Some((if q.deja.is_some() { t("Install again", "Réinstaller") } else { t("Install", "Installer") }, Quoi::Installe))),
+            (Etape::Attend, false) => (match q.deja { None => t("Chop any sample in seconds", "Découpe n'importe quel sample en quelques secondes"), Some(true) => t("This version is already installed", "Cette version est déjà installée"), _ => t("A new version is ready", "Une nouvelle version est prête") }, t("The app and the VST3 plugin, in one go", "L'app et le plugin VST3, en une fois"), Some((if q.deja.is_some() { t("Install again", "Réinstaller") } else { t("Install", "Installer") }, Quoi::Installe))),
             (Etape::Attend, true) => (t("Remove PEACE Sample Maker?", "Retirer PEACE Sample Maker ?"), t("Your projects and your sounds stay where they are", "Tes projets et tes sons restent où ils sont"), Some((t("Remove", "Retirer"), Quoi::Installe))),
             (Etape::Demande, _) => (t("Your computer asks for your permission", "Ton ordinateur demande ton accord"), "", None),
             (Etape::Travaille, r) => (if r { t("Removing…", "Je retire…") } else { t("Installing…", "J'installe…") }, "", None),

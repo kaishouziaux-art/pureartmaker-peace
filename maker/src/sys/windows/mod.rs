@@ -80,13 +80,13 @@ fn ouvre(p: &Path, avec: Option<&Path>) {
     a_part(move || unsafe { ShellExecuteW(None, w!("open"), &p, avec.as_ref().map_or(PCWSTR::null(), |a| PCWSTR(a.as_ptr())), None, SW_SHOWNORMAL); });
 }
 
-/// La boîte « Ouvrir » de Windows, sur le fil de la fenêtre : un ou plusieurs sons.
-fn boite(parent: HWND, fr: bool) -> Vec<PathBuf> {
+/// La boîte « Ouvrir » de Windows, sur le fil de la fenêtre : un sample.
+fn boite(parent: HWND) -> Vec<PathBuf> {
     unsafe {
         let Ok(d) = CoCreateInstance::<_, IFileOpenDialog>(&FileOpenDialog, None, CLSCTX_ALL) else { return vec![] };
-        let nom = if fr { w!("Sons (WAV, AIFF)") } else { w!("Sounds (WAV, AIFF)") };
-        let _ = d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: nom, pszSpec: w!("*.wav;*.wave;*.aif;*.aiff") }]);
-        if let Ok(o) = d.GetOptions() { let _ = d.SetOptions(o | FOS_ALLOWMULTISELECT | FOS_FORCEFILESYSTEM); }
+        let nom = w!("Samples (MP3, WAV, AIFF, FLAC, M4A, OGG)");
+        let _ = d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: nom, pszSpec: w!("*.mp3;*.wav;*.wave;*.aif;*.aiff;*.flac;*.m4a;*.aac;*.ogg") }]);
+        if let Ok(o) = d.GetOptions() { let _ = d.SetOptions(o | FOS_FORCEFILESYSTEM); }
         if d.Show(Some(parent)).is_err() { return vec![]; }
         let Ok(l) = d.GetResults() else { return vec![] };
         (0..l.GetCount().unwrap_or(0)).filter_map(|k| {

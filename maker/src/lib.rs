@@ -1,4 +1,4 @@
-//! PEACE Sample Maker : deux sons, un curseur, et un seul son au milieu.
+//! PEACE Sample Maker : un sample, ses morceaux, et une boucle dans le style, le tempo et la tonalité qu'on veut.
 #[cfg(any(windows, target_os = "macos"))]
 pub mod app;
 #[cfg(any(windows, target_os = "macos"))]

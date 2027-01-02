@@ -32,8 +32,7 @@ pub trait Hote {
     /// Un son choisi ou glissé sur la fenêtre. Il sera lu à côté.
     fn fichier(&mut self, _: PathBuf) {}
     /// Les sons qui sont prêts à être posés.
-    fn arrives(&mut self) -> Vec<Arc<crate::son::echantillon::Echantillon>> { vec![] }
-    fn plein(&mut self) {}
+    fn arrives(&mut self) -> Vec<Arc<crate::son::sample::Sample>> { vec![] }
     /// La personne veut choisir un fichier : la fenêtre ouvre sa boîte.
     fn cherche(&mut self) -> bool { false }
     /// Un travail est en route : les scénarios l'attendent.
@@ -59,18 +58,17 @@ impl<H: Hote> Boucle<H> {
                 let k = k as usize % 24;
                 let avant = if bas { self.piano[k].replace(ui.octave.saturating_add(k as u8).min(127)) } else { self.piano[k].take() };
                 let mut f: Vec<Fait> = avant.map(Fait::Lache).into_iter().collect();
-                if let (true, Some(t)) = (bas, self.piano[k]) { f.push(Fait::Appuie(t, 0.78)); }
+                if let (true, Some(t)) = (bas, self.piano[k]) { f.extend(ui.joue(&self.commun, t)); f.push(Fait::Appuie(t, 0.95)); }
                 f
             }
             Entree::Raccourci(r) => match r {
-                Raccourci::Espace => vec![Fait::Ecoute],
-                Raccourci::Enregistre => vec![Fait::Garde],
+                Raccourci::Espace => ui.espace(&self.commun),
                 Raccourci::Ouvre => vec![Fait::Ouvre],
                 Raccourci::Annule => ui.annule(false, &self.commun),
                 Raccourci::Refait => ui.annule(true, &self.commun),
-                Raccourci::Exporte => vec![Fait::Exporte],
-                Raccourci::Echap => { ui.echap(); vec![] }
-                Raccourci::Octave(d) => { ui.octave = (ui.octave as i32 + 12 * d as i32).clamp(24, 96) as u8; vec![] }
+                Raccourci::Enregistre | Raccourci::Exporte => vec![Fait::Exporte],
+                Raccourci::Echap => ui.echap(),
+                Raccourci::Octave(d) => { ui.octave = (ui.octave as i32 + 12 * d as i32).clamp(36, 96) as u8; vec![] }
                 Raccourci::Lieu(_) => vec![],
             },
             Entree::Taille(l, h) => { self.taille = (l, h); vec![] }
@@ -79,12 +77,11 @@ impl<H: Hote> Boucle<H> {
         };
         for f in faits { self.fait(f); }
     }
-    fn fait(&mut self, f: Fait) { let f = if let Fait::Langue(_) = f { Fait::Langue(!self.hote.etat(0.0).fr) } else { f }; if f == Fait::Garde && !self.hote.occupe() { self.vue.ui.remelange = true; } self.hote.fait(f); }
+    fn fait(&mut self, f: Fait) { let f = if let Fait::Langue(_) = f { Fait::Langue(!self.hote.etat(0.0).fr) } else { f }; self.hote.fait(f); }
 
     /// Avance de `dt` secondes et dessine. `cible` : None pour l'écran.
     pub fn tic(&mut self, dt: f32, cible: Option<Tex>) {
-        for s in self.hote.arrives() { match self.vue.ui.pose(&self.commun, s) { Some(f) => for f in f { self.hote.fait(f); }, None => self.hote.plein() } }
-        self.commun.balaie();
+        for s in self.hote.arrives() { for f in self.vue.ui.pose(&self.commun, s) { self.hote.fait(f); } }
         let etat = self.hote.etat(dt);
         let (l, h) = self.taille;
         if l > 0 && h > 0 { self.vue.fenetre(l, h, dt, &self.commun, etat, cible); }
@@ -100,7 +97,7 @@ pub trait Toile {
     fn prete(&self);
     /// Le plugin a quelque chose à dire à l'hôte, depuis le fil de la fenêtre.
     fn parle(&self);
-    /// Ouvre la boîte « Choisir un son ».
+    /// Ouvre la boîte « Ouvrir un sample ».
     fn cherche(&self);
 }
 
@@ -155,7 +152,8 @@ pub fn joue(commun: &Commun, f: Fait) {
     match f {
         Fait::Appuie(touche, vel) => commun.envoie(Ev::Note { touche, vel, canal: 0, id: -1 }),
         Fait::Lache(touche) => commun.envoie(Ev::Fin { touche, canal: 0, id: -1 }),
-        Fait::Seul(cote, touche) => commun.envoie(Ev::Seul { cote, touche }),
+        Fait::Coupe(k) => commun.envoie(Ev::Coupe(k)),
+        Fait::Joue(m) => commun.envoie(Ev::Joue(m)),
         Fait::Valeur(p, v) => commun.regle(p, v),
         _ => {}
     }

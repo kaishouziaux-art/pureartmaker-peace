@@ -3,13 +3,13 @@ Pure Art Maker
 
 Tout ce qui est dans PEACE Sample Maker peut être utilisé dans un produit vendu.
 Ta musique est à toi : rien à payer, rien à citer.
-Les sons que tu ajoutes gardent leurs propres droits : vérifie-les.
+Les samples que tu ouvres gardent leurs propres droits : vérifie-les.
 
 
-LES SONS
+LE SON
 
-Harpe, Verre, Roseau, Voix et Vague sont calculés par PEACE Sample Maker. Ils ne
-contiennent aucun enregistrement ni aucun son d'un autre instrument.
+La boucle du premier lancement, PEACE Keys, est calculée note par note par PEACE
+Sample Maker. Elle ne contient aucun enregistrement.
 
 
 LA FORÊT
@@ -49,6 +49,10 @@ libm                           Copyright (c) 2018 Jorge Aparicio
 hashbrown                      Copyright (c) 2016 Amanieu d'Antras
 equivalent                     Copyright (c) 2016-2023 The equivalent Developers
 allocator-api2                 Copyright (c) Zakarum
+log, lazy_static, num-complex, num-traits, regex-lite
+                               Copyright (c) 2014 The Rust Project Developers
+smallvec                       Copyright (c) 2018 The Servo Project Developers
+bytemuck                       Copyright (c) 2019 Daniel "Lokathor" Gee
 bibliothèque standard de Rust  Copyright (c) The Rust Project Contributors
 Sur Windows : windows, windows-core et leurs morceaux
                                Copyright (c) Microsoft Corporation
@@ -97,6 +101,15 @@ the following restrictions:
     misrepresented as being the original software.
 
 3. This notice may not be removed or altered from any source distribution.
+
+
+symphonia 0.6.1 et ses morceaux (elle lit les MP3, FLAC, M4A et OGG) :
+
+Copyright (c) 2019-2026 The Project Symphonia Developers
+Licence Mozilla Public License 2.0 : https://mozilla.org/MPL/2.0/
+Elle est utilisée telle quelle, sans modification. Son code source est ici :
+   https://github.com/pdeljanov/Symphonia
+   https://crates.io/crates/symphonia/0.6.1
 
 
 VST

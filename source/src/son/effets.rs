@@ -24,7 +24,7 @@ impl Ligne {
         self.ecrit(e);
         r + g * e
     }
-    fn vide(&mut self) { self.b.fill(0.0); }
+    pub fn vide(&mut self) { self.b.fill(0.0); }
 }
 
 // ---------------------------------------------------------------- chaleur
@@ -77,7 +77,7 @@ impl Ensemble {
             }
         }
     }
-    fn vide(&mut self) { for l in &mut self.l { l.vide(); } }
+    pub fn vide(&mut self) { for l in &mut self.l { l.vide(); } }
 }
 
 // ---------------------------------------------------------------- écho
@@ -110,7 +110,7 @@ impl Echo {
             x[1] += e[1];
         }
     }
-    fn vide(&mut self) { for l in &mut self.l { l.vide(); } self.lp = [0.0; 2]; self.hp = [0.0; 2]; }
+    pub fn vide(&mut self) { for l in &mut self.l { l.vide(); } self.lp = [0.0; 2]; self.hp = [0.0; 2]; }
 }
 
 // ---------------------------------------------------------------- réverbération
@@ -198,7 +198,7 @@ impl Salle {
         }
     }
 
-    fn vide(&mut self) {
+    pub fn vide(&mut self) {
         for l in self.pre.iter_mut().chain(self.entree.iter_mut().flatten()).chain(&mut self.l).chain(&mut self.ap) { l.vide(); }
         self.octave.vide();
         (self.lp, self.hp, self.lp_oct, self.hp_oct, self.retour_oct) = ([0.0; 8], [0.0; 8], 0.0, 0.0, 0.0);
@@ -255,7 +255,7 @@ impl Souvenir {
             }
         }
     }
-    fn vide(&mut self) { for l in &mut self.l { l.vide(); } self.garde = [0.0; 2]; self.hp = [0.0; 2]; self.lp = [[0.0; 2]; 2]; self.d = 1.0; }
+    pub fn vide(&mut self) { for l in &mut self.l { l.vide(); } self.garde = [0.0; 2]; self.hp = [0.0; 2]; self.lp = [[0.0; 2]; 2]; self.d = 1.0; }
 }
 
 // ---------------------------------------------------------------- sortie

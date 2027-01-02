@@ -55,7 +55,7 @@ Essai 'jeu' { Joue $app jeu }
 Essai 'vraie fenêtre' {
     $env:PM_MESURE = "$Resultats\mesure.txt"; $env:PM_ESSAI = "$t\fenetre"
     try {
-        $p = Start-Process $app "`"$essais\corde.wav`"" -PassThru; Start-Sleep 12
+        $p = Start-Process $app "`"$essais\boucle.mp3`"" -PassThru; Start-Sleep 12
         Vrai (-not $p.HasExited) "l'app s'est fermée toute seule"
         $null = $p.CloseMainWindow()
         if (-not $p.WaitForExit(15000)) { $p.Kill(); throw "l'app ne se ferme pas" }

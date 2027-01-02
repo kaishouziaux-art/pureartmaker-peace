@@ -7,14 +7,13 @@ pub mod gpu;
 #[cfg(target_os = "macos")]
 pub mod metal;
 pub mod nuanceurs;
-pub mod onde;
 #[path = "../../../source/src/vue/png.rs"]
 pub mod png;
 #[path = "../../../source/src/vue/texte.rs"]
 pub mod texte;
+
 pub mod ui;
 
-use crate::params::X;
 use crate::son::Commun;
 use gpu::*;
 use texte::Lettres;
@@ -45,7 +44,7 @@ fn bruit() -> Vec<u8> {
     for c in 0..3 {
         let mut x = vec![0.0f32; 256 * 256];
         for (n, a) in [(8usize, 0.50), (16, 0.27), (32, 0.15), (64, 0.08)] {
-            let g: Vec<f32> = (0..n * n).map(|_| crate::son::voix::bruit(&mut h)).collect();
+            let g: Vec<f32> = (0..n * n).map(|_| crate::son::outils::bruit(&mut h)).collect();
             for (k, x) in x.iter_mut().enumerate() {
                 let (i, j) = ((k % 256) as f32 * n as f32 / 256.0, (k / 256) as f32 * n as f32 / 256.0);
                 let (a0, b0, l) = (i as usize, j as usize, |t: f32| t * t * t * (t * (t * 6.0 - 15.0) + 10.0));
@@ -85,7 +84,7 @@ impl Vue {
         self.volume += (v - self.volume) * (1.0 - (-dt * if v > self.volume { 12.0 } else { 3.0 }).exp());
         let mut u: Uniformes = [[0.0; 4]; U];
         u[0] = [l as f32, h as f32, self.temps, l as f32 / h as f32];
-        u[1] = [if etat.pose.is_some() { 0.35 } else { 1.0 }, self.volume, commun.p.lit(X), 0.0];
+        u[1] = [if etat.pose.is_some() { 0.35 } else { 1.0 }, self.volume, 0.2, 0.0];
         self.lettres.debut();
         let formes = self.ui.dessine(&mut *self.gpu, &mut self.lettres, commun, etat, l as f32, h as f32, dt);
         // le décor est doux : au-delà de 1080 lignes, il n'a rien de plus à montrer

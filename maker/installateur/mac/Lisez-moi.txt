@@ -3,8 +3,8 @@ Pure Art Maker, version @VERSION@
 
 (English version at the bottom)
 
-Prends deux sons, glisse la goutte entre les deux : tu as un nouveau son, que tu
-joues juste sur ton clavier MIDI.
+Pose un sample : il est découpé en chops tout seul. Choisis le BPM, la key et un
+style, et ta boucle est prête.
 
 INSTALLER
 
@@ -19,26 +19,32 @@ Pour l'enlever : « Désinstaller ».
 
 JOUER
 
-1. Choisis deux sons, A et B : avec les flèches, ou « Changer » pour voir la
-   liste et ouvrir les tiens (WAV ou AIFF, 16 au plus). Tu peux aussi glisser
-   des fichiers sur la fenêtre.
-2. Glisse la goutte : à gauche c'est A, à droite c'est B, entre les deux c'est
-   ton nouveau son. Son onde et ses hertz bougent avec elle.
-3. Joue sur le piano, avec la souris ou ton clavier MIDI. Dans l'app, les lettres
-   du clavier de l'ordinateur jouent aussi.
+1. Glisse un sample sur la fenêtre, ou « Ouvrir un sample » (MP3, WAV, AIFF,
+   FLAC, M4A ou OGG). La bande du haut montre tout le morceau : glisse la fenêtre
+   verte sur le passage que tu veux.
+2. Règle le BPM et la key avec – et +, ou clique dessus pour voir la liste. L'un
+   ne change pas l'autre. Clique sur un chop pour l'entendre.
+3. Clique sur un style. « Une autre idée » le joue dans un autre ordre.
+4. « Enregistrer la boucle » écrit un WAV qui tourne sans couture. « Enregistrer
+   les chops » écrit chaque chop en WAV, et la boucle en MIDI. C'est dans ton
+   dossier Musique, PEACE Sample Maker.
 
-- « Enregistrer en WAV » écrit dans ton dossier Musique, PEACE Sample Maker.
-- « Le mélanger encore » met ton nouveau son dans A : choisis un autre B.
-- Un son joue faux ? Change sa note avec – et +, à côté de son nom.
-- Un double-clic sur un réglage le remet comme au début.
+- Stop, ou la barre d'espace, coupe tout, tout de suite.
+- Une coupe se glisse. Un clic droit l'enlève, un double-clic en ajoute une.
+- Pour changer une case de la boucle : clique dessus, puis sur un chop.
+- Le BPM ou la key du sample est faux ? Clique dessus, à côté de son nom.
+- Clavier MIDI : le premier chop est sur la note 36, les autres suivent. La note
+  35 joue toute la boucle. Dans l'app, les lettres de l'ordinateur jouent aussi.
+- Dans ton logiciel de musique, le plugin prend le BPM de ton projet.
 
-Tes sons sont rangés dans le projet : tu peux déplacer les fichiers d'origine.
+Ton sample est rangé dans le projet : tu peux déplacer le fichier d'origine.
+Un sample garde ses droits : vérifie que tu peux t'en servir.
 
 
 ------------------------------------------------------------ ENGLISH
 
-Take two sounds, slide the drop between them: you get a new one, played in tune
-on your MIDI keyboard.
+Drop a sample: it is chopped for you. Pick the BPM, the key and a style, and your
+loop is ready.
 
 INSTALL
 
@@ -53,17 +59,23 @@ To remove it: "Désinstaller".
 
 PLAY
 
-1. Pick two sounds, A and B: use the arrows, or "Change" to see the list and
-   open your own (WAV or AIFF, 16 at most). You can also drop files on the
-   window.
-2. Slide the drop: left is A, right is B, in between is your new sound. Its
-   wave and its frequencies move with it.
-3. Play the piano with the mouse or your MIDI keyboard. In the app, the letter
-   keys of your computer play too.
+1. Drop a sample on the window, or "Open a sample" (MP3, WAV, AIFF, FLAC, M4A or
+   OGG). The strip at the top shows the whole song: drag the green window to the
+   part you want.
+2. Set the BPM and the key with – and +, or click them to see the list. One does
+   not change the other. Click a chop to hear it.
+3. Click a style. "Another idea" plays it in another order.
+4. "Save the loop" writes a WAV that loops cleanly. "Save the chops" writes every
+   chop as a WAV, and the loop as MIDI. They are in your Music folder, PEACE
+   Sample Maker.
 
-- "Save as WAV" writes to your Music folder, PEACE Sample Maker.
-- "Blend it again" puts your new sound in A: pick another B.
-- A sound is out of tune? Change its note with – and +, next to its name.
-- Double-click a setting to bring back its first value.
+- Stop, or the space bar, silences everything at once.
+- Drag a cut to move it. Right-click removes it, double-click adds one.
+- To change a slot of the loop: click it, then click a chop.
+- The sample's BPM or key is wrong? Click it, next to its name.
+- MIDI keyboard: the first chop is on note 36, the others follow. Note 35 plays
+  the whole loop. In the app, the letter keys of your computer play too.
+- In your music software, the plugin takes the BPM of your project.
 
-Your sounds are kept inside the project: you can move the original files.
+Your sample is kept inside the project: you can move the original file.
+A sample keeps its own rights: check that you may use it.

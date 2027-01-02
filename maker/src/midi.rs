@@ -125,7 +125,7 @@ pub fn messages(mut m: &[u8], mut f: impl FnMut(&[u8])) {
 
 #[test]
 fn doubles_et_debranche() {
-    let (c, rx) = Commun::nouveau(Default::default());
+    let (c, rx) = Commun::nouveau(Default::default(), 48_000.0);
     let o = Oreille::nouvelle(c);
     for k in [1, 2] { o.recoit(k, &[0x90, 60, 90]); }
     for k in [1, 2] { o.recoit(k, &[0x80, 60, 0]); }
