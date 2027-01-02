@@ -45,8 +45,8 @@ pub struct Voix {
     pub active: bool,
     pub tenue: bool,
     pub pedale: bool,
-    /// Temps passé sur le chemin dessiné, en secondes.
-    pub chemin: f32,
+    /// 0 : le mélange. 1 ou 2 : A ou B tout seul.
+    pub seul: u8,
     vol: f32,
     pub coupe: bool,
     direct: Vec<C>,
@@ -57,15 +57,17 @@ pub struct Jeu<'a> { pub sons: &'a Sons, pub parts: Parts, /** Inflexion, en dem
 
 impl Voix {
     pub fn nouvelle(plan: &Plan) -> Voix {
-        Voix { fonte: Fonte::nouvelle(plan), file: vec![C::default(); plan.n], reste: 0, age: 0, images: 0, s: 0.0, touche: 0, vel: 0.0, id: -1, canal: 0, active: false, tenue: false, pedale: false, chemin: 0.0, vol: 0.0, coupe: false, direct: vec![C::default(); plan.h] }
+        Voix { fonte: Fonte::nouvelle(plan), file: vec![C::default(); plan.n], reste: 0, age: 0, images: 0, s: 0.0, touche: 0, vel: 0.0, id: -1, canal: 0, active: false, tenue: false, pedale: false, seul: 0, vol: 0.0, coupe: false, direct: vec![C::default(); plan.h] }
     }
     pub fn demarre(&mut self, plan: &Plan, touche: u8, vel: f32, canal: u8, id: i32) {
         self.fonte.vide();
         self.file.fill(C::default());
         (self.reste, self.age, self.images, self.s, self.touche, self.vel, self.canal, self.id) = (plan.h / 4, 0, 0, 0.0, touche, vel, canal, id);
-        (self.active, self.tenue, self.pedale, self.chemin, self.vol, self.coupe) = (true, true, false, 0.0, 0.0, false);
+        (self.active, self.tenue, self.pedale, self.seul, self.vol, self.coupe) = (true, true, false, 0, 0.0, false);
     }
     pub fn volume(&self) -> f32 { self.vol * self.vel }
+    /// Où elle en est : 0 le début, 1 l'attaque finie, 2 la fin.
+    pub fn ou_en_est(&self, tient: bool) -> f32 { Self::place(self.s, tient).min(2.0) as f32 }
     pub fn force(&self) -> bool { self.tenue || self.pedale }
 
     /// À quelle vitesse chaque son est lu, et combien durent ensemble l'attaque et la suite, en échantillons de la sortie.

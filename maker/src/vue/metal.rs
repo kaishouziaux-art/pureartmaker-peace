@@ -254,5 +254,5 @@ impl Gpu for Metal {
 fn les_nuanceurs_passent() {
     use super::nuanceurs as nu;
     let mut g = Metal::nouveau(None).expect("carte graphique");
-    for s in [nu::EAU, nu::INTERFACE] { g.programme(s); }
+    for s in [nu::DECOR, nu::INTERFACE] { g.programme(s); }
 }

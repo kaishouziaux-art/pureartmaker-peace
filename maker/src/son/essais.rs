@@ -42,7 +42,7 @@ fn sommets(s: &[f32], sous: f32) -> Vec<(f32, f32)> {
 fn rms(o: &[[f32; 2]]) -> f32 { (o.iter().map(|x| x[0] * x[0]).sum::<f32>() / o.len() as f32).sqrt() }
 
 #[test]
-fn sur_un_nenuphar_le_son_est_intact() {
+fn au_bout_du_curseur_le_son_est_intact() {
     let a = timbre(220.0, 900.0, 0.004, 1.0);
     assert!((a.note - 57.0).abs() < 0.03 && a.accorde > 0.9, "{} {}", a.note, a.accorde);
     // à sa note exacte, rien ne change
@@ -110,7 +110,7 @@ fn moteur_entier() {
     let (mut g, mut d) = (vec![0.0; 24_000], vec![0.0; 24_000]);
     let note = |t| Ev::Note { touche: t, vel: 0.8, canal: 0, id: -1 };
     m.rend(&mut g, &mut d, &[(0, note(60)), (100, note(64)), (7000, note(67)), (20_000, Ev::Leve)], None);
-    println!("volume {:.3}, {:?}", c.volume(), c.place());
+    println!("volume {:.3}, {:?}", c.volume(), c.lecture());
     assert!(c.volume() > 0.05 && g.iter().chain(&d).all(|v| v.abs() < 1.0) && g[..90].iter().all(|v| v.abs() < 0.3));
     // tout s'arrête
     for _ in 0..30 { m.rend(&mut g, &mut d, &[], None); }
@@ -120,19 +120,31 @@ fn moteur_entier() {
     for _ in 0..20 { m.rend(&mut g, &mut d, &[], None); }
     assert!(c.volume() > 0.01);
     // un son qu'on retire pendant qu'il joue
-    c.change(|e| e.feuilles = Default::default());
+    c.change(|e| e.sons = Default::default());
     m.rend(&mut g, &mut d, &[(5, note(70))], None);
 }
 #[test]
 fn garder_et_remelanger() {
     use super::*;
     let (c, _m) = Moteur::nouveau(SR);
-    c.change(|e| e.trace(&[[0.24, 0.36], [0.72, 0.28]]));
-    c.p.ecrit(CHEMIN, 1.0);
     let t = std::time::Instant::now();
     let r = rendu(&c, 60, SR, true);
     println!("{:.2} s de son en {:.2} s", r.len() as f32 / SR, t.elapsed().as_secs_f32());
     let (g, d) = r.iter().map(|x| (x[0], x[1])).unzip();
     let e = Echantillon::nouveau("Mélange", SR, g, d, Some(60.0)).unwrap();
     assert!(e.duree() > 1.0);
+}
+#[test]
+fn un_son_tout_seul() {
+    use super::*;
+    let (c, mut m) = Moteur::nouveau(SR);
+    let (mut g, mut d) = (vec![0.0; 4800], vec![0.0; 4800]);
+    m.rend(&mut g, &mut d, &[(0, Ev::Seul { cote: 1, touche: 60 })], None);
+    assert!(c.qui.load(Relaxed) == 2 && c.volume() > 0.01 && c.lecture() < 2.0);
+    let mut r = [0.0; 64];
+    c.recent(&mut r);
+    assert!(r.iter().zip(&g[4800 - 64..]).zip(&d[4800 - 64..]).all(|((r, g), d)| (r - g - d).abs() < 1e-6));
+    // il joue une fois, puis s'arrête sans qu'on lâche rien
+    for _ in 0..200 { m.rend(&mut g, &mut d, &[], None); }
+    assert!(!c.joue.load(Relaxed) && c.touches.iter().all(|t| t.load(Relaxed) == 0));
 }

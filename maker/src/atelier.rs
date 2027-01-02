@@ -22,7 +22,7 @@ impl Atelier {
     pub fn fichier(&mut self, p: PathBuf) { self.a_part(move || match fichier::lit(&p) { Ok(s) => Suite::Son(Box::new(s)), Err(e) => Suite::Rate(e.mots().map(Into::into)) }); }
     pub fn arrives(&mut self) -> Vec<Arc<Echantillon>> { std::mem::take(&mut self.prets) }
     pub fn cherche(&mut self) -> bool { std::mem::take(&mut self.cherche) }
-    pub fn plein(&mut self) { self.dit("The pond is full: remove a sound first", "L'étang est plein : retire d'abord un son"); }
+    pub fn plein(&mut self) { self.dit("There are already 16 sounds: remove one first", "Il y a déjà 16 sons : retires-en un"); }
     /// À faire avant chaque image.
     pub fn avance(&mut self, dt: f32) {
         while let Ok(s) = self.rx.try_recv() {
@@ -43,12 +43,12 @@ impl Atelier {
         match f {
             Fait::Ouvre => self.cherche = true,
             Fait::Garde | Fait::Exporte if self.en_route > 0 => {}
-            Fait::Garde | Fait::Exporte if self.commun.etang().feuilles.iter().all(Option::is_none) => self.dit("Add a sound first", "Ajoute d'abord un son"),
+            Fait::Garde | Fait::Exporte if self.commun.banque().sons.iter().all(Option::is_none) => self.dit("Add a sound first", "Ajoute d'abord un son"),
             Fait::Garde => {
                 let (c, fr) = (self.commun.clone(), self.etat.fr);
-                let e = c.etang();
-                if e.feuilles.iter().all(Option::is_some) { self.plein(); return true; }
-                let nom = (1..).map(|k| format!("{} {k}", if fr { "Mélange" } else { "Blend" })).find(|n| e.feuilles.iter().flatten().all(|f| f.son.nom != *n)).unwrap_or_default();
+                let e = c.banque();
+                if e.sons.iter().all(Option::is_some) { self.plein(); return true; }
+                let nom = (1..).map(|k| format!("{} {k}", if fr { "Mélange" } else { "Blend" })).find(|n| e.sons.iter().flatten().all(|s| s.nom != *n)).unwrap_or_default();
                 self.a_part(move || {
                     let (g, d) = rendu(&c, TOUCHE, 48_000.0, true).into_iter().map(|x| (x[0], x[1])).unzip();
                     Echantillon::nouveau(&nom, 48_000.0, g, d, Some(TOUCHE as f32)).map_or(Suite::Rate(["Nothing to keep".into(), "Rien à garder".into()]), |s| Suite::Son(Box::new(s)))

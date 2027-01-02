@@ -60,7 +60,7 @@ Essai 'vraie fenêtre' {
         $null = $p.CloseMainWindow()
         if (-not $p.WaitForExit(15000)) { $p.Kill(); throw "l'app ne se ferme pas" }
         Get-Content $env:PM_MESURE | Write-Host
-        Vrai (Test-Path "$t\fenetre\Pure Art Maker\PEACE Sample Maker.etang") "l'étang n'est pas enregistré"
+        Vrai (Test-Path "$t\fenetre\Pure Art Maker\PEACE Sample Maker.etang") "le projet n'est pas enregistré"
     } finally { $env:PM_MESURE = $null; $env:PM_ESSAI = $null }
 }
 # des images légères

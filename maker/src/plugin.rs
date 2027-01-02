@@ -5,7 +5,7 @@ use crate::atelier::{Atelier, langue, retient_langue};
 use crate::boucle::{Hote, joue};
 use crate::params::*;
 use crate::son::echantillon::Echantillon;
-use crate::son::etang::Etang;
+use crate::son::banque::Banque;
 use crate::son::{self, Commun, Ev, Moteur};
 use crate::sys;
 use crate::vue::ui::{Etat, Fait};
@@ -48,7 +48,7 @@ impl Partage {
 }
 
 /// L'interface parle au plugin.
-struct Pont { p: Arc<Partage>, a: Atelier, ecoute: Ecoute, hote: bool, /** Le dernier clic sur l'eau. */ appui: Option<Instant> }
+struct Pont { p: Arc<Partage>, a: Atelier, ecoute: Ecoute, hote: bool, /** Le dernier clic sur le piano. */ appui: Option<Instant> }
 
 impl Hote for Pont {
     fn commun(&self) -> Arc<Commun> { self.p.commun.clone() }
@@ -67,7 +67,7 @@ impl Hote for Pont {
             }
             Fait::Ecoute => self.ecoute.change(&c),
             Fait::Langue(fr) => { self.a.etat.fr = fr; self.p.fr.store(fr, Relaxed); retient_langue(fr); if let Ok(mut a) = self.p.a_dire.lock() { a.push_back(f); } }
-            f => { if let Fait::Appuie(..) = f { self.appui = Some(Instant::now()); } joue(&c, f) }
+            f => { if let Fait::Appuie(..) | Fait::Seul(..) = f { self.appui = Some(Instant::now()); } joue(&c, f) }
         }
     }
     fn a_dire(&self) -> bool { self.p.a_dire.lock().is_ok_and(|a| !a.is_empty()) }
@@ -155,7 +155,7 @@ impl IComponentTrait for Plugin {
     unsafe fn setActive(&self, _: TBool) -> tresult { if let Ok(mut m) = self.moteur.lock() { m.0.repart(); } kResultOk }
     unsafe fn setState(&self, flux: *mut IBStream) -> tresult {
         let Some(s) = (unsafe { lit_flux(flux) }) else { return kResultFalse };
-        let Some((e, t)) = Etang::relit(&s, &self.p.commun.p) else { return kResultFalse };
+        let Some((e, t)) = Banque::relit(&s, &self.p.commun.p) else { return kResultFalse };
         self.p.commun.change(|x| *x = e);
         if let (Some((l, h)), Ok(mut t)) = (t, self.p.taille.lock()) { *t = (l.clamp(MINI.0, 7680), h.clamp(MINI.1, 4320)); }
         kResultOk
@@ -163,7 +163,7 @@ impl IComponentTrait for Plugin {
     unsafe fn getState(&self, flux: *mut IBStream) -> tresult {
         let Some(f) = (unsafe { ComRef::from_raw(flux) }) else { return kInvalidArgument };
         let t = self.p.taille.lock().map_or(TAILLE, |t| *t);
-        let s = self.p.commun.etang().range(&self.p.commun.p, t);
+        let s = self.p.commun.banque().range(&self.p.commun.p, t);
         for m in s.chunks(1 << 16) {
             let (mut reste, mut n) = (m, 0);
             while !reste.is_empty() {

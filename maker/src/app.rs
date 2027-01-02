@@ -2,7 +2,7 @@
 use crate::atelier::{Atelier, memoire, retient, retient_langue, souvenir};
 use crate::boucle::{Hote, joue};
 use crate::son::echantillon::Echantillon;
-use crate::son::etang::Etang;
+use crate::son::banque::Banque;
 use crate::son::{Commun, Moteur};
 use crate::sys;
 use crate::vue::ui::{Etat, Fait};
@@ -35,18 +35,20 @@ pub struct App { a: Atelier, ecoute: Ecoute, son: Option<sys::Son>, midi: Option
 impl App {
     pub fn lance() -> App {
         let (commun, moteur) = Moteur::nouveau(48_000.0);
-        if let Some((e, _)) = std::fs::read(memoire(PROJET)).ok().and_then(|d| Etang::relit(&d, &commun.p)) { commun.change(|x| *x = e); }
-        App { son: Some(sys::Son::demarre(moteur, souvenir("sortie").unwrap_or_default())), midi: Some(sys::Midi::demarre(commun.clone())), ..App::nouvelle(commun) }
+        if let Some((e, _)) = std::fs::read(memoire(PROJET)).ok().and_then(|d| Banque::relit(&d, &commun.p)) { commun.change(|x| *x = e); }
+        let mut app = App { son: Some(sys::Son::demarre(moteur, souvenir("sortie").unwrap_or_default())), midi: Some(sys::Midi::demarre(commun.clone())), ..App::nouvelle(commun) };
+        app.a.etat.lettres = sys::lettres();
+        app
     }
     /// Sans carte son ni clavier, pour les scénarios.
     pub fn nouvelle(commun: Arc<Commun>) -> App { App { a: Atelier::nouveau(commun), ecoute: Ecoute::default(), son: None, midi: None, depuis: 9.0, sale: 0.0 } }
-    /// L'étang s'enregistre tout seul : à côté, puis à la place, pour qu'une panne ne laisse jamais un fichier à moitié écrit.
+    /// Le projet s'enregistre tout seul : à côté, puis à la place, pour qu'une panne ne laisse jamais un fichier à moitié écrit.
     pub fn enregistre(&mut self) {
         self.sale = 0.0;
         let (f, c) = (memoire(PROJET), &self.a.commun);
         if let Some(d) = f.parent() { let _ = std::fs::create_dir_all(d); }
         let neuf = f.with_extension("new");
-        if std::fs::write(&neuf, c.etang().range(&c.p, (0, 0))).is_ok() { let _ = std::fs::rename(&neuf, &f); }
+        if std::fs::write(&neuf, c.banque().range(&c.p, (0, 0))).is_ok() { let _ = std::fs::rename(&neuf, &f); }
     }
     /// La fenêtre est fermée.
     pub fn range(&mut self) { self.ecoute.finit(&self.a.commun); self.enregistre(); self.midi = None; self.son = None; }

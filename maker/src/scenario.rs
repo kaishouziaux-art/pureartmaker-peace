@@ -63,8 +63,11 @@ impl<H: Hote> Scene<H> {
             "touche" => self.b.entree(Entree::Raccourci(match reste { "espace" => Raccourci::Espace, "echap" => Raccourci::Echap, "garde" => Raccourci::Enregistre, "exporte" => Raccourci::Exporte, "annule" => Raccourci::Annule, "refait" => Raccourci::Refait, _ => return Err(format!("touche inconnue : {ligne}")) })),
             "ouvre" => self.b.entree(Entree::Fichier(PathBuf::from(reste))),
             // un son se lit, un mélange se calcule, le plugin se pose : on attend pour de vrai
-            "attends_travail" => { let t = std::time::Instant::now(); while self.b.hote.occupe() { if t.elapsed() > Duration::from_secs(120) { return Err("le travail ne finit pas".into()); } std::thread::sleep(Duration::from_millis(16)); self.avance(1)?; } self.avance(2)?; }
-            "feuilles" => { let k = self.commun.etang().feuilles.iter().flatten().count(); if k != n(0)? as usize { return Err(format!("{k} sons sur l'eau : {ligne}")); } }
+            "attends_travail" => { let t = std::time::Instant::now(); while self.b.hote.occupe() || !self.b.vue.ui.a_jour() { if t.elapsed() > Duration::from_secs(120) { return Err("le travail ne finit pas".into()); } std::thread::sleep(Duration::from_millis(16)); self.avance(1)?; } self.avance(2)?; }
+            "sons" => { let k = self.commun.banque().sons.iter().flatten().count(); if k != n(0)? as usize { return Err(format!("{k} sons : {ligne}")); } }
+            // ce que contiennent A et B, et où est le curseur
+            "choix" => { let c = self.commun.banque().choix; if c != [n(0)? as usize, n(1)? as usize] { return Err(format!("{c:?} : {ligne}")); } }
+            "curseur" => { let v = self.commun.p.lit(crate::params::X); if (v - n(0)?).abs() > 0.02 { return Err(format!("{v} : {ligne}")); } }
             "capture" => {
                 self.avance(1)?;
                 let ((l, h), i) = (self.b.taille, self.b.vue.gpu.lit(self.cible));
@@ -84,7 +87,7 @@ impl<H: Hote> Scene<H> {
     }
 }
 
-/// Joue un scénario avec l'app. Sans PM_ESSAI, il a un dossier à lui : jamais l'étang de la personne.
+/// Joue un scénario avec l'app. Sans PM_ESSAI, il a un dossier à lui : jamais le projet de la personne.
 pub fn app(fichier: &Path) {
     if std::env::var_os("PM_ESSAI").is_none() { unsafe { std::env::set_var("PM_ESSAI", fichier.with_extension("essai")); } }
     let (commun, mut m) = Moteur::nouveau(48_000.0);

@@ -29,7 +29,7 @@ plugin met le plugin là où ces logiciels le cherchent, et l'app avec les autre
 
 ## PEACE Sample Maker (dossier `maker`)
 
-Un étang où les samples se fondent en un seul son, joué juste au clavier MIDI. App et plugin VST3, Windows et Mac. Dans `livraison` :
+Deux samples, une goutte à glisser entre les deux : au milieu, un nouveau son, joué juste au clavier MIDI. App et plugin VST3, Windows et Mac. Dans `livraison` :
 `PeaceSampleMaker.exe`, `PeaceSampleMaker_Plugin.zip`, `PeaceSampleMaker_Mac.zip` et `PeaceSampleMaker_Plugin_Mac.zip`, qui s'installent comme ceux de Peace Melody.
 Le code s'appuie sur celui de Peace Melody : garde les deux dossiers. Plus de détails dans [maker/README.md](maker/README.md).
 

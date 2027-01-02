@@ -7,7 +7,7 @@
 //! - pour des sons sans note commune (cloches, bruits), c'est tout le spectre qui est transporté ;
 //! - chaque harmonique n'a qu'une phase : rien ne bat, rien ne s'annule.
 //!
-//! Sur un nénuphar, tout cela redonne exactement le son de départ.
+//! Tout au bout du curseur, cela redonne exactement le son de départ.
 use super::echantillon::Echantillon;
 use super::fft::{C, Fft};
 use std::f32::consts::PI;

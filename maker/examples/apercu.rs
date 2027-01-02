@@ -1,6 +1,6 @@
 //! Regarder l'interface sans Windows ni Mac : note ce que la carte graphique devrait faire, et outils/apercu.js le refait dans Chromium.
 //! cargo run --release --example apercu -- <dossier> <scène> [largeur hauteur fr]
-use peace_maker::params::*;
+use peace_maker::params::X;
 use peace_maker::son::{Ev, Moteur};
 use peace_maker::vue::{Vue, gpu::*, ui::{Etape, Etat, Pose, Souris}};
 use std::cell::RefCell;
@@ -44,14 +44,18 @@ fn main() {
     let (c, mut m) = Moteur::nouveau(48_000.0);
     let mut e = Etat { fr, sortie: Some(if fr { "Sortie : ordinateur" } else { "Output: computer" }.into()), ..Default::default() };
     let mut joue = |v: &mut Vue, e: &Etat, k: usize| for _ in 0..k { let (mut g, mut d) = ([0.0; 800], [0.0; 800]); m.rend(&mut g, &mut d, &[], None); notes.borrow_mut().image.clear(); v.fenetre(l, h, 1.0 / 60.0, &c, e, None); };
-    joue(&mut v, &e, 30);
+    if !a[1].starts_with("pose") { e.lettres = "AWSEDFTGYHUJKOLP;".chars().collect(); e.midi = Some(if fr { "Branche un clavier MIDI, ou joue sur les lettres du clavier" } else { "Plug in a MIDI keyboard, or play on the letter keys" }.into()); }
+    joue(&mut v, &e, 2);
+    while !v.ui.a_jour() { std::thread::sleep(std::time::Duration::from_millis(10)); joue(&mut v, &e, 1); }
+    joue(&mut v, &e, 60);
     let pt = |x: f32, y: f32| (x * l as f32, y * h as f32);
     match a[1].as_str() {
-        "jeu" => { let (x, y) = pt(0.42, 0.40); v.ui.souris(x, y, Souris::Bouge, &c); c.envoie(Ev::Note { touche: 60, vel: 0.9, canal: 0, id: -1 }); joue(&mut v, &e, 20); }
-        "feuille" => { let p = c.etang().feuilles.iter().flatten().next().unwrap().place; let (x, y) = pt(p[0], p[1] * 0.8 - 0.03); for s in [Souris::Bouge, Souris::Appuie { double: false }, Souris::Lache] { v.ui.souris(x, y, s, &c); } joue(&mut v, &e, 30); }
-        "chemin" => { c.change(|e| e.trace(&(0..60).map(|k| { let t = k as f32 / 59.0 * 5.0; [0.2 + 0.12 * t, 0.5 + 0.25 * (t * 1.7).sin()] }).collect::<Vec<_>>())); c.regle(CHEMIN, 1.0); c.envoie(Ev::Note { touche: 60, vel: 0.9, canal: 0, id: -1 }); joue(&mut v, &e, 40); }
+        "jeu" => { let (x, y) = pt(0.5, 0.40); v.ui.souris(x, y, Souris::Bouge, &c); for t in [60, 64, 67] { c.envoie(Ev::Note { touche: t, vel: 0.9, canal: 0, id: -1 }); } joue(&mut v, &e, 40); }
+        "glisse" => { c.regle(X, 0.8); c.change(|b| b.choix = [2, 4]); joue(&mut v, &e, 2); while !v.ui.a_jour() { std::thread::sleep(std::time::Duration::from_millis(10)); joue(&mut v, &e, 1); } joue(&mut v, &e, 60); }
+        "seul" => { c.envoie(Ev::Seul { cote: 1, touche: 60 }); joue(&mut v, &e, 50); }
+        "liste" => { let k = (l as f32 / 1500.0).min(h as f32 / 900.0); let (x, y) = ((l as f32 / k * 0.5 - 50.0 - 150.0) * k, 142.0 * k); for s in [Souris::Bouge, Souris::Appuie { double: false }, Souris::Lache] { v.ui.souris(x, y, s, &c); } joue(&mut v, &e, 50); let (x, y) = pt(0.4, 0.28); v.ui.souris(x, y, Souris::Bouge, &c); joue(&mut v, &e, 30); }
         "message" => { (e.message, e.montre) = (Some("PEACE Sample Maker C 1.wav is ready".into()), true); joue(&mut v, &e, 30); }
-        "vide" => { c.change(|e| e.feuilles = Default::default()); joue(&mut v, &e, 60); }
+        "vide" => { c.change(|e| e.sons = Default::default()); joue(&mut v, &e, 60); }
         x if x.starts_with("pose") => { let etape = match &x[4..] { "1" => Etape::Travaille, "2" => Etape::Fini, _ => Etape::Attend }; e.pose = Some(Pose { etape, v: match etape { Etape::Attend => 0.0, Etape::Fini => 1.0, _ => 0.6 }, ..Default::default() }); joue(&mut v, &e, 60); }
         _ => joue(&mut v, &e, 30),
     }

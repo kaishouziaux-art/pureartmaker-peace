@@ -3,8 +3,8 @@ Pure Art Maker, version @VERSION@
 
 (English version at the bottom)
 
-Un étang vu du ciel. Chaque son est une feuille ; la goutte entre les feuilles
-les fond en un seul son, que tu joues juste sur ton clavier MIDI.
+Prends deux sons, glisse la goutte entre les deux : tu as un nouveau son, que tu
+joues juste sur ton clavier MIDI.
 
 INSTALLER
 
@@ -19,21 +19,26 @@ Pour l'enlever : « Désinstaller ».
 
 JOUER
 
-- Glisse la goutte entre les feuilles, et joue sur ton clavier MIDI. Dans
-  l'app, les lettres du clavier de l'ordinateur jouent aussi.
-- « Ajouter un son », ou glisse des fichiers WAV ou AIFF sur l'eau (8 au plus).
-- Clique sur une feuille pour changer sa note, l'écouter ou la retirer.
-- « Dessiner un chemin » : trace une ligne, la goutte la suit à chaque note.
-- « Garder ce son » fait du mélange une nouvelle feuille, à mélanger encore.
-- « Exporter en WAV » écrit dans ton dossier Musique, PEACE Sample Maker.
+1. Choisis deux sons, A et B : avec les flèches, ou « Changer » pour voir la
+   liste et ouvrir les tiens (WAV ou AIFF, 16 au plus). Tu peux aussi glisser
+   des fichiers sur la fenêtre.
+2. Glisse la goutte : à gauche c'est A, à droite c'est B, entre les deux c'est
+   ton nouveau son. Son onde et ses hertz bougent avec elle.
+3. Joue sur le piano, avec la souris ou ton clavier MIDI. Dans l'app, les lettres
+   du clavier de l'ordinateur jouent aussi.
+
+- « Enregistrer en WAV » écrit dans ton dossier Musique, PEACE Sample Maker.
+- « Le mélanger encore » met ton nouveau son dans A : choisis un autre B.
+- Un son joue faux ? Change sa note avec – et +, à côté de son nom.
+- Un double-clic sur un réglage le remet comme au début.
 
 Tes sons sont rangés dans le projet : tu peux déplacer les fichiers d'origine.
 
 
 ------------------------------------------------------------ ENGLISH
 
-A pond seen from above. Each sound is a lily pad; the drop between the pads
-melts them into one single sound, played in tune on your MIDI keyboard.
+Take two sounds, slide the drop between them: you get a new one, played in tune
+on your MIDI keyboard.
 
 INSTALL
 
@@ -48,12 +53,17 @@ To remove it: "Désinstaller".
 
 PLAY
 
-- Drag the drop between the pads and play your MIDI keyboard. In the app, the
-  letter keys of your computer play too.
-- "Add a sound", or drop WAV or AIFF files on the water (8 at most).
-- Click a pad to change its note, play it or remove it.
-- "Draw a path": trace a line, the drop follows it on every note.
-- "Keep this sound" turns the blend into a new pad you can blend again.
-- "Export WAV" writes to your Music folder, PEACE Sample Maker.
+1. Pick two sounds, A and B: use the arrows, or "Change" to see the list and
+   open your own (WAV or AIFF, 16 at most). You can also drop files on the
+   window.
+2. Slide the drop: left is A, right is B, in between is your new sound. Its
+   wave and its frequencies move with it.
+3. Play the piano with the mouse or your MIDI keyboard. In the app, the letter
+   keys of your computer play too.
+
+- "Save as WAV" writes to your Music folder, PEACE Sample Maker.
+- "Blend it again" puts your new sound in A: pick another B.
+- A sound is out of tune? Change its note with – and +, next to its name.
+- Double-click a setting to bring back its first value.
 
 Your sounds are kept inside the project: you can move the original files.

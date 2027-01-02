@@ -1,4 +1,4 @@
-//! L'installeur : le même étang que le plugin, avec le plugin et l'app à l'intérieur.
+//! L'installeur : la même forêt que le plugin, avec le plugin et l'app à l'intérieur.
 use crate::atelier::{langue, licences, retient_langue};
 use crate::boucle::{Boucle, Hote};
 use crate::son::Commun;
@@ -39,7 +39,7 @@ pub struct Installeur {
     attend: Option<Receiver<Suite>>,
     /// Secondes depuis la demande : la page a le temps d'être lue, même si l'ordinateur répond tout de suite.
     depuis: f32,
-    /// Où va le rond, et sa vitesse.
+    /// Où va la goutte, et sa vitesse.
     vers: f32,
     vitesse: f32,
     pub langue_choisie: bool,
@@ -93,7 +93,7 @@ impl Installeur {
     }
 }
 
-/// Taille du rond quand rien ne se passe : entier si c'est là et qu'on va le retirer.
+/// Où est la goutte quand rien ne se passe : au bout si c'est là et qu'on va le retirer.
 fn repos(retire: bool) -> f32 { if retire { 1.0 } else { 0.0 } }
 
 impl Hote for Installeur {
@@ -116,7 +116,7 @@ impl Hote for Installeur {
     fn etat(&mut self, dt: f32) -> &Etat {
         self.depuis += dt;
         while self.depuis > 1.0 && let Some(s) = self.attend.as_ref().and_then(|a| a.try_recv().ok()) { self.suite(s); }
-        // un ressort sans rebond : le rond part et arrive doucement
+        // un ressort sans rebond : la goutte part et arrive doucement
         self.vitesse += (3.6 * (self.vers - self.pose().v) - 3.8 * self.vitesse) * dt;
         self.pose().v += self.vitesse * dt;
         if self.attend.is_none() && self.pose().etape == Etape::Travaille && (self.vers - self.pose().v).abs() < 0.02 { self.pose().etape = Etape::Fini; }

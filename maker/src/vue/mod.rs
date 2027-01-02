@@ -1,4 +1,4 @@
-//! L'image : l'étang, puis ce qu'on pose dessus.
+//! L'image : la forêt, puis ce qu'on pose dessus.
 #[cfg(windows)]
 #[path = "../../../source/src/vue/d3d11.rs"]
 pub mod d3d11;
@@ -7,40 +7,31 @@ pub mod gpu;
 #[cfg(target_os = "macos")]
 pub mod metal;
 pub mod nuanceurs;
+pub mod onde;
 #[path = "../../../source/src/vue/png.rs"]
 pub mod png;
 #[path = "../../../source/src/vue/texte.rs"]
 pub mod texte;
 pub mod ui;
 
-use crate::params::CHEMIN;
+use crate::params::X;
 use crate::son::Commun;
-use crate::son::etang::Point;
 use gpu::*;
-use std::sync::atomic::Ordering::Relaxed;
 use texte::Lettres;
 use ui::{Etat, Ui};
-
-/// Où commence la rive, en hauteurs de fenêtre.
-pub const RIVE: f32 = 0.80;
 
 pub struct Vue {
     pub gpu: Box<dyn Gpu>,
     pub ui: Ui,
     lettres: Lettres,
-    eau: Prog,
+    decor: Prog,
     interface: Prog,
     bruit: Tex,
-    reflet: Tex,
-    etang: Option<(u32, u32, Tex)>,
+    foret: Tex,
+    fond: Option<(u32, u32, Tex)>,
     pub temps: f32,
-    /// Les ronds dans l'eau : place, âge, force.
-    ronds: [[f32; 4]; 12],
-    suivant: usize,
-    notes: u32,
-    goutte: f32,
-    avant: Point,
-    /// Finesse de l'eau : baisse toute seule si la carte graphique peine.
+    volume: f32,
+    /// Finesse du décor : baisse toute seule si la carte graphique peine.
     pub finesse: f32,
     lent: f32,
     durees: [f32; 2],
@@ -79,53 +70,34 @@ fn photo(d: &[u8]) -> (u32, u32, Vec<u8>) {
 impl Vue {
     pub fn nouvelle(mut gpu: Box<dyn Gpu>) -> Vue {
         let g = &mut *gpu;
-        let (l, h, p) = photo(include_bytes!("../../assets/reflet.jpg"));
+        let (l, h, p) = photo(include_bytes!("../../assets/foret.jpg"));
         Vue {
-            lettres: Lettres::nouvelles(g), eau: g.programme(nuanceurs::EAU), interface: g.programme(nuanceurs::INTERFACE), bruit: g.texture(256, 256, Format::Rgba8, false, true, Some(&bruit())), reflet: g.texture(l, h, Format::Rgba8, false, true, Some(&p)),
-            ui: Ui::nouvelle(), gpu, etang: None, temps: 20.0, ronds: [[0.0; 4]; 12], suivant: 0, notes: 0, goutte: 0.0, avant: [0.5; 2], finesse: 1.0, lent: 0.0, durees: [0.0; 2], vain: false,
+            lettres: Lettres::nouvelles(g), decor: g.programme(nuanceurs::DECOR), interface: g.programme(nuanceurs::INTERFACE), bruit: g.texture(256, 256, Format::Rgba8, false, true, Some(&bruit())), foret: g.texture(l, h, Format::Rgba8, false, false, Some(&p)),
+            ui: Ui::nouvelle(), gpu, fond: None, temps: 20.0, volume: 0.0, finesse: 1.0, lent: 0.0, durees: [0.0; 2], vain: false,
         }
     }
-    /// Un rond part de là. `p` : place sur l'étang.
-    pub fn rond(&mut self, p: Point, force: f32) { self.ronds[self.suivant] = [p[0], p[1] * RIVE, 0.0, force]; self.suivant = (self.suivant + 1) % 12; }
 
     /// Dessine la fenêtre. `cible` : None pour l'écran.
     pub fn fenetre(&mut self, l: u32, h: u32, dt: f32, commun: &Commun, etat: &Etat, cible: Option<Tex>) {
         self.temps += dt;
-        for r in &mut self.ronds { r[2] += dt; if r[2] > 5.0 { r[3] = 0.0; } }
-        let notes = commun.notes.load(Relaxed);
-        let chemin = commun.p.lit(CHEMIN) >= 0.5;
-        let ou = if commun.joue.load(Relaxed) && chemin { commun.place() } else { self.ui.goutte };
-        if notes != self.notes && etat.pose.is_none() {
-            let f = f32::from_bits(commun.frappe.load(Relaxed));
-            self.rond(ou, 0.35 + 0.65 * f);
-            self.notes = notes;
-        }
-        // la goutte qui glisse laisse un sillage
-        let d = crate::son::etang::distance(ou, self.avant);
-        if d > 0.035 { self.rond(ou, (d * 3.0).min(0.30)); self.avant = ou; }
-        // de temps en temps, une goutte tombe d'une branche
-        self.goutte -= dt;
-        if self.goutte < 0.0 { let mut h = (self.temps * 1000.0) as u32 | 1; let mut a = || crate::son::voix::bruit(&mut h) * 0.5 + 0.5; a(); let (x, y, t) = (a(), a(), a()); self.rond([x, y * 0.9], 0.22); self.goutte = 2.5 + 4.0 * t; }
-
+        // la lumière suit le son sans jamais clignoter
+        let v = commun.volume().min(1.0);
+        self.volume += (v - self.volume) * (1.0 - (-dt * if v > self.volume { 12.0 } else { 3.0 }).exp());
         let mut u: Uniformes = [[0.0; 4]; U];
         u[0] = [l as f32, h as f32, self.temps, l as f32 / h as f32];
-        u[1] = [if etat.pose.is_some() { 1.3 } else { RIVE }, commun.volume().min(1.0), 0.0, 0.0];
-        u[8..20].copy_from_slice(&self.ronds);
+        u[1] = [if etat.pose.is_some() { 0.35 } else { 1.0 }, self.volume, commun.p.lit(X), 0.0];
         self.lettres.debut();
-        let (feuilles, formes) = self.ui.dessine(&mut *self.gpu, &mut self.lettres, commun, etat, l as f32, h as f32, dt, ou);
-        for (k, f) in feuilles.iter().enumerate() { u[24 + k % 8] = [f.r[0] / l as f32, f.r[1] / h as f32, f.r[2] / 1.3 / h as f32, 0.0]; }
-        // au-delà de 1440 lignes, l'eau n'a rien de plus à montrer
-        let k = self.finesse * (1440.0 / h as f32).min(1.0);
+        let formes = self.ui.dessine(&mut *self.gpu, &mut self.lettres, commun, etat, l as f32, h as f32, dt);
+        // le décor est doux : au-delà de 1080 lignes, il n'a rien de plus à montrer
+        let k = self.finesse * (1080.0 / h as f32).min(1.0);
         let (el, eh) = (((l as f32 * k) as u32).max(16), ((h as f32 * k) as u32).max(16));
-        let t = match self.etang { Some((a, b, t)) if (a, b) == (el, eh) => t, _ => { if let Some(e) = self.etang { self.gpu.jette(e.2); } self.gpu.texture(el, eh, Format::Rgba8, true, false, None) } };
-        self.etang = Some((el, eh, t));
-        self.gpu.dessine(Some(t), self.eau, &[self.bruit, self.lettres.tex, self.bruit, self.reflet], &u, None, false);
-        let images = [t, self.lettres.tex, self.bruit, self.reflet];
+        let t = match self.fond { Some((a, b, t)) if (a, b) == (el, eh) => t, _ => { if let Some(e) = self.fond { self.gpu.jette(e.2); } self.gpu.texture(el, eh, Format::Rgba8, true, false, None) } };
+        self.fond = Some((el, eh, t));
+        self.gpu.dessine(Some(t), self.decor, &[self.bruit, self.lettres.tex, self.bruit, self.foret], &u, None, false);
         let fond = Forme { r: [l as f32 * 0.5, h as f32 * 0.5, l as f32 * 0.5, h as f32 * 0.5], a: [0.0, 10.0, 0.0, 0.0], ..Default::default() };
         let mut tout = vec![fond];
-        tout.extend(feuilles);
         tout.extend(formes);
-        self.gpu.dessine(cible, self.interface, &images, &u, Some(&tout), true);
+        self.gpu.dessine(cible, self.interface, &[t, self.lettres.tex, self.bruit, self.foret], &u, Some(&tout), true);
     }
 
     /// À appeler à chaque image montrée : si elles arrivent trop lentement, on allège.

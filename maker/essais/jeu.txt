@@ -1,50 +1,81 @@
-# L'app de bout en bout : des sons, un mélange, un chemin, un son gardé, un WAV
+# L'app de bout en bout : deux sons, un mélange, un son gardé, un WAV
 taille 1600 900
 langue en
 attends 800
+attends_travail
+attends 600
 capture @accueil.png
-feuilles 5
+sons 5
+choix 0 3
+# la goutte suit la souris et reste où on la lâche
+glisse 800 358 1015 358 700
+curseur 0.75
+attends_travail
+attends 500
+capture @goutte.png
+# le piano à la souris : le doigt glisse d'une touche à l'autre
+enregistre
+tiens 644 870
+attends 500
+bouge 822 870 400
+attends 300
+relache
+attends 300
+son @piano.wav
+# A tout seul
+enregistre
+clic 707 138
+attends 900
+capture @seul.png
+attends 2500
+son @seul.wav
+# les flèches, puis la liste
+clic 120 133
+choix 1 3
+clic 1402 138
+attends 500
+bouge 200 330
+attends 200
+capture @liste.png
+clic 200 240
+choix 1 0
+clic 1492 134
+attends 500
+# des sons de la personne : le premier va dans A, le suivant dans B
 ouvre %corde.wav
 attends_travail
+choix 5 0
 ouvre %flute.aiff
 attends_travail
-feuilles 7
-attends 800
-capture @sept_sons.png
+choix 5 6
+sons 7
 # un faux fichier : on le dit, rien ne casse
 ouvre %faux.wav
 attends_travail
-feuilles 7
+sons 7
 attends 300
 capture @faux.png
+glisse 1015 358 800 358 500
+curseur 0.5
 enregistre
-glisse 800 360 520 400 700
 appuie 60 64 67
 attends 900
 capture @joue.png
 lache 60 64 67
 attends 1500
 son @accord.wav
+# le mélange remis dans A : le curseur y va
 touche garde
 attends_travail
-feuilles 8
+sons 8
+choix 7 6
+curseur 0
 attends 800
 capture @garde.png
 touche annule
-feuilles 7
+sons 7
 touche refait
-feuilles 8
-touche garde
-attends 300
-capture @plein.png
-# un chemin
-clic 84 840
-glisse 300 420 1250 300 1500
-attends 200
-capture @chemin.png
-appuie 55
-attends 1500
-lache 55
+sons 8
 touche exporte
 attends_travail
 attends 300

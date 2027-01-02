@@ -32,7 +32,7 @@ void main() { int i = gl_VertexID; vr=r; va=a; vb=b; vc=c; vd=d;
     for (const q of l) {
       if (q.q == 'tex') { const t = g.createTexture(); g.bindTexture(g.TEXTURE_2D, t); const i = q.f ? oct(f[q.f]) : null;
         if (q.r8) g.texImage2D(g.TEXTURE_2D, 0, g.R8, q.l, q.h, 0, g.RED, g.UNSIGNED_BYTE, i); else g.texImage2D(g.TEXTURE_2D, 0, g.RGBA8, q.l, q.h, 0, g.RGBA, g.UNSIGNED_BYTE, i);
-        for (const k of [g.TEXTURE_MIN_FILTER, g.TEXTURE_MAG_FILTER]) g.texParameteri(g.TEXTURE_2D, k, g.LINEAR); T[q.t] = { t, l: q.l, h: q.h, r8: q.r8, repete: q.repete }; }
+        g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MAG_FILTER, g.LINEAR); if (i && !q.r8) g.generateMipmap(g.TEXTURE_2D); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, i && !q.r8 ? g.LINEAR_MIPMAP_LINEAR : g.LINEAR); T[q.t] = { t, l: q.l, h: q.h, r8: q.r8, repete: q.repete }; }
       if (q.q == 'ecrit') { g.bindTexture(g.TEXTURE_2D, T[q.t].t); g.texSubImage2D(g.TEXTURE_2D, 0, q.x, q.y, q.l, q.h, T[q.t].r8 ? g.RED : g.RGBA, g.UNSIGNED_BYTE, oct(f[q.f])); }
       if (q.q == 'prog') { const o = g.createProgram(); g.attachShader(o, sh(g.VERTEX_SHADER, V)); g.attachShader(o, sh(g.FRAGMENT_SHADER, E + f[q.f] + '\nin vec2 vp, vq; flat in vec4 vr, va, vb, vc, vd; out vec4 o; void main() { o = peint(vp,vq,vr,va,vb,vc,vd); }')); g.linkProgram(o); if (!g.getProgramParameter(o, g.LINK_STATUS)) console.log(g.getProgramInfoLog(o)); P.push(o); }
       if (q.q == 'dessine') {

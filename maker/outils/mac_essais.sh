@@ -67,7 +67,7 @@ fenetre() {
 }
 ouvre_son() {
   # un son avec des accents dans son nom, ouvert depuis le Finder
-  cp essais/corde.wav "$T/Été à l'étang.wav"; open -a "$APP" "$T/Été à l'étang.wav"; sleep 6; screencapture -x "$R/fenetre_son.png"
+  cp essais/corde.wav "$T/Été à l'aube.wav"; open -a "$APP" "$T/Été à l'aube.wav"; sleep 6; screencapture -x "$R/fenetre_son.png"
   pgrep -f "$X"; tape 'keystroke "q" using command down' || true; sleep 3; if pkill -f "$X"; then echo "encore ouverte"; fi
 }
 hote() {

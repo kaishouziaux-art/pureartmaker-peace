@@ -1,5 +1,4 @@
 //! Les gestes entrent, une image sort. Le même code pour l'app, le plugin, l'installeur, Windows et Mac.
-use crate::params::CHEMIN;
 use crate::son::{Commun, Ev};
 use crate::vue::Vue;
 use crate::vue::gpu::{Gpu, Tex};
@@ -30,7 +29,7 @@ pub trait Hote {
     const PART: (f32, f32) = (0.84, 0.90);
     fn commun(&self) -> Arc<Commun>;
     fn fait(&mut self, f: Fait);
-    /// Un son choisi ou glissé sur la fenêtre. Rend celui à poser sur l'eau.
+    /// Un son choisi ou glissé sur la fenêtre. Il sera lu à côté.
     fn fichier(&mut self, _: PathBuf) {}
     /// Les sons qui sont prêts à être posés.
     fn arrives(&mut self) -> Vec<Arc<crate::son::echantillon::Echantillon>> { vec![] }
@@ -72,11 +71,7 @@ impl<H: Hote> Boucle<H> {
                 Raccourci::Exporte => vec![Fait::Exporte],
                 Raccourci::Echap => { ui.echap(); vec![] }
                 Raccourci::Octave(d) => { ui.octave = (ui.octave as i32 + 12 * d as i32).clamp(24, 96) as u8; vec![] }
-                // un chiffre pose la goutte sur ce son
-                Raccourci::Lieu(l) => match self.commun.etang().feuilles.iter().flatten().nth(l as usize) {
-                    Some(f) => [(crate::params::X, f.place[0]), (crate::params::Y, f.place[1]), (CHEMIN, 0.0)].into_iter().flat_map(|(p, v)| [Fait::Debut(p), Fait::Valeur(p, v), Fait::Fin(p)]).collect(),
-                    None => vec![],
-                },
+                Raccourci::Lieu(_) => vec![],
             },
             Entree::Taille(l, h) => { self.taille = (l, h); vec![] }
             Entree::Fichier(p) => { self.hote.fichier(p); vec![] }
@@ -84,11 +79,11 @@ impl<H: Hote> Boucle<H> {
         };
         for f in faits { self.fait(f); }
     }
-    fn fait(&mut self, f: Fait) { let f = if let Fait::Langue(_) = f { Fait::Langue(!self.hote.etat(0.0).fr) } else { f }; self.hote.fait(f); }
+    fn fait(&mut self, f: Fait) { let f = if let Fait::Langue(_) = f { Fait::Langue(!self.hote.etat(0.0).fr) } else { f }; if f == Fait::Garde && !self.hote.occupe() { self.vue.ui.remelange = true; } self.hote.fait(f); }
 
     /// Avance de `dt` secondes et dessine. `cible` : None pour l'écran.
     pub fn tic(&mut self, dt: f32, cible: Option<Tex>) {
-        for s in self.hote.arrives() { if self.vue.ui.pose(&self.commun, s) { self.hote.fait(Fait::Change); } else { self.hote.plein(); } }
+        for s in self.hote.arrives() { match self.vue.ui.pose(&self.commun, s) { Some(f) => for f in f { self.hote.fait(f); }, None => self.hote.plein() } }
         self.commun.balaie();
         let etat = self.hote.etat(dt);
         let (l, h) = self.taille;
@@ -160,6 +155,7 @@ pub fn joue(commun: &Commun, f: Fait) {
     match f {
         Fait::Appuie(touche, vel) => commun.envoie(Ev::Note { touche, vel, canal: 0, id: -1 }),
         Fait::Lache(touche) => commun.envoie(Ev::Fin { touche, canal: 0, id: -1 }),
+        Fait::Seul(cote, touche) => commun.envoie(Ev::Seul { cote, touche }),
         Fait::Valeur(p, v) => commun.regle(p, v),
         _ => {}
     }

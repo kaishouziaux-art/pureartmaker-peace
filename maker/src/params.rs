@@ -6,11 +6,8 @@ pub struct Param { pub cle: &'static str, pub en: &'static str, pub fr: &'static
 const fn p(cle: &'static str, en: &'static str, fr: &'static str, origine: f32, pas: i32) -> Param { Param { cle, en, fr, origine, pas, cache: false } }
 const fn c(cle: &'static str, en: &'static str, origine: f32) -> Param { Param { cle, en, fr: en, origine, pas: 0, cache: true } }
 
+/// Le curseur entre A et B. Les numéros 1 à 4 servaient à l'étang de la version 1.0 : ils restent pris, et cachés.
 pub const X: usize = 0;
-pub const Y: usize = 1;
-pub const CHEMIN: usize = 2;
-pub const DUREE: usize = 3;
-pub const TOUR: usize = 4;
 pub const ATTAQUE: usize = 5;
 pub const RELACHE: usize = 6;
 pub const TENIR: usize = 7;
@@ -25,8 +22,7 @@ pub const LEVE: usize = 15;
 pub const N: usize = 16;
 
 pub static LISTE: [Param; N] = [
-    p("x", "Drop X", "Goutte X", 0.5, 0), p("y", "Drop Y", "Goutte Y", 0.5, 0),
-    p("chemin", "Path", "Chemin", 0.0, 1), p("duree", "Path time", "Durée du chemin", 0.5, 0), p("tour", "Path end", "Fin du chemin", 0.0, 2),
+    p("x", "Blend A to B", "Mélange de A à B", 0.5, 0), c("y", "Unused 1", 0.5), c("chemin", "Unused 2", 0.0), c("duree", "Unused 3", 0.5), c("tour", "Unused 4", 0.0),
     p("attaque", "Attack", "Attaque", 0.0, 0), p("relache", "Release", "Relâche", 0.4, 0), p("tenir", "Hold", "Tenir", 1.0, 1),
     p("reflet", "Reverb", "Réverbe", 0.18, 0), p("volume", "Volume", "Volume", 0.7, 0),
     c("inflexion", "Pitch bend", 0.5), c("pedale", "Sustain pedal", 0.0), c("molette", "Mod wheel", 0.0), c("expression", "Expression", 1.0), c("silence", "All sound off", 0.0), c("leve", "All notes off", 0.0),
@@ -35,7 +31,7 @@ pub static LISTE: [Param; N] = [
 pub fn garde(i: usize) -> bool { i < INFLEXION }
 
 pub fn secondes(i: usize, v: f32) -> f32 {
-    match i { DUREE => 0.1 * 200f32.powf(v), ATTAQUE => 3.0 * v * v * v, RELACHE => 0.01 * 500f32.powf(v), _ => v }
+    match i { ATTAQUE => 3.0 * v * v * v, RELACHE => 0.01 * 500f32.powf(v), _ => v }
 }
 pub fn force(v: f32) -> f32 { if v <= 0.0 { 0.0 } else { 10f32.powf((v * 54.0 - 42.0) / 20.0) * (v * 20.0).min(1.0) } }
 pub fn cran(i: usize, v: f32) -> usize { (v.clamp(0.0, 1.0) * LISTE[i].pas as f32).round() as usize }
@@ -43,9 +39,8 @@ pub fn cran(i: usize, v: f32) -> usize { (v.clamp(0.0, 1.0) * LISTE[i].pas as f3
 pub fn texte(i: usize, v: f32, fr: bool) -> String {
     let (vg, s) = (|s: String| if fr { s.replace('.', ",") } else { s }, secondes(i, v));
     match i {
-        DUREE | ATTAQUE | RELACHE => vg(if s < 0.0995 { format!("{:.0} ms", s * 1000.0) } else { format!("{s:.1} s") }),
-        CHEMIN | TENIR => [["Off", "Non"], ["On", "Oui"]][cran(i, v)][fr as usize].into(),
-        TOUR => [["Once", "Une fois"], ["Back and forth", "Aller-retour"], ["Loop", "En boucle"]][cran(i, v)][fr as usize].into(),
+        ATTAQUE | RELACHE => vg(if s < 0.0995 { format!("{:.0} ms", s * 1000.0) } else { format!("{s:.1} s") }),
+        TENIR => [["Off", "Non"], ["On", "Oui"]][cran(i, v)][fr as usize].into(),
         VOLUME if v <= 0.0 => "-∞ dB".into(),
         VOLUME => vg(format!("{:.1} dB", 20.0 * force(v).log10())),
         SILENCE | LEVE => String::new(),
@@ -59,7 +54,7 @@ pub fn depuis_texte(i: usize, t: &str) -> Option<f32> {
     let fin = t.find(|c: char| !c.is_ascii_digit() && c != '.' && c != '-').unwrap_or(t.len());
     let (x, unite) = (t[..fin].parse::<f32>().ok()?, t[fin..].trim());
     let s = if unite.starts_with("ms") { x / 1000.0 } else { x };
-    Some(match i { DUREE => (s.max(0.1) / 0.1).log(200.0), ATTAQUE => (s.max(0.0) / 3.0).cbrt(), RELACHE => (s.max(0.01) / 0.01).log(500.0), VOLUME => (x + 42.0) / 54.0, _ => x / 100.0 }.clamp(0.0, 1.0))
+    Some(match i { ATTAQUE => (s.max(0.0) / 3.0).cbrt(), RELACHE => (s.max(0.01) / 0.01).log(500.0), VOLUME => (x + 42.0) / 54.0, _ => x / 100.0 }.clamp(0.0, 1.0))
 }
 
 pub struct Valeurs([AtomicU32; N]);

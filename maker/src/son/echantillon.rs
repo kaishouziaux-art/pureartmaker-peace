@@ -1,4 +1,4 @@
-//! Un son posé sur l'étang : ses échantillons, et ce qu'on a compris de lui (sa note, son attaque, sa fin).
+//! Un son : ses échantillons, et ce qu'on a compris de lui (sa note, son attaque, sa fin).
 use super::fft::{C, Fft};
 
 /// Un son plus long est coupé : tout part dans le projet.
