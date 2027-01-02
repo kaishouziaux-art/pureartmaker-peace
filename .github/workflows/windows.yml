@@ -6,7 +6,7 @@ on:
     branches: ['claude/**']
     paths: ['source/**', '.github/workflows/windows.yml']
 permissions:
-  contents: read
+  contents: write
 jobs:
   windows:
     runs-on: windows-2025
@@ -39,3 +39,14 @@ jobs:
           name: windows
           path: ${{ runner.temp }}/w
           retention-days: 14
+      # tout est réussi : les fichiers livrables vont dans la branche, avec les images pour les regarder
+      - name: Livraison dans la branche
+        if: startsWith(github.ref_name, 'claude/')
+        shell: bash
+        run: |
+          mkdir -p livraison essais-images/windows
+          cp "$RUNNER_TEMP"/w/livraison/* livraison/
+          cp "$RUNNER_TEMP"/w/essais/*.jpg "$RUNNER_TEMP"/w/essais/*.txt essais-images/windows/
+          git config user.name "Pure Art Maker"; git config user.email noreply@invalid
+          git add livraison essais-images; git commit -qm "Versions Windows essayées"
+          for k in {1..5}; do git pull -q --rebase origin "$GITHUB_REF_NAME" && git push -q origin "HEAD:$GITHUB_REF_NAME" && exit 0; sleep 5; done; exit 1

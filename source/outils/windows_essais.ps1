@@ -55,7 +55,9 @@ Essai 'pluginval' {
     if ($p.ExitCode) { Get-Content "$Resultats\pluginval.txt" -Tail 30 | Write-Host; throw "pluginval : code $($p.ExitCode)" }
 }
 Essai 'retire pour de vrai' { Lance "$dossier\Désinstaller.exe" '--retire' 60; Vrai (-not (Test-Path $paquet)) "le plugin n'est pas retiré" }
-foreach ($n in 'lieux', 'ecrans', 'exports') { Essai $n { Joue $app $n } }
-# une seule vidéo suffit pour regarder
-Get-ChildItem $Resultats -Recurse -Filter *.mp4 | Select-Object -Skip 1 | Remove-Item
+# sans carte graphique, les grands essais (lieux, ecrans, exports) dureraient des heures : ils se font sur Mac, avec le même code
+Essai 'ecrans en petit' { Joue $app windows }
+# des images légères
+Add-Type -AssemblyName System.Drawing
+foreach ($f in Get-ChildItem $Resultats -Filter *.png) { $i = [Drawing.Image]::FromFile($f.FullName); $i.Save(($f.FullName -replace 'png$', 'jpg'), [Drawing.Imaging.ImageFormat]::Jpeg); $i.Dispose(); Remove-Item $f.FullName }
 exit $script:rate

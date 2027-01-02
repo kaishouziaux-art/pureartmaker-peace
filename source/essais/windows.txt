@@ -1,0 +1,57 @@
+# Les mêmes écrans en tout petit, pour une machine sans carte graphique : elle dessine très lentement
+taille 640 360
+langue en
+touche 1
+attends 300
+appuie 50 57 62 65
+attends 150
+capture @lieu1.png
+lache 50 57 62 65
+touche 2
+attends 300
+appuie 50 57 62 65
+attends 150
+capture @lieu2.png
+lache 50 57 62 65
+touche 3
+attends 300
+appuie 50 57 62 65
+attends 150
+capture @lieu3.png
+lache 50 57 62 65
+touche 4
+attends 300
+appuie 50 57 62 65
+attends 150
+capture @lieu4.png
+lache 50 57 62 65
+touche 5
+attends 300
+appuie 50 57 62 65
+attends 150
+capture @lieu5.png
+lache 50 57 62 65
+touche 6
+attends 300
+appuie 50 57 62 65
+attends 150
+capture @lieu6.png
+lache 50 57 62 65
+touche 7
+attends 300
+appuie 50 57 62 65
+attends 150
+capture @lieu7.png
+lache 50 57 62 65
+touche 8
+attends 300
+appuie 50 57 62 65
+attends 150
+capture @lieu8.png
+lache 50 57 62 65
+langue fr
+ouvre %Été à l'étang.mid
+attends 300
+touche espace
+attends 300
+capture @midi.png

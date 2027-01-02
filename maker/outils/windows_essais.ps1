@@ -63,4 +63,7 @@ Essai 'vraie fenêtre' {
         Vrai (Test-Path "$t\fenetre\Pure Art Maker\PEACE Maker.etang") "l'étang n'est pas enregistré"
     } finally { $env:PM_MESURE = $null; $env:PM_ESSAI = $null }
 }
+# des images légères
+Add-Type -AssemblyName System.Drawing
+foreach ($f in Get-ChildItem $Resultats -Filter *.png) { $i = [Drawing.Image]::FromFile($f.FullName); $i.Save(($f.FullName -replace 'png$', 'jpg'), [Drawing.Imaging.ImageFormat]::Jpeg); $i.Dispose(); Remove-Item $f.FullName }
 exit $script:rate
