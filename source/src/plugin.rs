@@ -20,6 +20,8 @@ const NOM: &str = "Peace Melody";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Ne doit jamais changer : les projets retrouvent le plugin grâce à lui.
 const ID: TUID = uid(0x5041_4D50, 0x4541_4345, 0x4D45_4C4F, 0x4459_0001);
+/// Un réglage caché de plus, après ceux de `LISTE` : « toutes les touches sont levées » (CC 123). Rien ne le sauve, et aucun autre numéro ne bouge.
+const LEVE: usize = N;
 const TAILLE: (i32, i32) = (1200, 675);
 const MINI: (i32, i32) = (800, 450);
 
@@ -113,6 +115,7 @@ fn commande(id: usize, v: f32) -> Option<Ev> {
         EXPRESSION => Ev::Expression(v),
         // la norme MIDI envoie « tout éteindre » avec la valeur zéro
         SILENCE => Ev::Silence,
+        LEVE => Ev::Leve,
         _ => return None,
     })
 }
@@ -269,7 +272,7 @@ impl IProcessContextRequirementsTrait for Plugin {
 
 impl IMidiMappingTrait for Plugin {
     unsafe fn getMidiControllerAssignment(&self, bus: i32, _: i16, cc: CtrlNumber, id: *mut ParamID) -> tresult {
-        let p = match cc { 1 => MOLETTE, 11 => EXPRESSION, 64 => PEDALE, 120 | 123 => SILENCE, 128 => PRESSION, 129 => INFLEXION, 0..=127 => match son::BOUTONS[cc as usize] { 255 => return kResultFalse, p => p as usize }, _ => return kResultFalse };
+        let p = match cc { 1 => MOLETTE, 11 => EXPRESSION, 64 => PEDALE, 120 => SILENCE, 123 => LEVE, 128 => PRESSION, 129 => INFLEXION, 0..=127 => match son::BOUTONS[cc as usize] { 255 => return kResultFalse, p => p as usize }, _ => return kResultFalse };
         if bus != 0 || id.is_null() { return kResultFalse; }
         unsafe { *id = p as u32; }
         kResultTrue
@@ -281,10 +284,19 @@ impl IEditControllerTrait for Plugin {
     unsafe fn setComponentState(&self, _: *mut IBStream) -> tresult { kResultOk }
     unsafe fn setState(&self, _: *mut IBStream) -> tresult { kResultOk }
     unsafe fn getState(&self, _: *mut IBStream) -> tresult { kResultOk }
-    unsafe fn getParameterCount(&self) -> i32 { N as i32 }
+    unsafe fn getParameterCount(&self) -> i32 { N as i32 + 1 }
     unsafe fn getParameterInfo(&self, i: i32, info: *mut ParameterInfo) -> tresult {
-        let (Some(p), false) = (LISTE.get(i as usize), info.is_null()) else { return kInvalidArgument };
+        if info.is_null() { return kInvalidArgument; }
         let o = unsafe { &mut *info };
+        if i as usize == LEVE {
+            *o = unsafe { std::mem::zeroed() };
+            o.id = LEVE as u32;
+            long(if self.p.fr.load(Relaxed) { "Touches levées" } else { "All notes off" }, &mut o.title);
+            o.shortTitle = o.title;
+            o.flags = ParameterInfo_::ParameterFlags_::kIsHidden as i32;
+            return kResultOk;
+        }
+        let Some(p) = LISTE.get(i as usize) else { return kInvalidArgument };
         let nom = if self.p.fr.load(Relaxed) { p.fr } else { p.en };
         o.id = i as u32;
         long(nom, &mut o.title);
@@ -298,7 +310,8 @@ impl IEditControllerTrait for Plugin {
         kResultOk
     }
     unsafe fn getParamStringByValue(&self, id: ParamID, v: ParamValue, s: *mut String128) -> tresult {
-        if id as usize >= N || s.is_null() { return kInvalidArgument; }
+        if id as usize > LEVE || s.is_null() { return kInvalidArgument; }
+        if id as usize == LEVE { long("", unsafe { &mut *s }); return kResultOk; }
         long(&texte(id as usize, v as f32, self.p.fr.load(Relaxed)), unsafe { &mut *s });
         kResultOk
     }
@@ -314,6 +327,7 @@ impl IEditControllerTrait for Plugin {
     unsafe fn getParamNormalized(&self, id: ParamID) -> ParamValue { if (id as usize) < N { self.p.commun.p.lit(id as usize) as f64 } else { 0.0 } }
     unsafe fn setParamNormalized(&self, id: ParamID, v: ParamValue) -> tresult {
         let (id, v, c) = (id as usize, v as f32, &self.p.commun);
+        if id == LEVE { return kResultOk; }
         if id >= N { return kInvalidArgument; }
         // pendant la lecture, l'hôte rafraîchit ainsi son affichage, un peu en retard : les vraies valeurs passent par `process`
         if !c.hote_joue() { c.p.ecrit(id, v); if id == LIEU { c.p.rejoint(); } }
@@ -499,6 +513,6 @@ mod essais {
         let mut l = Vec::with_capacity(4);
         for (q, v) in [(5, 0.1), (2, 0.2), (5, 0.3), (900, 0.4), (1, 0.5)] { ajoute(&mut l, q, 64, Ev::Molette(v)); }
         assert_eq!(l, [(2, Ev::Molette(0.2)), (5, Ev::Molette(0.1)), (5, Ev::Molette(0.3)), (63, Ev::Molette(0.4))]);
-        assert_eq!(commande(SILENCE, 0.0), Some(Ev::Silence));
+        assert_eq!((commande(SILENCE, 0.0), commande(LEVE, 0.0), commande(LEVE + 1, 0.0)), (Some(Ev::Silence), Some(Ev::Leve), None));
     }
 }

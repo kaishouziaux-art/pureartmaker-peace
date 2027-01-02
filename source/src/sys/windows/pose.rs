@@ -87,8 +87,43 @@ pub fn logiciel() -> usize {
     if [&FOLDERID_ProgramFiles, &FOLDERID_Documents].iter().any(|d| dossier(d).join("Image-Line").is_dir()) { 0 } else if dossier(&FOLDERID_ProgramData).join("Ableton").is_dir() { 1 } else { 2 }
 }
 
+/// La 1.1.0, posée par l'installeur du site pour une seule personne. Son propre désinstalleur effacerait aussi le nouveau plugin : on ne le lance jamais.
+struct Ancienne { nous: PathBuf, menu: PathBuf, bureau: PathBuf, cle: PCWSTR }
+fn ancienne(essai: Option<&Path>) -> Option<Ancienne> {
+    let d = |nom: &str, id: &GUID| essai.map_or_else(|| dossier(id), |e| e.join(nom));
+    let a = Ancienne {
+        nous: d("Local", &FOLDERID_LocalAppData).join("Programs").join("Pure Art Maker").join("PeaceMelody"),
+        menu: d("Menu", &FOLDERID_Programs).join("Pure Art Maker").join("Peace Melody.lnk"),
+        bureau: d("Desktop", &FOLDERID_Desktop).join("Peace Melody.lnk"),
+        cle: if essai.is_some() { w!(r"Software\Peace Melody essai ancienne") } else { w!(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\PureArtMaker.PeaceMelody") },
+    };
+    a.nous.join("Uninstall.txt").is_file().then_some(a)
+}
+impl Ancienne {
+    /// Windows refuse qu'on écrive dans un programme ouvert (32 : un autre le tient).
+    fn ouverte(&self) -> bool { File::options().write(true).open(self.nous.join("PeaceMelody.exe")).is_err_and(|e| e.raw_os_error() == Some(32)) }
+    fn retire(&self) -> Result<(), Rate> {
+        if self.ouverte() { return Err(Rate::Ouvert); }
+        for f in [&self.nous.join("PeaceMelody.exe"), &self.nous.join("Uninstall.exe"), &self.menu, &self.bureau] { let _ = fs::remove_file(f); }
+        unsafe { let _ = RegDeleteTreeW(HKEY_CURRENT_USER, self.cle); }
+        // la trace part en dernier : si l'app résiste, la prochaine installation réessaie
+        if !self.nous.join("PeaceMelody.exe").exists() { let _ = fs::remove_file(self.nous.join("Uninstall.txt")); }
+        // seulement s'ils sont vides
+        for d in self.nous.ancestors().take(2).chain(self.menu.parent()) { let _ = fs::remove_dir(d); }
+        Ok(())
+    }
+}
+
+/// Demande l'autorisation à Windows, puis fait le travail. L'ancienne version de la personne part ensuite, sans autorisation : elle est dans son propre dossier, pas dans celui de l'administrateur.
+pub fn demande(essai: Option<&Path>, retire: bool, fr: bool, accord: &dyn Fn()) -> Result<(), Rate> {
+    let vieille = if retire { None } else { ancienne(essai) };
+    if vieille.as_ref().is_some_and(Ancienne::ouverte) { return Err(Rate::Ouvert); }
+    autorise(essai, retire, fr, accord)?;
+    vieille.map_or(Ok(()), |a| a.retire())
+}
+
 /// Demande l'autorisation à Windows, dit quand elle est donnée, puis attend que le travail soit fait. Pour un essai, tout se passe ici, sans rien demander.
-pub fn demande(essai: Option<&Path>, retire: bool, _fr: bool, accord: &dyn Fn()) -> Result<(), Rate> {
+fn autorise(essai: Option<&Path>, retire: bool, _fr: bool, accord: &dyn Fn()) -> Result<(), Rate> {
     if essai.is_some() { accord(); return fait(essai, retire); }
     // Windows garde le dossier d'où un programme est parti : lancé depuis le nôtre, on n'arriverait pas à l'effacer
     let _ = std::env::set_current_dir(std::env::temp_dir());
@@ -190,6 +225,8 @@ pub fn fait(essai: Option<&Path>, retire: bool) -> Result<(), Rate> {
         for d in l.dll().ancestors().skip(1).take(3).chain(l.app().ancestors().skip(1).take(2)) { let _ = fs::remove_dir(d); }
         return r;
     }
+    // la trace que la 1.1.0 laissait là pour son plugin
+    if let (true, Some(d)) = (r.is_ok(), l.paquet.ancestors().nth(2).map(|d| d.join("Pure Art Maker"))) { let _ = fs::remove_file(d.join("PeaceMelody.txt")); let _ = fs::remove_dir(d); }
     let retrait = pose(RETIRE, &sortie);
     // sans de quoi retirer, la ligne des réglages de Windows ne mènerait nulle part
     if retrait.is_err() { return r; }
@@ -228,5 +265,36 @@ fn pose_et_retire() {
     let lien = d.join("menu").join("Été.lnk");
     raccourci(&lien, &std::env::current_exe().unwrap()).unwrap();
     assert!(lien.is_file());
+    fs::remove_dir_all(&d).unwrap();
+}
+
+#[test]
+fn retire_l_ancienne() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let d = std::env::temp_dir().join(format!("peace-ancienne-{}", std::process::id()));
+    assert!(ancienne(Some(&d)).is_none());
+    let nous = d.join("Local").join("Programs").join("Pure Art Maker").join("PeaceMelody");
+    let (exe, trace, menu, bureau) = (nous.join("PeaceMelody.exe"), nous.join("Uninstall.txt"), d.join("Menu").join("Pure Art Maker").join("Peace Melody.lnk"), d.join("Desktop").join("Peace Melody.lnk"));
+    for f in [&exe, &nous.join("Uninstall.exe"), &menu, &bureau] { ecrit(f, b"ancien").unwrap(); }
+    // sans la trace de l'installeur du site, rien n'est à nous
+    assert!(ancienne(Some(&d)).is_none());
+    ecrit(&trace, b"ancien").unwrap();
+    let a = ancienne(Some(&d)).unwrap();
+    let mut k = HKEY::default();
+    unsafe { assert!(RegCreateKeyExW(HKEY_CURRENT_USER, a.cle, None, None, REG_OPTION_NON_VOLATILE, KEY_WRITE, None, &mut k, None).is_ok() && RegCloseKey(k).is_ok()); }
+    // ouverte : on le dit, et rien ne bouge
+    let tenu = File::options().read(true).share_mode(1 | 4).open(&exe).unwrap();
+    assert!(a.ouverte() && matches!(demande(Some(&d), false, true, &|| panic!("rien à demander")), Err(Rate::Ouvert)));
+    drop(tenu);
+    assert!(exe.is_file() && trace.is_file() && menu.is_file());
+    // un fichier de la personne reste, et son dossier aussi
+    let note = nous.join("note.txt");
+    ecrit(&note, b"a moi").unwrap();
+    assert!(a.retire().is_ok());
+    assert!(!exe.exists() && !trace.exists() && !menu.parent().unwrap().exists() && !bureau.exists() && note.is_file() && d.join("Desktop").is_dir());
+    unsafe { assert!(RegOpenKeyExW(HKEY_CURRENT_USER, a.cle, None, KEY_READ, &mut k).is_err()); }
+    fs::remove_file(&note).unwrap();
+    ecrit(&trace, b"ancien").unwrap();
+    assert!(a.retire().is_ok() && !nous.parent().unwrap().exists());
     fs::remove_dir_all(&d).unwrap();
 }

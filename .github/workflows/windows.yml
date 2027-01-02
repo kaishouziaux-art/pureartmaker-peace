@@ -1,0 +1,41 @@
+# Fabrique et essaie les versions Windows sur une machine de GitHub. Les fichiers et les journaux sont dans « Artifacts », en bas de la page du travail.
+name: Versions Windows
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/**']
+    paths: ['source/**', '.github/workflows/windows.yml']
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            source/target
+          key: windows-${{ hashFiles('source/Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: windows-
+      - name: Tests du code
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/w/essais"
+          { rustup update stable --no-self-update; cd source; cargo test --profile rapide --lib -- --nocapture; } 2>&1 | tee "$RUNNER_TEMP/w/essais/tests.txt"
+      - name: Fabrication
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: powershell -ExecutionPolicy Bypass -File source\outils\windows.ps1 "$env:RUNNER_TEMP\w\livraison"
+      - name: Essais
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: source\outils\windows_essais.ps1 "$env:RUNNER_TEMP\w\livraison" "$env:RUNNER_TEMP\w\essais"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: windows
+          path: ${{ runner.temp }}/w
+          retention-days: 14

@@ -78,4 +78,4 @@ jobs:
           depot="repos/$GITHUB_REPOSITORY/actions"
           absentes=$(gh api "$depot/runs/$GITHUB_RUN_ID/jobs" --jq '[.jobs[] | select((.name | startswith("mac (")) and (.steps | length) == 0) | .name[5:-1]] | tojson')
           echo "essai $ESSAI, absentes : $absentes"
-          if [ "$absentes" != "[]" ]; then gh api -X POST "$depot/workflows/mac.yml/dispatches" -f ref=main -f "inputs[machines]=$absentes" -f "inputs[essai]=$((ESSAI + 1))"; fi
+          if [ "$absentes" != "[]" ]; then gh api -X POST "$depot/workflows/mac.yml/dispatches" -f "ref=$GITHUB_REF_NAME" -f "inputs[machines]=$absentes" -f "inputs[essai]=$((ESSAI + 1))"; fi

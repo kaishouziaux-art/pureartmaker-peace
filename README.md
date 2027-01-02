@@ -11,7 +11,7 @@ tous droits réservés, sauf les éléments listés dans [Licences.txt](source/i
 
 | Logiciel | Ce qu'il fait | App Windows | App Mac | Plugin Windows | Plugin Mac |
 |---|---|---|---|---|---|
-| **Peace Melody** 1.2.0 | 8 lieux, 56 sons, une branche qu'on plie pour fabriquer le sien | [PeaceMelody.exe](livraison/PeaceMelody.exe) | [PeaceMelody_Mac.zip](livraison/PeaceMelody_Mac.zip) | [PeaceMelody_Plugin.zip](livraison/PeaceMelody_Plugin.zip) | [PeaceMelody_Plugin_Mac.zip](livraison/PeaceMelody_Plugin_Mac.zip) |
+| **Peace Melody** 1.2.1 | 8 lieux, 56 sons, une branche qu'on plie pour fabriquer le sien | [PeaceMelody.exe](livraison/PeaceMelody.exe) | [PeaceMelody_Mac.zip](livraison/PeaceMelody_Mac.zip) | [PeaceMelody_Plugin.zip](livraison/PeaceMelody_Plugin.zip) | [PeaceMelody_Plugin_Mac.zip](livraison/PeaceMelody_Plugin_Mac.zip) |
 
 - `livraison/images` : la fenêtre en 1920 x 1080, et une image par lieu, une pour les sons, une pour la branche.
 - `livraison/fiche.json` : les textes pour le site.
