@@ -11,6 +11,7 @@
 - La 1.1 (mélanger deux sons) n'était pas ce qui était demandé. Maintenant : on pose un sample, il est coupé tout seul, puis on choisit le BPM, la key, un des 12 styles. On enregistre la boucle, ou tous les chops avec un fichier MIDI.
 - Stop coupe tout en deux centièmes de seconde, effets compris. Mesuré par les tests, dans chaque style.
 - BPM et key trouvés tout seuls ; s'ils sont faux, on clique dessus pour les corriger. MP3, WAV, AIFF, FLAC, M4A, OGG.
+- Essayé sur Windows et Mac (Intel) : tests, installeur, pluginval niveau 10, scénario complet, vraie fenêtre. Tout réussit.
 - Le plugin suit le BPM et la position du projet. Son identité et les numéros des réglages n'ont pas changé ; un projet 1.x s'ouvre avec son premier son.
 
 ## Pas vérifié
