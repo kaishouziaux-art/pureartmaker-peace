@@ -52,7 +52,7 @@ impl Installeur {
         let deja = sys::pose::deja(essai.as_deref());
         let etape = if retire && !sys::pose::reste(essai.as_deref()) { Etape::Absent } else { Etape::Attend };
         let v = repos(retire && etape != Etape::Absent);
-        Installeur { commun: crate::son::Moteur::nouveau(48_000.0).0, essai, attend: None, depuis: 0.0, vers: v, vitesse: 0.0, langue_choisie: false, etat: Etat { fr, pose: Some(Pose { etape, retire, deja, v, ..Default::default() }), ..Default::default() } }
+        Installeur { commun: crate::son::Moteur::avec(48_000.0, Default::default()).0, essai, attend: None, depuis: 0.0, vers: v, vitesse: 0.0, langue_choisie: false, etat: Etat { fr, pose: Some(Pose { etape, retire, deja, v, ..Default::default() }), ..Default::default() } }
     }
     fn pose(&mut self) -> &mut Pose { self.etat.pose.get_or_insert_default() }
     pub fn occupe(&self) -> bool { self.attend.is_some() }

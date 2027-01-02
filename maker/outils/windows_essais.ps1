@@ -22,7 +22,7 @@ function Lance($exe, $arguments, $secondes) {
 function Joue($exe, $nom) {
     $f = "$t\$nom.txt"
     [IO.File]::WriteAllText($f, [IO.File]::ReadAllText("$essais\$nom.txt").Replace('@', "$Resultats\").Replace('%', "$essais\"))
-    Lance $exe "--scenario `"$f`"" 400
+    try { Lance $exe "--scenario `"$f`"" 400 } catch { if (Test-Path "$t\$nom.erreur.txt") { Write-Host (Get-Content -Raw "$t\$nom.erreur.txt") }; throw }
     if (Test-Path "$t\$nom.erreur.txt") { throw (Get-Content -Raw "$t\$nom.erreur.txt") }
 }
 

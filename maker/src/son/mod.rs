@@ -162,7 +162,7 @@ impl Commun {
     /// Jette ce que plus personne n'utilise.
     pub fn balaie(&self) { if let Ok(mut v) = self.vieux.lock() { v.0.retain(|e| Arc::strong_count(e) > 1); v.1.retain(|e| Arc::strong_count(e) > 1); v.2.retain(|e| Arc::strong_count(e) > 1); } }
     /// Ce qu'on entend est bien ce qui est demandé.
-    pub fn a_jour(&self) -> bool { let (p, q) = (self.projet(), self.pret()); self.fait.load(Relaxed) == self.version.load(Relaxed) && q.bpm == self.tempo(&p) }
+    pub fn a_jour(&self) -> bool { let (p, q) = (self.projet(), self.pret()); p.son.is_none() || (self.fait.load(Relaxed) == self.version.load(Relaxed) && q.bpm == self.tempo(&p)) }
     pub fn volume(&self) -> f32 { f32::from_bits(self.niveau.load(Relaxed)) }
     pub fn ici(&self) -> f32 { f32::from_bits(self.ici.load(Relaxed)) }
     pub fn lecture(&self) -> f32 { f32::from_bits(self.lecture.load(Relaxed)) }
