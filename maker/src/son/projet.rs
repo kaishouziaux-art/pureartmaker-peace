@@ -50,7 +50,9 @@ impl Projet {
     }
     pub fn temps(&self) -> f64 { self.son.as_ref().map_or(1.0, |s| s.temps(self.bpm_son)) }
     pub fn longueur(&self) -> f32 { self.mesures as f32 * 4.0 }
-    pub fn fin(&self, k: usize) -> f32 { self.coupes.get(k + 1).copied().unwrap_or(self.longueur()) }
+    /// Ce qu'il reste de sample depuis le début de la partie, en temps.
+    fn reste(&self) -> f32 { self.son.as_ref().map_or(f32::MAX, |s| ((s.g.len() as f64 - self.debut) / self.temps()) as f32) }
+    pub fn fin(&self, k: usize) -> f32 { self.coupes.get(k + 1).copied().unwrap_or_else(|| self.longueur().min(self.reste()).max(self.coupes.get(k).map_or(0.0, |c| c + 0.06))) }
     /// La tonalité qu'on entend, une fois transposé.
     pub fn ton_final(&self) -> u8 { (self.ton as i32 + self.demi).rem_euclid(12) as u8 }
     /// Transpose vers une tonalité, par le plus court chemin. Une majeure et sa relative mineure ont les mêmes notes.
@@ -87,7 +89,11 @@ impl Projet {
         self.coupes.dedup_by(|b, a| *b - *a < 0.06);
         self.reecrit();
     }
-    pub fn reecrit(&mut self) { self.cases = ecrit(self.style, self.idee, self.mesures, &self.coupes); }
+    /// Écrit la boucle dans le style choisi. Un sample plus court qu'elle se répète, avec une autre idée à chaque tour.
+    pub fn reecrit(&mut self) {
+        let base = MESURES.into_iter().rev().find(|m| *m <= self.mesures && *m as f32 * 4.0 <= self.reste() + 0.5).unwrap_or(1);
+        self.cases = (0..self.mesures / base).flat_map(|r| ecrit(self.style, self.idee.wrapping_add(101 * r as u32), base, &self.coupes).into_iter().map(move |mut c| { c.de += (r * base * 16) as u16; c })).collect();
+    }
     /// Une coupe de plus. Les numéros des morceaux d'après avancent.
     pub fn ajoute(&mut self, b: f32) -> bool {
         if self.coupes.len() >= MAX || b <= 0.0 || b >= self.longueur() || self.coupes.iter().any(|c| (c - b).abs() < 0.06) { return false; }
@@ -219,4 +225,17 @@ fn range_et_relit() {
 fn vers_une_tonalite() {
     let mut p = Projet { ton: 9, mineur: true, ..Default::default() };
     for (t, m, d) in [(9, true, 0), (0, true, 3), (7, true, -2), (0, false, 0), (3, false, 3), (8, true, -1)] { p.vers(t, m); assert_eq!(p.demi, d, "{t} {m}"); }
+}
+
+#[test]
+fn sample_plus_court_que_la_boucle() {
+    let mut p = Projet::premier();
+    p.mesures = 8;
+    for style in 0..STYLES.len() {
+        p.style = style;
+        p.recoupe();
+        // la deuxième moitié rejoue le sample depuis le début, et rien ne déborde
+        assert!(p.cases.iter().any(|c| c.de >= 64 && c.coupe < 6) && p.cases.iter().all(|c| c.de + c.long <= 128), "{style}");
+        assert!(p.fin(p.coupes.len() - 1) < 16.1);
+    }
 }

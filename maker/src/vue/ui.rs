@@ -657,10 +657,13 @@ impl Ui {
             if q.roule > 1 && l > 22.0 { s += &format!(" ×{}", q.roule); }
             let s = s.replace(" ↑", "+").replace(" ↓", "–");
             let x = x0 + 9.0;
-            let lo = p.ecrit(Police::Texte, 18.0, x, a + 21.0, Cale::Gauche, CLAIR, &s);
-            if q.envers { p.forme(7.0, [x + lo + 11.0, a + 15.0, 6.5, 6.5], std::f32::consts::PI, CLAIR, [0.0; 4], [0.0; 4]); }
+            // trop étroite pour son numéro : sa couleur suffit
+            let lo = largeur(Police::Texte, 18.0 * p.e, &s) / p.e;
+            let (x, lo) = if lo + 12.0 > l * 2.0 { (xm - lo * 0.5, if lo > l * 2.0 { 0.0 } else { lo }) } else { (x, lo) };
+            if lo > 0.0 { p.ecrit(Police::Texte, 18.0, x, a + 21.0, Cale::Gauche, CLAIR, &s); }
+            if q.envers && lo + 28.0 < l * 2.0 { p.forme(7.0, [x + lo + 11.0, a + 15.0, 6.5, 6.5], std::f32::consts::PI, CLAIR, [0.0; 4], [0.0; 4]); }
         }
-        for k in 1..pr.mesures { let x = g + (d - g) * k as f32 / pr.mesures as f32; p.forme(1.0, [x, m, 1.6, (b - a) * 0.5 + 6.0], 0.0, avec(CLAIR, 0.5), [0.0; 4], [0.0; 4]); }
+        for k in 1..if pr.cases.is_empty() { 0 } else { pr.mesures } { let x = g + (d - g) * k as f32 / pr.mesures as f32; p.forme(1.0, [x, m, 1.6, (b - a) * 0.5 + 6.0], 0.0, avec(CLAIR, 0.5), [0.0; 4], [0.0; 4]); }
         if mode == BOUCLE { let x = g + (d - g) * ici / pas; p.forme(1.0, [x, m, 2.2, (b - a) * 0.5 + 6.0], 0.0, [1.0; 4], [0.0; 4], [0.0; 4]); }
 
         // lancer, arrêter, et la couleur du son

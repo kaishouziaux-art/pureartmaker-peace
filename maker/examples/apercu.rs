@@ -51,6 +51,7 @@ fn main() {
     match a[1].as_str() {
         "jeu" => { let (x, y) = pt(0.5, 0.96); v.ui.souris(x, y, Souris::Bouge, &c); let p = c.projet().style; let _ = p; c.change(|p| { (p.style, p.idee, p.bpm, p.demi) = (3, 4, 92.0, 3); p.reecrit(); }); c.envoie(Ev::Joue(BOUCLE)); while !c.a_jour() { std::thread::sleep(std::time::Duration::from_millis(10)); } joue(&mut v, &e, 210); }
         "drill" => { c.change(|p| { (p.style, p.idee, p.bpm, p.demi, p.pas) = (5, 2, 142.0, -2, 0); p.recoupe(); }); joue(&mut v, &e, 60); let (x, y) = pt(0.33, 0.74); for s in [Souris::Bouge, Souris::Appuie { double: false }, Souris::Lache] { v.ui.souris(x, y, s, &c); } joue(&mut v, &e, 50); }
+        "huit" => { c.change(|p| { (p.mesures, p.style, p.idee) = (8, 9, 3); p.recoupe(); }); joue(&mut v, &e, 80); }
         "original" => { c.envoie(Ev::Joue(ORIGINAL)); joue(&mut v, &e, 90); }
         x @ ("bpm" | "key" | "vrai") => { let k = (l as f32 / 1500.0).min(h as f32 / 900.0); let (x, y) = (match x { "bpm" => 340.0, "key" => 620.0, _ => 340.0 } * k, (if x == "vrai" { 102.0 } else { 212.0 } + (h as f32 / k - 900.0) * 0.5) * k); for s in [Souris::Bouge, Souris::Appuie { double: false }, Souris::Lache] { v.ui.souris(x, y, s, &c); } joue(&mut v, &e, 50); }
         "message" => { (e.message, e.montre) = (Some("PEACE Keys 92bpm Cm 1.wav is ready".into()), true); joue(&mut v, &e, 30); }
