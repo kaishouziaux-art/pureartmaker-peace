@@ -15,7 +15,7 @@
 ## Pas vérifié
 - 60 images par seconde : les machines de GitHub n'ont pas de carte graphique (16 à 33 ms par image). À regarder sur un vrai PC.
 - Un vrai clavier MIDI branché, et PEACE Maker dans FL Studio ou Ableton.
-- Les versions Mac sur une puce Apple : aucune machine de GitHub n'était libre, seule la moitié Intel a tourné.
+- Les versions Mac (les deux logiciels) sur une puce Apple : aucune machine de GitHub n'était libre, deux demandes le 2 janvier. Seule la moitié Intel a tourné. Pour réessayer : Actions > Versions Mac, machines `["macos-15"]`.
 
 ## Idées pour la suite
 - Lire aussi les MP3 et FLAC (WAV et AIFF pour l'instant).
