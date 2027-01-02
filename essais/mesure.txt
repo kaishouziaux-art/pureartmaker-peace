@@ -1,0 +1,8 @@
+premiere 1798888361112
+images 246
+moyenne 34.27 ms
+mediane 33.42
+99% 74.28
+max 102.34
+plus de 25 ms : 241
+son en retard : 0

@@ -1,0 +1,5 @@
++ joue intel arch -x86_64
++ local n=intel
++ shift
++ sed 's|@|/Users/runner/work/_temp/mac/essais/|g; s|%|/Users/runner/work/pureartmaker-peace/pureartmaker-peace/source/essais/|g' essais/intel.txt
++ arch -x86_64 '/var/folders/kl/lhh6k5f533nfshpqxfwsbm7r0000gn/T/tmp.A2ST1Lea5W/Peace Melody/Peace Melody.app/Contents/MacOS/PeaceMelody' --scenario /var/folders/kl/lhh6k5f533nfshpqxfwsbm7r0000gn/T/tmp.A2ST1Lea5W/intel.txt

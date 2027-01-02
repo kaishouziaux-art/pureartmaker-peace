@@ -1,0 +1,40 @@
++ fenetre
++ local t0
+++ maintenant
+++ python3 -c 'import time; print(int(time.time() * 1000))'
++ t0=1798888360581
++ local p=14393
++ sleep 5
++ PM_MESURE=/Users/runner/work/_temp/mac/essais/mesure.txt
++ '/var/folders/kl/lhh6k5f533nfshpqxfwsbm7r0000gn/T/tmp.A2ST1Lea5W/Peace Melody/Peace Melody.app/Contents/MacOS/PeaceMelody'
++ screencapture -x /Users/runner/work/_temp/mac/essais/fenetre.png
++ tape 'keystroke " "'
++ local o=14659
++ osascript -e 'tell application "System Events" to keystroke " "'
++ wait 14659
++ sleep 5
++ screencapture -x /Users/runner/work/_temp/mac/essais/fenetre_joue.png
++ ps -o rss=,%cpu=,time= -p 14393
+130680   9.8   0:02.95
++ tape 'keystroke "q" using command down'
++ local o=14701
++ osascript -e 'tell application "System Events" to keystroke "q" using command down'
++ wait 14701
++ sleep 3
++ kill -0 14393
++ kill -0 14393
++ cat /Users/runner/work/_temp/mac/essais/mesure.txt
+premiere 1798888361112
+images 246
+moyenne 34.27 ms
+mediane 33.42
+99% 74.28
+max 102.34
+plus de 25 ms : 241
+son en retard : 0
+++ sed -n 's/^premiere //p' /Users/runner/work/_temp/mac/essais/mesure.txt
++ echo 'ouverture : 531 ms'
+ouverture : 531 ms
++ ls -l '/Users/runner/Library/Application Support/Pure Art Maker/'
+total 8
+-rw-r--r--  1 runner  staff  2045 Jan  2 11:12 Peace Melody.txt
