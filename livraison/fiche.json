@@ -33,6 +33,28 @@
       "compatible": ["FL Studio", "Ableton Live", "REAPER", "Cubase", "Studio One", "Bitwig Studio"],
       "configuration": "Windows 10 or 11 (64-bit), or macOS 11 and later (Apple or Intel). Works with Intel, AMD, NVIDIA and Apple graphics. The plugin is a VST3 instrument.",
       "credits": "Nature recordings: National Park Service (public domain), Wikimedia Commons (CC0 and public domain). Landscapes: Poly Haven (CC0). Bark and leaves: ambientCG (CC0). Lettering: Grenze and Grenze Gotisch, Omnibus-Type (SIL OFL 1.1, modified). Relief computed with Depth Anything V2 Small (Apache 2.0). Rust libraries under MIT and zlib licenses. VST is a registered trademark of Steinberg Media Technologies GmbH."
+    },
+    {
+      "fichier": "PeaceMaker",
+      "nom": "PEACE Maker",
+      "version": "1.0.0",
+      "phrase_en": "A pond where your samples melt into one playable sound",
+      "phrase_fr": "Un étang où tes samples se fondent en un seul son à jouer",
+      "effets": [
+        { "nom_en": "Pads", "sert_a_en": "Each sample is a lily pad on the water" },
+        { "nom_en": "Drop", "sert_a_en": "Slide it between pads to blend them into one sound" },
+        { "nom_en": "Path", "sert_a_en": "Draw a line, the drop follows it on every note" },
+        { "nom_en": "Keep", "sert_a_en": "Turn a blend into a new pad and blend again" },
+        { "nom_en": "Export", "sert_a_en": "Save the blended sound as a WAV file" }
+      ],
+      "etapes_en": [
+        "Drop your WAV or AIFF samples on the water",
+        "Slide the drop between the lily pads",
+        "Play it in tune on your MIDI keyboard"
+      ],
+      "compatible": ["FL Studio", "Ableton Live", "REAPER", "Cubase", "Studio One", "Bitwig Studio"],
+      "configuration": "Windows 10 or 11 (64-bit), or macOS 11 and later (Apple or Intel). Works with Intel, AMD, NVIDIA and Apple graphics. The plugin is a VST3 instrument.",
+      "credits": "Factory sounds computed by the software itself. Reflection: Poly Haven (CC0). Lettering: Grenze and Grenze Gotisch, Omnibus-Type (SIL OFL 1.1, modified). Rust libraries under MIT and zlib licenses. VST is a registered trademark of Steinberg Media Technologies GmbH."
     }
   ]
 }
