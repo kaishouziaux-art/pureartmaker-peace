@@ -1,0 +1,5 @@
+OK   installeur, par-dessus la 1.1.0 (374 s)
+OK   pose pour de vrai, deux fois (1 s)
+OK   pluginval (20 s)
+OK   retire pour de vrai (0 s)
+OK   ecrans en petit (21 s)

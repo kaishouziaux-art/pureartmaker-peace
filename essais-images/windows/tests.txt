@@ -1,0 +1,605 @@
+info: syncing channel updates for stable-x86_64-pc-windows-msvc
+info: latest update on 2026-12-24 for version 1.101.0 (4fe83d837 2026-12-22)
+info: removing previous version of component rustfmt
+info: removing previous version of component clippy
+info: removing previous version of component rust-std for target x86_64-pc-windows-gnu
+info: removing previous version of component rust-std for target i686-pc-windows-msvc
+info: removing previous version of component cargo
+info: removing previous version of component rust-std
+info: removing previous version of component rustc
+info: downloading 7 components
+
+  stable-x86_64-pc-windows-msvc updated - rustc 1.101.0 (4fe83d837 2026-12-22) (from rustc 1.100.1 (20ddd0171 2026-11-25))
+
+    Updating crates.io index
+ Downloading crates ...
+  Downloaded proc-macro2 v1.0.112
+  Downloaded zune-core v0.5.6
+  Downloaded equivalent v1.0.3
+  Downloaded windows-result v0.4.1
+  Downloaded windows-link v0.2.1
+  Downloaded windows-threading v0.2.1
+  Downloaded com-scrape-types v0.1.1
+  Downloaded core_maths v0.1.1
+  Downloaded windows-interface v0.59.3
+  Downloaded windows-strings v0.5.1
+  Downloaded windows-implement v0.60.2
+  Downloaded windows-collections v0.3.2
+  Downloaded windows-numerics v0.3.1
+  Downloaded foldhash v0.1.5
+  Downloaded windows-future v0.3.2
+  Downloaded quote v1.0.47
+  Downloaded windows-core v0.62.2
+  Downloaded unicode-ident v1.0.27
+  Downloaded vst3 v0.3.0
+  Downloaded allocator-api2 v0.2.22
+  Downloaded fontdue v0.9.5
+  Downloaded hashbrown v0.15.5
+  Downloaded libm v0.2.16
+  Downloaded ttf-parser v0.25.1
+  Downloaded zune-jpeg v0.5.19
+  Downloaded syn v2.0.119
+  Downloaded windows v0.62.2
+   Compiling proc-macro2 v1.0.112
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+   Compiling windows-link v0.2.1
+   Compiling windows-result v0.4.1
+   Compiling windows-strings v0.5.1
+   Compiling libm v0.2.16
+   Compiling windows-threading v0.2.1
+   Compiling allocator-api2 v0.2.22
+   Compiling equivalent v1.0.3
+   Compiling foldhash v0.1.5
+   Compiling hashbrown v0.15.5
+   Compiling zune-core v0.5.6
+   Compiling com-scrape-types v0.1.1
+   Compiling peace_melody v1.2.1 (D:\a\pureartmaker-peace\pureartmaker-peace\source)
+   Compiling vst3 v0.3.0
+   Compiling zune-jpeg v0.5.19
+   Compiling core_maths v0.1.1
+   Compiling syn v2.0.119
+   Compiling ttf-parser v0.25.1
+   Compiling fontdue v0.9.5
+   Compiling windows-interface v0.59.3
+   Compiling windows-implement v0.60.2
+   Compiling windows-core v0.62.2
+   Compiling windows-numerics v0.3.1
+   Compiling windows-collections v0.3.2
+   Compiling windows-future v0.3.2
+   Compiling windows v0.62.2
+    Finished `rapide` profile [optimized] target(s) in 1m 07s
+     Running unittests src\lib.rs (target\rapide\build\peace_melody/1468bd4ee802d826\out\peace_melody-1468bd4ee802d826.exe)
+
+running 48 tests
+test app::boutons_de_la_1_0 ... ok
+test app::export::couleurs_du_film ... ok
+test app::prise_en_temps ... ok
+test app::accents_d_un_mac ... ok
+test midi::clavier_mpe ... ok
+test midi::ecrit_puis_relit ... ok
+test midi::entrees_a_ecouter ... ok
+test midi::fichier_a_deux_instruments ... ok
+test midi::notes_en_double ... ok
+test params::aller_retour ... ok
+test params::lieu_change_par_l_hote ... ok
+test params::projet_de_la_1_0 ... ok
+test plugin::essais::evenements_a_leur_place ... ok
+test app::prise_avec_sa_pedale ... ok
+test app::prise_et_lieu_choisi ... ok
+test son::essais::accord_puis_lieu_qui_glisse ... ok
+Clearing 0
+Clearing 1
+Dawn 0
+Spring 0
+Dawn 1
+Spring 1
+Spring 2
+Clearing 2
+Dawn 2
+Spring 3
+Dawn 3
+Mist 0
+Clearing 3
+Clearing 4
+Mist 1
+Clearing 5
+Spring 4
+Mist 2
+Dawn 4
+Spring 5
+Rain 0
+Rain 1
+Clearing 6
+Rain 2
+Spring 6
+Clearing 7
+Mist 3
+Clearing 8
+Dawn 5
+Clearing 9
+Fireflies 0
+Rain 3
+Fireflies 1
+Rain 4
+Spring 7
+Fireflies 2
+Spring 8
+Mist 4
+Clearing 10
+Clearing 11
+Rain 5
+Mirror 0
+Fireflies 3
+Rain 6
+Fireflies 4
+Mirror 1
+Dawn 6
+Spring 9
+Mist 5
+Dawn 7
+Rain 7
+Fireflies 5
+Clearing 12
+Rain 8
+Fireflies 6
+Clearing 13
+Rain 9
+Mirror 2
+Spring 10
+Dawn 8
+Mirror 3
+River 0
+River 1
+Mist 6
+Fireflies 7
+Fireflies 8
+Clearing 14
+Rain 10
+Fireflies 9
+test app::export::fondu_apres_la_musique ... ok
+Spring 11
+Dawn 9
+Mirror 4
+River 2
+Fireflies 10
+River 3
+Clearing 15
+Fireflies 11
+Rain 11
+Spring 12
+Rain 12
+Mirror 5
+Mist 7
+Dawn 10
+River 4
+Mist 8
+Fireflies 12
+Fireflies 13
+Clearing 16
+Rain 13
+Dawn 11
+Mirror 6
+Spring 13
+Fireflies 14
+River 5
+Mist 9
+Clearing 17
+Fireflies 15
+Rain 14
+Mirror 7
+Dawn 12
+River 6
+Mist 10
+Fireflies 16
+Fireflies 17
+Clearing 18
+Rain 15
+Spring 14
+Mirror 8
+Dawn 13
+River 7
+Fireflies 18
+Clearing 19
+Fireflies 19
+Mist 11
+Mirror 9
+Spring 15
+Rain 16
+River 8
+River 9
+Fireflies 20
+Clearing 20
+Fireflies 21
+Mirror 10
+Spring 16
+Rain 17
+test son::essais::courbe_plate_et_lieu ... ok
+Dawn 14
+River 10
+Mist 12
+Fireflies 22
+Mirror 11
+Clearing 21
+River 11
+Rain 18
+Fireflies 23
+Fireflies 24
+Spring 17
+Mirror 12
+Dawn 15
+Mist 13
+test son::essais::accord_quand_tout_sonne ... ok
+Fireflies 25
+River 12
+Fireflies 26
+Clearing 22
+Rain 19
+Mirror 13
+Spring 18
+River 13
+Dawn 16
+Fireflies 27
+Rain 20
+Clearing 23
+Fireflies 28
+Mist 14
+Fireflies 29
+River 14
+Clearing 24
+Rain 21
+Mirror 14
+Spring 19
+Dawn 17
+Fireflies 30
+Fireflies 31
+Clearing 25
+Rain 22
+Mirror 15
+River 15
+Spring 20
+Mist 15
+Fireflies 32
+Fireflies 33
+Clearing 26
+Dawn 18
+River 16
+Fireflies 34
+Spring 21
+Fireflies 35
+Rain 23
+Clearing 27
+Mirror 16
+Mist 16
+Fireflies 36
+Fireflies 37
+Clearing 28
+Rain 24
+Clearing 29
+Dawn 19
+River 17
+Spring 22
+Fireflies 38
+Fireflies 39
+test son::essais::fin_d_un_son_deja_eteint ... ok
+Rain 25
+Mirror 17
+Clearing 30
+Mist 17
+River 18
+Fireflies 40
+Rain 26
+Clearing 31
+Dawn 20
+Spring 23
+Fireflies 41
+Fireflies 42
+Rain 27
+Mirror 18
+Clearing 32
+Dawn 21
+River 19
+Mist 18
+Fireflies 43
+Fireflies 44
+Clearing 33
+Rain 28
+test son::essais::fin_du_morceau ... ok
+Spring 24
+Fireflies 45
+River 20
+Fireflies 46
+Clearing 34
+Rain 29
+Mirror 19
+Spring 25
+Dawn 22
+Fireflies 47
+Mist 19
+Fireflies 48
+Clearing 35
+Rain 30
+test son::essais::frappe_tres_courte ... ok
+River 21
+Spring 26
+Fireflies 49
+Clearing 36
+Mirror 20
+Dawn 23
+Fireflies 50
+Rain 31
+Fireflies 51
+Clearing 37
+Mirror 21
+Spring 27
+Mist 20
+River 22
+Fireflies 52
+Rain 32
+Fireflies 53
+Clearing 38
+Spring 28
+Dawn 24
+Mist 21
+Fireflies 54
+River 23
+Fireflies 55
+Rain 33
+Clearing 39
+Mirror 22
+Fireflies 56
+Fireflies 57
+Rain 34
+Clearing 40
+Spring 29
+Dawn 25
+River 24
+Fireflies 58
+Fireflies 59
+Rain 35
+Spring 30
+Mist 22
+Mirror 23
+River 25
+Rain 36
+Clearing 41
+Dawn 26
+test son::essais::glisse_sans_frappe_perdue ... ok
+Rain 37
+Clearing 42
+Spring 31
+Mirror 24
+River 26
+Mist 23
+Clearing 43
+Rain 38
+Spring 32
+Clearing 44
+Dawn 27
+River 27
+Rain 39
+Clearing 45
+Clearing 46
+Mirror 25
+Mist 24
+test son::essais::meme_touche_deux_fois ... ok
+Rain 40
+Clearing 47
+Spring 33
+Clearing 48
+River 28
+Dawn 28
+Clearing 49
+Clearing 50
+Mirror 26
+Spring 34
+River 29
+Rain 41
+Clearing 51
+Clearing 52
+Clearing 53
+Spring 35
+Mist 25
+Dawn 29
+River 30
+Clearing 54
+test son::essais::echo_lent ... ok
+Clearing 55
+Mirror 27
+Rain 42
+Clearing 56
+Clearing 57
+Spring 36
+Dawn 30
+Mist 26
+River 31
+Clearing 58
+Rain 43
+Clearing 59
+Mirror 28
+Spring 37
+River 32
+Rain 44
+Dawn 31
+Mist 27
+Rain 45
+Rain 46
+Mirror 29
+Spring 38
+River 33
+Rain 47
+Rain 48
+Spring 39
+Dawn 32
+River 34
+Rain 49
+Mirror 30
+Mist 28
+Rain 50
+Rain 51
+Spring 40
+Dawn 33
+Mirror 31
+River 35
+Rain 52
+Rain 53
+Mist 29
+River 36
+Rain 54
+Spring 41
+Dawn 34
+Mirror 32
+River 37
+Rain 55
+Rain 56
+Spring 42
+Mist 30
+Rain 57
+Rain 58
+Dawn 35
+Spring 43
+Mirror 33
+River 38
+Rain 59
+Mist 31
+Spring 44
+River 39
+Dawn 36
+Mirror 34
+Spring 45
+Spring 46
+River 40
+Dawn 37
+Mist 32
+Spring 47
+Mirror 35
+test son::essais::arpege_et_morceau ... ok
+test son::essais::pedale_arpege_et_accords ... ok
+Spring 48
+River 41
+Spring 49
+Dawn 38
+Mist 33
+Mirror 36
+River 42
+Spring 50
+Dawn 39
+River 43
+Spring 51
+Mist 34
+Mirror 37
+Spring 52
+Spring 53
+test son::essais::premiere_note_du_fichier ... ok
+Dawn 40
+River 44
+test son::essais::projet_qui_demarre ... ok
+Spring 54
+Mist 35
+Mirror 38
+River 45
+Spring 55
+Spring 56
+Dawn 41
+River 46
+River 47
+Spring 57
+Mirror 39
+Spring 58
+River 48
+Dawn 42
+Spring 59
+Mist 36
+River 49
+River 50
+Mirror 40
+River 51
+River 52
+Dawn 43
+Dawn 44
+Mist 37
+Mirror 41
+River 53
+River 54
+Dawn 45
+River 55
+River 56
+Dawn 46
+Dawn 47
+Mirror 42
+Mist 38
+River 57
+Dawn 48
+Dawn 49
+Mirror 43
+River 58
+River 59
+Dawn 50
+Dawn 51
+Dawn 52
+Mist 39
+Mirror 44
+Mirror 45
+Dawn 53
+Dawn 54
+Mirror 46
+Mirror 47
+Dawn 55
+Dawn 56
+Mist 40
+Mirror 48
+Dawn 57
+Dawn 58
+Mirror 49
+Mirror 50
+Dawn 59
+Mist 41
+Mirror 51
+Mist 42
+Mirror 52
+Mist 43
+Mist 44
+test son::essais::tempo_du_morceau ... ok
+Mirror 53
+Mirror 54
+Mist 45
+Mist 46
+Mirror 55
+Mist 47
+Mirror 56
+test sons::sons_prets_et_gardes ... ok
+Mist 48
+Mist 49
+Mirror 57
+Mist 50
+Mirror 58
+Mirror 59
+Mist 51
+test sys::sortie::sortie_debranchee ... ok
+test sys::windows::midi::claviers_de_ce_pc ... ignored
+Mist 52
+Mist 53
+Mist 54
+Mist 55
+Mist 56
+Mist 57
+Mist 58
+Mist 59
+test son::essais::pedale_comme_le_doigt ... ok
+test sys::windows::pose::retire_l_ancienne ... ok
+test sys::windows::pose::pose_et_retire ... ok
+test sys::windows::son::windows_previent ... ok
+test vue::d3d11::une_chaine_par_fenetre ... ok
+test vue::ui::branche::feuille_attrapee ... ok
+test vue::ui::branche::plie_le_bois ... ok
+test son::essais::branche_a_fond ... ok
+test vue::ui::gestes::annule_et_refait ... ok
+test vue::ui::liste::double_clic_revient_au_son_choisi ... ok
+test vue::ui::liste::un_nom_s_ecrit ... ok
+test vue::ui::liste::un_son_d_ailleurs_garde_le_tempo ... ok
+test vue::ui::pose::les_pages_tiennent ... ok
+test vue::carte_faible_ou_ecran_lent ... ok
+test son::essais::sonne_puis_se_tait ... ok
+
+test result: ok. 47 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 17.64s
+
